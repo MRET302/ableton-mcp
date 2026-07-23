@@ -1,0 +1,147 @@
+"""Typed schemas for the AbletonMCP socket protocol.
+
+The MCP server (this package) and the Ableton Remote Script talk over a TCP
+socket using newline-free JSON. This module is the single source of truth for
+the *shape* of those messages and of the ``result`` payloads the Remote Script
+returns.
+
+The Remote Script itself cannot import this module (it is a standalone file
+dropped into Ableton's interpreter), so these types document and validate the
+server-side half of the contract. Keep them in sync with the ``_*`` command
+implementations in ``AbletonMCP_Remote_Script/__init__.py``.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+# Pydantic (pulled in via mcp) requires typing_extensions.TypedDict on
+# Python < 3.12 to build schemas from these types, so prefer it when available.
+try:
+    from typing_extensions import TypedDict
+except ImportError:  # pragma: no cover - fallback for 3.12+ without the backport
+    from typing import TypedDict
+
+# ── Wire protocol ─────────────────────────────────────────────────────────────
+
+Status = Literal["success", "error"]
+
+
+class Command(TypedDict):
+    """A request sent from the MCP server to the Remote Script."""
+
+    type: str
+    params: dict[str, Any]
+
+
+class Response(TypedDict, total=False):
+    """A reply from the Remote Script.
+
+    ``status`` is always present. ``result`` is present on success and
+    ``message`` on error.
+    """
+
+    status: Status
+    result: dict[str, Any]
+    message: str
+
+
+# ── MIDI notes ────────────────────────────────────────────────────────────────
+
+
+class NoteDict(TypedDict, total=False):
+    """A single MIDI note as accepted by ``add_notes_to_clip``.
+
+    Only ``pitch`` is conceptually required; the Remote Script fills defaults
+    for the rest (start_time=0.0, duration=0.25, velocity=100, mute=False).
+    """
+
+    pitch: int
+    start_time: float
+    duration: float
+    velocity: int
+    mute: bool
+
+
+# ── Result payloads (the ``result`` field of a success Response) ──────────────
+
+
+class MasterTrackInfo(TypedDict):
+    name: str
+    volume: float
+    panning: float
+
+
+class SessionInfo(TypedDict):
+    tempo: float
+    signature_numerator: int
+    signature_denominator: int
+    track_count: int
+    return_track_count: int
+    master_track: MasterTrackInfo
+    is_playing: bool
+    current_song_time: float
+    song_length: float
+    loop: bool
+    loop_start: float
+    loop_length: float
+
+
+class ClipInfo(TypedDict):
+    name: str
+    length: float
+    is_playing: bool
+    is_recording: bool
+
+
+class ClipSlotInfo(TypedDict):
+    index: int
+    has_clip: bool
+    clip: ClipInfo | None
+
+
+class DeviceInfo(TypedDict):
+    index: int
+    name: str
+    class_name: str
+    type: str
+
+
+class TrackInfo(TypedDict):
+    index: int
+    name: str
+    is_audio_track: bool
+    is_midi_track: bool
+    mute: bool
+    solo: bool
+    arm: bool
+    volume: float
+    panning: float
+    clip_slots: list[ClipSlotInfo]
+    devices: list[DeviceInfo]
+
+
+class ArrangementClip(TypedDict):
+    name: str
+    start_time: float
+    end_time: float
+    length: float
+    color: int
+    is_midi_clip: bool
+    is_audio_clip: bool
+    is_playing: bool
+
+
+class ArrangementClips(TypedDict):
+    track_index: int
+    track_name: str
+    clip_count: int
+    clips: list[ArrangementClip]
+
+
+class BrowserItem(TypedDict):
+    name: str
+    is_folder: bool
+    is_device: bool
+    is_loadable: bool
+    uri: str | None
