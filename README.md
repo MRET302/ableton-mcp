@@ -124,15 +124,19 @@ Once the config file has been set on Claude, and the remote script is running in
 
 ## Capabilities
 
-- **Session & tracks**: get session/track info; create MIDI/audio/return tracks; delete and duplicate tracks; rename and recolor
-- **Mixer**: set track volume, pan, sends, mute, solo, and arm
-- **Device control (knobs)**: list a device's parameters and set any parameter by index or by name; delete devices
-- **Clips**: create/delete/duplicate clips; add, read, and clear MIDI notes; set loop region; quantize; set audio-clip gain
-- **Arrangement**: build full arrangements in Arrangement View; move the playhead; duplicate Session clips to the timeline
+Over 120 tools spanning:
+
+- **Session & tracks**: get session/track info; create MIDI/audio/return tracks; delete and duplicate tracks; rename, recolor, route I/O, set monitoring, and fold groups
+- **Mixer**: track volume, pan, sends, mute, solo, arm; master volume/pan; return volume/pan
+- **Device control (knobs)**: list a device's parameters and set any by index or name; delete devices
+- **Racks & drum racks**: list/mute/solo/rename/recolor and mix chains; mute/solo drum pads; randomize macros; store/recall macro variations
+- **Clips**: create/delete/duplicate clips; add (basic and probabilistic), read, and clear MIDI notes; loop, quantize, crop, transpose, warp, color, gain, launch settings; write/clear clip automation envelopes
+- **Arrangement**: build full arrangements; create clips directly on the timeline; move the playhead; duplicate Session clips to the timeline
 - **Scenes**: list, create, delete, rename, retempo, and fire scenes
-- **Transport / global**: play/stop, stop-all-clips, undo/redo, metronome, loop region, capture MIDI, tempo and time signature
-- **Sampler (Simpler)**: inspect a Simpler, set its playback mode, slice a sample (transient/beat/region/manual), and add/remove/clear slices and set sample gain
-- **Browser**: browse categories and load instruments, effects, drum kits, and sounds from Ableton's library
+- **Transport / recording**: play/stop, stop-all-clips, undo/redo, metronome, loop, capture MIDI, tempo, time signature, cue points, groove/swing, global scale/key; session record, overdub, punch, and quantization
+- **Selection / navigation**: select tracks/scenes/clips/devices, show/hide views, follow the playhead
+- **Sampler (Simpler)**: inspect, set playback mode, slice a sample (transient/beat/region/manual), add/remove/clear slices, set sample gain
+- **Browser**: browse categories, load instruments/effects/drum kits/sounds, load a sample into an existing device (hotswap), and preview items
 
 ## Example Commands
 
