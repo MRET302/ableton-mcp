@@ -11,7 +11,7 @@ from typing import Any
 
 from mcp.server.fastmcp import Context, FastMCP
 
-from .schemas import Command, NoteDict
+from .schemas import Command, EnvelopePoint, ExtendedNoteDict, NoteDict
 
 ABLETON_HOST = os.environ.get("ABLETON_HOST", "localhost")
 ABLETON_PORT = int(os.environ.get("ABLETON_PORT", "9877"))
@@ -129,6 +129,20 @@ MODIFYING_COMMANDS: frozenset[str] = frozenset(
         "set_session_automation_record",
         "set_clip_trigger_quantization",
         "set_midi_recording_quantization",
+        # Deep clip editing
+        "create_arrangement_midi_clip",
+        "create_arrangement_audio_clip",
+        "add_notes_extended",
+        "set_clip_pitch",
+        "set_clip_warping",
+        "crop_clip",
+        "duplicate_clip_loop",
+        "set_clip_color",
+        "set_clip_launch_quantization",
+        "set_clip_launch_mode",
+        "set_clip_legato",
+        "set_clip_envelope",
+        "clear_clip_envelope",
     }
 )
 
@@ -136,7 +150,10 @@ MODIFYING_COMMANDS: frozenset[str] = frozenset(
 # default modifying-command budget (e.g. importing/decoding a large audio file).
 # They get a wider socket timeout so we don't give up before the Remote Script's
 # own queue does.
-LONG_RUNNING_COMMAND_TIMEOUTS: dict[str, float] = {"create_audio_clip": 65.0}
+LONG_RUNNING_COMMAND_TIMEOUTS: dict[str, float] = {
+    "create_audio_clip": 65.0,
+    "create_arrangement_audio_clip": 65.0,
+}
 
 
 @dataclass
@@ -2398,6 +2415,318 @@ def set_midi_recording_quantization(ctx: Context, value: int) -> str:
     except Exception as e:
         logger.error(f"Error setting MIDI recording quantization: {str(e)}")
         return f"Error setting MIDI recording quantization: {str(e)}"
+
+
+# ── Deep clip editing tools ────────────────────────────────────────────────────
+
+
+@mcp.tool()
+def create_arrangement_midi_clip(
+    ctx: Context, track_index: int, start_time: float, length: float = 4.0
+) -> str:
+    """
+    Create a MIDI clip directly in the Arrangement timeline.
+
+    Parameters:
+    - track_index: The index of the (MIDI) track
+    - start_time: Start position in beats from the arrangement start
+    - length: Clip length in beats
+    """
+    try:
+        result = _send(
+            "create_arrangement_midi_clip",
+            {"track_index": track_index, "start_time": start_time, "length": length},
+        )
+        return f"Created arrangement MIDI clip '{result.get('name', '')}' at beat {start_time}"
+    except Exception as e:
+        logger.error(f"Error creating arrangement MIDI clip: {str(e)}")
+        return f"Error creating arrangement MIDI clip: {str(e)}"
+
+
+@mcp.tool()
+def create_arrangement_audio_clip(
+    ctx: Context, track_index: int, path: str, position: float
+) -> str:
+    """
+    Place an audio file directly in the Arrangement timeline.
+
+    Parameters:
+    - track_index: The index of the (audio) track
+    - path: Absolute path to an audio file
+    - position: Start position in beats from the arrangement start
+    """
+    try:
+        result = _send(
+            "create_arrangement_audio_clip",
+            {"track_index": track_index, "path": path, "position": position},
+        )
+        return f"Placed audio clip '{result.get('name', '')}' at beat {position}"
+    except Exception as e:
+        logger.error(f"Error creating arrangement audio clip: {str(e)}")
+        return f"Error creating arrangement audio clip: {str(e)}"
+
+
+@mcp.tool()
+def add_notes_extended(
+    ctx: Context, track_index: int, clip_index: int, notes: list[ExtendedNoteDict]
+) -> str:
+    """
+    Add MIDI notes with per-note probability and humanization.
+
+    Unlike add_notes_to_clip, each note may include probability (0.0-1.0),
+    velocity_deviation, and release_velocity. Notes are added to the existing
+    clip content (not replaced).
+
+    Parameters:
+    - track_index: The index of the track containing the clip
+    - clip_index: The index of the clip slot
+    - notes: List of notes with pitch, start_time, duration, velocity, and
+      optional mute/probability/velocity_deviation/release_velocity
+    """
+    try:
+        result = _send(
+            "add_notes_extended",
+            {"track_index": track_index, "clip_index": clip_index, "notes": notes},
+        )
+        return f"Added {result.get('note_count', len(notes))} notes (extended)"
+    except Exception as e:
+        logger.error(f"Error adding extended notes: {str(e)}")
+        return f"Error adding extended notes: {str(e)}"
+
+
+@mcp.tool()
+def set_clip_pitch(
+    ctx: Context, track_index: int, clip_index: int, coarse: int = 0, fine: float = 0.0
+) -> str:
+    """
+    Transpose a clip (audio clip pitch, or MIDI clip transposition).
+
+    Parameters:
+    - track_index: The index of the track containing the clip
+    - clip_index: The index of the clip slot
+    - coarse: Semitones (e.g. -12 to +12)
+    - fine: Cents fine-tune (-50.0 to 50.0)
+    """
+    try:
+        _send(
+            "set_clip_pitch",
+            {"track_index": track_index, "clip_index": clip_index, "coarse": coarse, "fine": fine},
+        )
+        return f"Set clip pitch to {coarse:+d} st, {fine:+.0f} cents"
+    except Exception as e:
+        logger.error(f"Error setting clip pitch: {str(e)}")
+        return f"Error setting clip pitch: {str(e)}"
+
+
+@mcp.tool()
+def set_clip_warping(ctx: Context, track_index: int, clip_index: int, warping: bool = True) -> str:
+    """
+    Enable/disable warping on an audio clip.
+
+    Parameters:
+    - track_index: The index of the track containing the clip
+    - clip_index: The index of the clip slot
+    - warping: True to warp, False for un-warped playback
+    """
+    try:
+        _send(
+            "set_clip_warping",
+            {"track_index": track_index, "clip_index": clip_index, "warping": warping},
+        )
+        return f"Set clip warping to {warping}"
+    except Exception as e:
+        logger.error(f"Error setting clip warping: {str(e)}")
+        return f"Error setting clip warping: {str(e)}"
+
+
+@mcp.tool()
+def crop_clip(ctx: Context, track_index: int, clip_index: int) -> str:
+    """
+    Crop a clip to its loop/region (destructive on audio; trims MIDI).
+
+    Parameters:
+    - track_index: The index of the track containing the clip
+    - clip_index: The index of the clip slot
+    """
+    try:
+        _send("crop_clip", {"track_index": track_index, "clip_index": clip_index})
+        return f"Cropped clip at track {track_index}, slot {clip_index}"
+    except Exception as e:
+        logger.error(f"Error cropping clip: {str(e)}")
+        return f"Error cropping clip: {str(e)}"
+
+
+@mcp.tool()
+def duplicate_clip_loop(ctx: Context, track_index: int, clip_index: int) -> str:
+    """
+    Double a clip's loop length, copying its content (Live's "Duplicate Loop").
+
+    Parameters:
+    - track_index: The index of the track containing the clip
+    - clip_index: The index of the clip slot
+    """
+    try:
+        result = _send(
+            "duplicate_clip_loop", {"track_index": track_index, "clip_index": clip_index}
+        )
+        return f"Duplicated loop; new length {result.get('length', '?')} beats"
+    except Exception as e:
+        logger.error(f"Error duplicating clip loop: {str(e)}")
+        return f"Error duplicating clip loop: {str(e)}"
+
+
+@mcp.tool()
+def set_clip_color(ctx: Context, track_index: int, clip_index: int, color: int) -> str:
+    """
+    Set a clip's color.
+
+    Parameters:
+    - track_index: The index of the track containing the clip
+    - clip_index: The index of the clip slot
+    - color: Color as a packed 0xRRGGBB integer
+    """
+    try:
+        _send(
+            "set_clip_color",
+            {"track_index": track_index, "clip_index": clip_index, "color": color},
+        )
+        return f"Set clip color to #{color & 0xFFFFFF:06X}"
+    except Exception as e:
+        logger.error(f"Error setting clip color: {str(e)}")
+        return f"Error setting clip color: {str(e)}"
+
+
+@mcp.tool()
+def set_clip_launch_quantization(
+    ctx: Context, track_index: int, clip_index: int, value: int
+) -> str:
+    """
+    Set a clip's launch quantization (ClipLaunchQuantization enum; 0 = Global).
+
+    Parameters:
+    - track_index: The index of the track containing the clip
+    - clip_index: The index of the clip slot
+    - value: Live ClipLaunchQuantization enum value
+    """
+    try:
+        _send(
+            "set_clip_launch_quantization",
+            {"track_index": track_index, "clip_index": clip_index, "value": value},
+        )
+        return f"Set clip launch quantization to {value}"
+    except Exception as e:
+        logger.error(f"Error setting clip launch quantization: {str(e)}")
+        return f"Error setting clip launch quantization: {str(e)}"
+
+
+@mcp.tool()
+def set_clip_launch_mode(ctx: Context, track_index: int, clip_index: int, value: int) -> str:
+    """
+    Set a clip's launch mode (LaunchMode enum: 0=Trigger, 1=Gate, 2=Toggle, 3=Repeat).
+
+    Parameters:
+    - track_index: The index of the track containing the clip
+    - clip_index: The index of the clip slot
+    - value: Live LaunchMode enum value
+    """
+    try:
+        _send(
+            "set_clip_launch_mode",
+            {"track_index": track_index, "clip_index": clip_index, "value": value},
+        )
+        return f"Set clip launch mode to {value}"
+    except Exception as e:
+        logger.error(f"Error setting clip launch mode: {str(e)}")
+        return f"Error setting clip launch mode: {str(e)}"
+
+
+@mcp.tool()
+def set_clip_legato(ctx: Context, track_index: int, clip_index: int, on: bool = True) -> str:
+    """
+    Enable/disable legato launch for a clip.
+
+    Parameters:
+    - track_index: The index of the track containing the clip
+    - clip_index: The index of the clip slot
+    - on: True to enable legato
+    """
+    try:
+        _send(
+            "set_clip_legato",
+            {"track_index": track_index, "clip_index": clip_index, "on": on},
+        )
+        return f"Set clip legato to {on}"
+    except Exception as e:
+        logger.error(f"Error setting clip legato: {str(e)}")
+        return f"Error setting clip legato: {str(e)}"
+
+
+@mcp.tool()
+def set_clip_envelope(
+    ctx: Context,
+    track_index: int,
+    clip_index: int,
+    device_index: int,
+    parameter_index: int,
+    points: list[EnvelopePoint],
+) -> str:
+    """
+    Write a clip automation envelope for a device parameter (step breakpoints).
+
+    Replaces any existing envelope for that parameter in the clip. Points are
+    step segments: each point's value holds until the next point's time.
+
+    Parameters:
+    - track_index: The index of the track containing the clip and device
+    - clip_index: The index of the clip slot
+    - device_index: The index of the device on that track
+    - parameter_index: The parameter to automate (see get_device_parameters)
+    - points: List of {time (beats), value} breakpoints
+    """
+    try:
+        result = _send(
+            "set_clip_envelope",
+            {
+                "track_index": track_index,
+                "clip_index": clip_index,
+                "device_index": device_index,
+                "parameter_index": parameter_index,
+                "points": points,
+            },
+        )
+        return f"Wrote {result.get('point_count', len(points))}-point envelope for '{result.get('parameter', '')}'"
+    except Exception as e:
+        logger.error(f"Error setting clip envelope: {str(e)}")
+        return f"Error setting clip envelope: {str(e)}"
+
+
+@mcp.tool()
+def clear_clip_envelope(
+    ctx: Context, track_index: int, clip_index: int, device_index: int, parameter_index: int
+) -> str:
+    """
+    Clear a clip's automation envelope for a device parameter.
+
+    Parameters:
+    - track_index: The index of the track containing the clip and device
+    - clip_index: The index of the clip slot
+    - device_index: The index of the device
+    - parameter_index: The parameter whose envelope to clear
+    """
+    try:
+        _send(
+            "clear_clip_envelope",
+            {
+                "track_index": track_index,
+                "clip_index": clip_index,
+                "device_index": device_index,
+                "parameter_index": parameter_index,
+            },
+        )
+        return "Cleared clip envelope"
+    except Exception as e:
+        logger.error(f"Error clearing clip envelope: {str(e)}")
+        return f"Error clearing clip envelope: {str(e)}"
 
 
 # Main execution

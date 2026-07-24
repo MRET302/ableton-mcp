@@ -660,6 +660,94 @@ class AbletonMCP(ControlSurface):
             "set_midi_recording_quantization": cmd(
                 lambda p: self._set_midi_recording_quantization(p.get("value", 0)), main_thread=True
             ),
+            # ── Deep clip editing ─────────────────────────────────────────────
+            "create_arrangement_midi_clip": cmd(
+                lambda p: self._create_arrangement_midi_clip(
+                    p.get("track_index", 0), p.get("start_time", 0.0), p.get("length", 4.0)
+                ),
+                main_thread=True,
+            ),
+            "create_arrangement_audio_clip": cmd(
+                lambda p: self._create_arrangement_audio_clip(
+                    p.get("track_index", 0), p.get("path", ""), p.get("position", 0.0)
+                ),
+                main_thread=True,
+                timeout=60.0,
+            ),
+            "add_notes_extended": cmd(
+                lambda p: self._add_notes_extended(
+                    p.get("track_index", 0), p.get("clip_index", 0), p.get("notes", [])
+                ),
+                main_thread=True,
+            ),
+            "set_clip_pitch": cmd(
+                lambda p: self._set_clip_pitch(
+                    p.get("track_index", 0),
+                    p.get("clip_index", 0),
+                    p.get("coarse", 0),
+                    p.get("fine", 0.0),
+                ),
+                main_thread=True,
+            ),
+            "set_clip_warping": cmd(
+                lambda p: self._set_clip_warping(
+                    p.get("track_index", 0), p.get("clip_index", 0), p.get("warping", True)
+                ),
+                main_thread=True,
+            ),
+            "crop_clip": cmd(
+                lambda p: self._crop_clip(p.get("track_index", 0), p.get("clip_index", 0)),
+                main_thread=True,
+            ),
+            "duplicate_clip_loop": cmd(
+                lambda p: self._duplicate_clip_loop(
+                    p.get("track_index", 0), p.get("clip_index", 0)
+                ),
+                main_thread=True,
+            ),
+            "set_clip_color": cmd(
+                lambda p: self._set_clip_color(
+                    p.get("track_index", 0), p.get("clip_index", 0), p.get("color", 0)
+                ),
+                main_thread=True,
+            ),
+            "set_clip_launch_quantization": cmd(
+                lambda p: self._set_clip_launch_quantization(
+                    p.get("track_index", 0), p.get("clip_index", 0), p.get("value", 0)
+                ),
+                main_thread=True,
+            ),
+            "set_clip_launch_mode": cmd(
+                lambda p: self._set_clip_launch_mode(
+                    p.get("track_index", 0), p.get("clip_index", 0), p.get("value", 0)
+                ),
+                main_thread=True,
+            ),
+            "set_clip_legato": cmd(
+                lambda p: self._set_clip_legato(
+                    p.get("track_index", 0), p.get("clip_index", 0), p.get("on", True)
+                ),
+                main_thread=True,
+            ),
+            "set_clip_envelope": cmd(
+                lambda p: self._set_clip_envelope(
+                    p.get("track_index", 0),
+                    p.get("clip_index", 0),
+                    p.get("device_index", 0),
+                    p.get("parameter_index", 0),
+                    p.get("points", []),
+                ),
+                main_thread=True,
+            ),
+            "clear_clip_envelope": cmd(
+                lambda p: self._clear_clip_envelope(
+                    p.get("track_index", 0),
+                    p.get("clip_index", 0),
+                    p.get("device_index", 0),
+                    p.get("parameter_index", 0),
+                ),
+                main_thread=True,
+            ),
         }
         self._command_handlers = handlers
         return handlers
@@ -1767,6 +1855,128 @@ class AbletonMCP(ControlSurface):
         current = self._song.midi_recording_quantization
         self._song.midi_recording_quantization = type(current)(int(value))
         return {"midi_recording_quantization": int(self._song.midi_recording_quantization)}
+
+    # ── Deep clip editing implementations ─────────────────────────────────────
+
+    def _create_arrangement_midi_clip(self, track_index, start_time, length):
+        track = self._get_track(track_index)
+        clip = track.create_midi_clip(float(start_time), float(length))
+        return {
+            "track_index": track_index,
+            "start_time": float(start_time),
+            "length": float(length),
+            "name": clip.name,
+        }
+
+    def _create_arrangement_audio_clip(self, track_index, path, position):
+        if not path or not os.path.isabs(path):
+            raise ValueError("Audio file path must be absolute")
+        track = self._get_track(track_index)
+        clip = track.create_audio_clip(path, float(position))
+        return {"track_index": track_index, "position": float(position), "name": clip.name}
+
+    def _add_notes_extended(self, track_index, clip_index, notes):
+        # MidiNoteSpecification carries probability / velocity_deviation /
+        # release_velocity that the classic set_notes tuple format can't.
+        from Live.Clip import MidiNoteSpecification
+
+        clip = self._get_clip(track_index, clip_index)
+        if not clip.is_midi_clip:
+            raise Exception("Clip is not a MIDI clip")
+        specs = []
+        for note in notes:
+            specs.append(
+                MidiNoteSpecification(
+                    pitch=int(note.get("pitch", 60)),
+                    start_time=float(note.get("start_time", 0.0)),
+                    duration=float(note.get("duration", 0.25)),
+                    velocity=float(note.get("velocity", 100)),
+                    mute=bool(note.get("mute", False)),
+                    probability=float(note.get("probability", 1.0)),
+                    velocity_deviation=float(note.get("velocity_deviation", 0.0)),
+                    release_velocity=float(note.get("release_velocity", 64.0)),
+                )
+            )
+        clip.add_new_notes(specs)
+        return {"track_index": track_index, "clip_index": clip_index, "note_count": len(specs)}
+
+    def _set_clip_pitch(self, track_index, clip_index, coarse, fine):
+        clip = self._get_clip(track_index, clip_index)
+        clip.pitch_coarse = int(coarse)
+        clip.pitch_fine = float(fine)
+        return {"pitch_coarse": clip.pitch_coarse, "pitch_fine": clip.pitch_fine}
+
+    def _set_clip_warping(self, track_index, clip_index, warping):
+        clip = self._get_clip(track_index, clip_index)
+        if not clip.is_audio_clip:
+            raise Exception("Clip is not an audio clip")
+        clip.warping = bool(warping)
+        return {"warping": clip.warping}
+
+    def _crop_clip(self, track_index, clip_index):
+        clip = self._get_clip(track_index, clip_index)
+        clip.crop()
+        return {"cropped": True, "length": clip.length}
+
+    def _duplicate_clip_loop(self, track_index, clip_index):
+        clip = self._get_clip(track_index, clip_index)
+        clip.duplicate_loop()
+        return {"duplicated_loop": True, "length": clip.length}
+
+    def _set_clip_color(self, track_index, clip_index, color):
+        clip = self._get_clip(track_index, clip_index)
+        clip.color = int(color)
+        return {"color": clip.color}
+
+    def _set_clip_launch_quantization(self, track_index, clip_index, value):
+        clip = self._get_clip(track_index, clip_index)
+        current = clip.launch_quantization
+        clip.launch_quantization = type(current)(int(value))
+        return {"launch_quantization": int(clip.launch_quantization)}
+
+    def _set_clip_launch_mode(self, track_index, clip_index, value):
+        clip = self._get_clip(track_index, clip_index)
+        current = clip.launch_mode
+        clip.launch_mode = type(current)(int(value))
+        return {"launch_mode": int(clip.launch_mode)}
+
+    def _set_clip_legato(self, track_index, clip_index, on):
+        clip = self._get_clip(track_index, clip_index)
+        clip.legato = bool(on)
+        return {"legato": clip.legato}
+
+    def _set_clip_envelope(self, track_index, clip_index, device_index, parameter_index, points):
+        clip = self._get_clip(track_index, clip_index)
+        device = self._get_device(track_index, device_index)
+        if parameter_index < 0 or parameter_index >= len(device.parameters):
+            raise IndexError("Parameter index out of range")
+        param = device.parameters[parameter_index]
+        clip.clear_envelope(param)
+        envelope = clip.create_automation_envelope(param)
+        pts = list(points)
+        for i, point in enumerate(pts):
+            time = float(point.get("time", 0.0))
+            value = float(point.get("value", 0.0))
+            if i + 1 < len(pts):
+                length = float(pts[i + 1].get("time", time)) - time
+            else:
+                length = max(0.0, clip.length - time)
+            envelope.insert_step(time, length, value)
+        return {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "parameter": param.name,
+            "point_count": len(pts),
+        }
+
+    def _clear_clip_envelope(self, track_index, clip_index, device_index, parameter_index):
+        clip = self._get_clip(track_index, clip_index)
+        device = self._get_device(track_index, device_index)
+        if parameter_index < 0 or parameter_index >= len(device.parameters):
+            raise IndexError("Parameter index out of range")
+        param = device.parameters[parameter_index]
+        clip.clear_envelope(param)
+        return {"track_index": track_index, "clip_index": clip_index, "parameter": param.name}
 
     # ── Browser implementations ───────────────────────────────────────────────
 

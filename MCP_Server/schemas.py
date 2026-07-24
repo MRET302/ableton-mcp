@@ -63,6 +63,30 @@ class NoteDict(TypedDict, total=False):
     mute: bool
 
 
+class ExtendedNoteDict(TypedDict, total=False):
+    """A MIDI note with the extra per-note fields ``add_notes_extended`` supports.
+
+    Adds probability, velocity_deviation, and release_velocity on top of the
+    basic note fields — enables humanized / probabilistic sequencing.
+    """
+
+    pitch: int
+    start_time: float
+    duration: float
+    velocity: float
+    mute: bool
+    probability: float
+    velocity_deviation: float
+    release_velocity: float
+
+
+class EnvelopePoint(TypedDict, total=False):
+    """One breakpoint in a clip automation envelope."""
+
+    time: float
+    value: float
+
+
 # ── Result payloads (the ``result`` field of a success Response) ──────────────
 
 

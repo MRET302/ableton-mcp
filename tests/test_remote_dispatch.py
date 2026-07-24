@@ -99,6 +99,16 @@ class _Rack(_Device):
         self.variation_count = max(0, self.variation_count - 1)
 
 
+class _Envelope:
+    """Mirrors Live.Clip automation Envelope (only insert_step is used)."""
+
+    def __init__(self):
+        self.steps = []
+
+    def insert_step(self, start, length, value):
+        self.steps.append((start, length, value))
+
+
 class _Clip:
     """Mirrors the Live.Clip.Clip surface the Remote Script touches."""
 
@@ -107,11 +117,35 @@ class _Clip:
         self.length = length
         self.is_playing = False
         self.is_recording = False
+        self.is_midi_clip = True
         self.is_audio_clip = False
         self.notes = None
+        self.pitch_coarse = 0
+        self.pitch_fine = 0.0
+        self.color = 0
+        self.legato = False
+        self.warping = False
+        self.cropped = False
+        self.duplicated_loop = False
+        self.cleared_envelopes = []
+        self.last_envelope = None
 
     def set_notes(self, notes):
         self.notes = notes
+
+    def crop(self):
+        self.cropped = True
+
+    def duplicate_loop(self):
+        self.duplicated_loop = True
+        self.length *= 2
+
+    def clear_envelope(self, param):
+        self.cleared_envelopes.append(param)
+
+    def create_automation_envelope(self, param):
+        self.last_envelope = _Envelope()
+        return self.last_envelope
 
 
 class _ClipSlot:
@@ -148,6 +182,9 @@ class _Track:
 
     def delete_device(self, index):
         del self.devices[index]
+
+    def create_midi_clip(self, start_time, length):
+        return _Clip(name="Arrangement MIDI", length=length)
 
 
 class _Scene:
@@ -660,3 +697,73 @@ def test_recording_toggles(surface):
     assert song.session_triggered is True
     assert song.automation_reenabled is True
     assert song.clip_trigger_quantization == 4
+
+
+# ── Deep clip editing ─────────────────────────────────────────────────────────
+
+
+def test_set_clip_pitch_color_legato(surface):
+    slot = surface._song.tracks[0].clip_slots[0]
+    slot.create_clip(4.0)
+    surface._process_command(
+        {
+            "type": "set_clip_pitch",
+            "params": {"track_index": 0, "clip_index": 0, "coarse": 7, "fine": 10.0},
+        }
+    )
+    surface._process_command(
+        {"type": "set_clip_color", "params": {"track_index": 0, "clip_index": 0, "color": 0xFF0000}}
+    )
+    surface._process_command(
+        {"type": "set_clip_legato", "params": {"track_index": 0, "clip_index": 0, "on": True}}
+    )
+    clip = slot.clip
+    assert (clip.pitch_coarse, clip.pitch_fine) == (7, 10.0)
+    assert clip.color == 0xFF0000
+    assert clip.legato is True
+
+
+def test_crop_and_duplicate_loop(surface):
+    slot = surface._song.tracks[0].clip_slots[0]
+    slot.create_clip(4.0)
+    surface._process_command({"type": "crop_clip", "params": {"track_index": 0, "clip_index": 0}})
+    assert slot.clip.cropped is True
+    surface._process_command(
+        {"type": "duplicate_clip_loop", "params": {"track_index": 0, "clip_index": 0}}
+    )
+    assert slot.clip.duplicated_loop is True
+    assert slot.clip.length == 8.0
+
+
+def test_set_clip_envelope_writes_steps(surface):
+    surface._song.tracks[0].devices = [_Device(name="Auto Filter")]
+    slot = surface._song.tracks[0].clip_slots[0]
+    slot.create_clip(4.0)
+    resp = surface._process_command(
+        {
+            "type": "set_clip_envelope",
+            "params": {
+                "track_index": 0,
+                "clip_index": 0,
+                "device_index": 0,
+                "parameter_index": 1,
+                "points": [{"time": 0.0, "value": 0.2}, {"time": 2.0, "value": 0.9}],
+            },
+        }
+    )
+    assert resp["status"] == "success"
+    assert resp["result"]["point_count"] == 2
+    assert len(slot.clip.last_envelope.steps) == 2
+    # First step spans 0.0 -> 2.0 at value 0.2.
+    assert slot.clip.last_envelope.steps[0] == (0.0, 2.0, 0.2)
+
+
+def test_create_arrangement_midi_clip(surface):
+    resp = surface._process_command(
+        {
+            "type": "create_arrangement_midi_clip",
+            "params": {"track_index": 0, "start_time": 8.0, "length": 4.0},
+        }
+    )
+    assert resp["status"] == "success"
+    assert resp["result"]["length"] == 4.0
