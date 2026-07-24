@@ -166,6 +166,37 @@ class _MasterTrack:
         self.mixer_device = _Mixer()
 
 
+class _SongView:
+    def __init__(self):
+        self.selected_track = None
+        self.selected_scene = None
+        self.highlighted_clip_slot = None
+        self.detail_clip = None
+        self.follow_song = False
+        self.selected_device = None
+
+    def select_device(self, device):
+        self.selected_device = device
+
+
+class _AppView:
+    def __init__(self):
+        self.shown = []
+        self.hidden = []
+
+    def show_view(self, name):
+        self.shown.append(name)
+
+    def hide_view(self, name):
+        self.hidden.append(name)
+
+
+class _App:
+    def __init__(self):
+        self.view = _AppView()
+        self.browser = None
+
+
 class FakeSong:
     def __init__(self, track_count=2, scene_count=2):
         self.tempo = 120.0
@@ -186,6 +217,25 @@ class FakeSong:
         self.redo_count = 0
         self.stopped_all = False
         self.captured = False
+        self.view = _SongView()
+        # Recording / performance
+        self.session_record = False
+        self.arrangement_overdub = False
+        self.overdub = False
+        self.punch_in = False
+        self.punch_out = False
+        self.record_mode = False
+        self.session_automation_record = False
+        self.clip_trigger_quantization = 0
+        self.midi_recording_quantization = 0
+        self.session_triggered = False
+        self.automation_reenabled = False
+
+    def trigger_session_record(self, length=None):
+        self.session_triggered = True
+
+    def re_enable_automation(self):
+        self.automation_reenabled = True
 
     # Track management
     def create_audio_track(self, index):
@@ -223,6 +273,8 @@ def surface():
     inst = remote.AbletonMCP.__new__(remote.AbletonMCP)
     inst.log_message = lambda *a, **k: None
     inst._song = FakeSong()
+    inst._app = _App()
+    inst.application = lambda: inst._app
     # Main-thread scheduling: run the task inline for deterministic tests.
     inst.schedule_message = lambda _delay, task: task()
     return inst
@@ -560,3 +612,51 @@ def test_randomize_and_store_variation(surface):
         {"type": "store_variation", "params": {"track_index": 0, "device_index": 0}}
     )
     assert rack.variation_count == 1
+
+
+# ── Selection / navigation ────────────────────────────────────────────────────
+
+
+def test_select_track_and_scene(surface):
+    surface._process_command({"type": "select_track", "params": {"track_index": 1}})
+    assert surface._song.view.selected_track is surface._song.tracks[1]
+    surface._process_command({"type": "select_scene", "params": {"scene_index": 0}})
+    assert surface._song.view.selected_scene is surface._song.scenes[0]
+
+
+def test_show_and_hide_view(surface):
+    surface._process_command({"type": "show_view", "params": {"view_name": "Arranger"}})
+    surface._process_command({"type": "hide_view", "params": {"view_name": "Browser"}})
+    assert "Arranger" in surface._app.view.shown
+    assert "Browser" in surface._app.view.hidden
+
+
+def test_select_device(surface):
+    surface._song.tracks[0].devices = [_Device(name="Operator")]
+    surface._process_command(
+        {"type": "select_device", "params": {"track_index": 0, "device_index": 0}}
+    )
+    assert surface._song.view.selected_device is surface._song.tracks[0].devices[0]
+
+
+# ── Recording / performance ───────────────────────────────────────────────────
+
+
+def test_recording_toggles(surface):
+    surface._process_command({"type": "set_session_record", "params": {"on": True}})
+    surface._process_command({"type": "set_overdub", "params": {"on": True}})
+    surface._process_command(
+        {"type": "set_punch", "params": {"punch_in": True, "punch_out": False}}
+    )
+    surface._process_command({"type": "set_record_mode", "params": {"on": True}})
+    surface._process_command({"type": "trigger_session_record", "params": {"record_length": 4.0}})
+    surface._process_command({"type": "re_enable_automation", "params": {}})
+    surface._process_command({"type": "set_clip_trigger_quantization", "params": {"value": 4}})
+    song = surface._song
+    assert song.session_record is True
+    assert song.overdub is True
+    assert (song.punch_in, song.punch_out) == (True, False)
+    assert song.record_mode is True
+    assert song.session_triggered is True
+    assert song.automation_reenabled is True
+    assert song.clip_trigger_quantization == 4

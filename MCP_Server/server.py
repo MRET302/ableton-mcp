@@ -110,6 +110,25 @@ MODIFYING_COMMANDS: frozenset[str] = frozenset(
         "load_sample_to_device",
         "preview_browser_item",
         "stop_preview",
+        # Selection / navigation
+        "select_track",
+        "select_scene",
+        "select_clip",
+        "select_device",
+        "show_view",
+        "hide_view",
+        "set_follow_song",
+        # Recording / performance
+        "set_session_record",
+        "trigger_session_record",
+        "set_arrangement_overdub",
+        "set_overdub",
+        "set_punch",
+        "set_record_mode",
+        "re_enable_automation",
+        "set_session_automation_record",
+        "set_clip_trigger_quantization",
+        "set_midi_recording_quantization",
     }
 )
 
@@ -2101,6 +2120,284 @@ def stop_preview(ctx: Context) -> str:
     except Exception as e:
         logger.error(f"Error stopping preview: {str(e)}")
         return f"Error stopping preview: {str(e)}"
+
+
+# ── Selection / navigation tools ───────────────────────────────────────────────
+
+
+@mcp.tool()
+def select_track(ctx: Context, track_index: int) -> str:
+    """
+    Select a track in Live's UI (focuses it in Session/Arrangement).
+
+    Parameters:
+    - track_index: The index of the track to select
+    """
+    try:
+        result = _send("select_track", {"track_index": track_index})
+        return f"Selected track '{result.get('selected_track', track_index)}'"
+    except Exception as e:
+        logger.error(f"Error selecting track: {str(e)}")
+        return f"Error selecting track: {str(e)}"
+
+
+@mcp.tool()
+def select_scene(ctx: Context, scene_index: int) -> str:
+    """
+    Select a scene in Live's UI.
+
+    Parameters:
+    - scene_index: The index of the scene to select
+    """
+    try:
+        result = _send("select_scene", {"scene_index": scene_index})
+        return f"Selected scene '{result.get('selected_scene', scene_index)}'"
+    except Exception as e:
+        logger.error(f"Error selecting scene: {str(e)}")
+        return f"Error selecting scene: {str(e)}"
+
+
+@mcp.tool()
+def select_clip(ctx: Context, track_index: int, clip_index: int) -> str:
+    """
+    Select/highlight a clip slot and show its clip in the Detail view.
+
+    Parameters:
+    - track_index: The index of the track containing the clip
+    - clip_index: The index of the clip slot
+    """
+    try:
+        _send("select_clip", {"track_index": track_index, "clip_index": clip_index})
+        return f"Selected clip at track {track_index}, slot {clip_index}"
+    except Exception as e:
+        logger.error(f"Error selecting clip: {str(e)}")
+        return f"Error selecting clip: {str(e)}"
+
+
+@mcp.tool()
+def select_device(ctx: Context, track_index: int, device_index: int) -> str:
+    """
+    Select a device so it's focused in the Detail/Device view.
+
+    Parameters:
+    - track_index: The index of the track containing the device
+    - device_index: The index of the device
+    """
+    try:
+        result = _send("select_device", {"track_index": track_index, "device_index": device_index})
+        return f"Selected device '{result.get('device_name', device_index)}'"
+    except Exception as e:
+        logger.error(f"Error selecting device: {str(e)}")
+        return f"Error selecting device: {str(e)}"
+
+
+@mcp.tool()
+def show_view(ctx: Context, view_name: str) -> str:
+    """
+    Show a Live view.
+
+    Parameters:
+    - view_name: One of 'Session', 'Arranger', 'Browser', 'Detail',
+      'Detail/Clip', 'Detail/DeviceChain'
+    """
+    try:
+        _send("show_view", {"view_name": view_name})
+        return f"Showed view '{view_name}'"
+    except Exception as e:
+        logger.error(f"Error showing view: {str(e)}")
+        return f"Error showing view: {str(e)}"
+
+
+@mcp.tool()
+def hide_view(ctx: Context, view_name: str) -> str:
+    """
+    Hide a Live view.
+
+    Parameters:
+    - view_name: One of 'Browser', 'Detail', 'Detail/Clip', 'Detail/DeviceChain'
+    """
+    try:
+        _send("hide_view", {"view_name": view_name})
+        return f"Hid view '{view_name}'"
+    except Exception as e:
+        logger.error(f"Error hiding view: {str(e)}")
+        return f"Error hiding view: {str(e)}"
+
+
+@mcp.tool()
+def set_follow_song(ctx: Context, on: bool = True) -> str:
+    """
+    Enable/disable 'Follow' (the view scrolls to track the playhead).
+
+    Parameters:
+    - on: True to follow the playhead, False to stop following
+    """
+    try:
+        result = _send("set_follow_song", {"on": on})
+        return f"Follow {'on' if result.get('follow_song') else 'off'}"
+    except Exception as e:
+        logger.error(f"Error setting follow: {str(e)}")
+        return f"Error setting follow: {str(e)}"
+
+
+# ── Recording / performance tools ──────────────────────────────────────────────
+
+
+@mcp.tool()
+def set_session_record(ctx: Context, on: bool = True) -> str:
+    """
+    Enable/disable Session record (arms Session-view clip recording).
+
+    Parameters:
+    - on: True to enable, False to disable
+    """
+    try:
+        result = _send("set_session_record", {"on": on})
+        return f"Session record {'on' if result.get('session_record') else 'off'}"
+    except Exception as e:
+        logger.error(f"Error setting session record: {str(e)}")
+        return f"Error setting session record: {str(e)}"
+
+
+@mcp.tool()
+def trigger_session_record(ctx: Context, record_length: float = 0.0) -> str:
+    """
+    Trigger Session recording on armed tracks.
+
+    Parameters:
+    - record_length: Fixed record length in beats; 0 = record until stopped
+    """
+    try:
+        _send("trigger_session_record", {"record_length": record_length})
+        return "Triggered session record"
+    except Exception as e:
+        logger.error(f"Error triggering session record: {str(e)}")
+        return f"Error triggering session record: {str(e)}"
+
+
+@mcp.tool()
+def set_arrangement_overdub(ctx: Context, on: bool = True) -> str:
+    """
+    Enable/disable Arrangement overdub.
+
+    Parameters:
+    - on: True to enable, False to disable
+    """
+    try:
+        result = _send("set_arrangement_overdub", {"on": on})
+        return f"Arrangement overdub {'on' if result.get('arrangement_overdub') else 'off'}"
+    except Exception as e:
+        logger.error(f"Error setting arrangement overdub: {str(e)}")
+        return f"Error setting arrangement overdub: {str(e)}"
+
+
+@mcp.tool()
+def set_overdub(ctx: Context, on: bool = True) -> str:
+    """
+    Enable/disable MIDI overdub (add to existing notes when recording).
+
+    Parameters:
+    - on: True to enable, False to disable
+    """
+    try:
+        result = _send("set_overdub", {"on": on})
+        return f"Overdub {'on' if result.get('overdub') else 'off'}"
+    except Exception as e:
+        logger.error(f"Error setting overdub: {str(e)}")
+        return f"Error setting overdub: {str(e)}"
+
+
+@mcp.tool()
+def set_punch(ctx: Context, punch_in: bool = True, punch_out: bool = True) -> str:
+    """
+    Set Arrangement punch-in / punch-out recording around the loop region.
+
+    Parameters:
+    - punch_in: Enable punch-in
+    - punch_out: Enable punch-out
+    """
+    try:
+        _send("set_punch", {"punch_in": punch_in, "punch_out": punch_out})
+        return f"Punch in={punch_in}, out={punch_out}"
+    except Exception as e:
+        logger.error(f"Error setting punch: {str(e)}")
+        return f"Error setting punch: {str(e)}"
+
+
+@mcp.tool()
+def set_record_mode(ctx: Context, on: bool = True) -> str:
+    """
+    Set the global record-enable (transport record button).
+
+    Parameters:
+    - on: True to arm recording, False to disarm
+    """
+    try:
+        result = _send("set_record_mode", {"on": on})
+        return f"Record mode {'on' if result.get('record_mode') else 'off'}"
+    except Exception as e:
+        logger.error(f"Error setting record mode: {str(e)}")
+        return f"Error setting record mode: {str(e)}"
+
+
+@mcp.tool()
+def re_enable_automation(ctx: Context) -> str:
+    """Re-enable automation that was overridden by manual parameter changes."""
+    try:
+        _send("re_enable_automation")
+        return "Re-enabled automation"
+    except Exception as e:
+        logger.error(f"Error re-enabling automation: {str(e)}")
+        return f"Error re-enabling automation: {str(e)}"
+
+
+@mcp.tool()
+def set_session_automation_record(ctx: Context, on: bool = True) -> str:
+    """
+    Enable/disable recording automation into Session clips.
+
+    Parameters:
+    - on: True to enable, False to disable
+    """
+    try:
+        result = _send("set_session_automation_record", {"on": on})
+        state = "on" if result.get("session_automation_record") else "off"
+        return f"Session automation record {state}"
+    except Exception as e:
+        logger.error(f"Error setting session automation record: {str(e)}")
+        return f"Error setting session automation record: {str(e)}"
+
+
+@mcp.tool()
+def set_clip_trigger_quantization(ctx: Context, value: int) -> str:
+    """
+    Set the global clip launch quantization (Quantization enum).
+
+    Parameters:
+    - value: Live Quantization enum value (0 = None, e.g. 4 = 1 bar, 5 = 1/2, ...)
+    """
+    try:
+        _send("set_clip_trigger_quantization", {"value": value})
+        return f"Set clip trigger quantization to {value}"
+    except Exception as e:
+        logger.error(f"Error setting clip trigger quantization: {str(e)}")
+        return f"Error setting clip trigger quantization: {str(e)}"
+
+
+@mcp.tool()
+def set_midi_recording_quantization(ctx: Context, value: int) -> str:
+    """
+    Set the global MIDI recording quantization (RecordingQuantization enum).
+
+    Parameters:
+    - value: Live RecordingQuantization enum value (0 = None)
+    """
+    try:
+        _send("set_midi_recording_quantization", {"value": value})
+        return f"Set MIDI recording quantization to {value}"
+    except Exception as e:
+        logger.error(f"Error setting MIDI recording quantization: {str(e)}")
+        return f"Error setting MIDI recording quantization: {str(e)}"
 
 
 # Main execution

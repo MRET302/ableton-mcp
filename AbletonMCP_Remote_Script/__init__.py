@@ -607,6 +607,59 @@ class AbletonMCP(ControlSurface):
                 lambda p: self._preview_browser_item(p.get("uri", "")), main_thread=True
             ),
             "stop_preview": cmd(lambda p: self._stop_preview(), main_thread=True),
+            # ── Selection / navigation ────────────────────────────────────────
+            "select_track": cmd(
+                lambda p: self._select_track(p.get("track_index", 0)), main_thread=True
+            ),
+            "select_scene": cmd(
+                lambda p: self._select_scene(p.get("scene_index", 0)), main_thread=True
+            ),
+            "select_clip": cmd(
+                lambda p: self._select_clip(p.get("track_index", 0), p.get("clip_index", 0)),
+                main_thread=True,
+            ),
+            "select_device": cmd(
+                lambda p: self._select_device(p.get("track_index", 0), p.get("device_index", 0)),
+                main_thread=True,
+            ),
+            "show_view": cmd(
+                lambda p: self._show_view(p.get("view_name", "Session")), main_thread=True
+            ),
+            "hide_view": cmd(
+                lambda p: self._hide_view(p.get("view_name", "Browser")), main_thread=True
+            ),
+            "set_follow_song": cmd(
+                lambda p: self._set_follow_song(p.get("on", True)), main_thread=True
+            ),
+            # ── Recording / performance ───────────────────────────────────────
+            "set_session_record": cmd(
+                lambda p: self._set_session_record(p.get("on", True)), main_thread=True
+            ),
+            "trigger_session_record": cmd(
+                lambda p: self._trigger_session_record(p.get("record_length", 0.0)),
+                main_thread=True,
+            ),
+            "set_arrangement_overdub": cmd(
+                lambda p: self._set_arrangement_overdub(p.get("on", True)), main_thread=True
+            ),
+            "set_overdub": cmd(lambda p: self._set_overdub(p.get("on", True)), main_thread=True),
+            "set_punch": cmd(
+                lambda p: self._set_punch(p.get("punch_in", True), p.get("punch_out", True)),
+                main_thread=True,
+            ),
+            "set_record_mode": cmd(
+                lambda p: self._set_record_mode(p.get("on", True)), main_thread=True
+            ),
+            "re_enable_automation": cmd(lambda p: self._re_enable_automation(), main_thread=True),
+            "set_session_automation_record": cmd(
+                lambda p: self._set_session_automation_record(p.get("on", True)), main_thread=True
+            ),
+            "set_clip_trigger_quantization": cmd(
+                lambda p: self._set_clip_trigger_quantization(p.get("value", 0)), main_thread=True
+            ),
+            "set_midi_recording_quantization": cmd(
+                lambda p: self._set_midi_recording_quantization(p.get("value", 0)), main_thread=True
+            ),
         }
         self._command_handlers = handlers
         return handlers
@@ -1626,6 +1679,94 @@ class AbletonMCP(ControlSurface):
     def _stop_preview(self):
         self.application().browser.stop_preview()
         return {"stopped": True}
+
+    # ── Selection / navigation implementations ────────────────────────────────
+
+    def _select_track(self, track_index):
+        track = self._get_track(track_index)
+        self._song.view.selected_track = track
+        return {"selected_track": track.name}
+
+    def _select_scene(self, scene_index):
+        scene = self._get_scene(scene_index)
+        self._song.view.selected_scene = scene
+        return {"selected_scene": scene.name}
+
+    def _select_clip(self, track_index, clip_index):
+        clip_slot = self._get_clip_slot(track_index, clip_index)
+        self._song.view.highlighted_clip_slot = clip_slot
+        if clip_slot.has_clip:
+            self._song.view.detail_clip = clip_slot.clip
+        return {"track_index": track_index, "clip_index": clip_index}
+
+    def _select_device(self, track_index, device_index):
+        device = self._get_device(track_index, device_index)
+        self._song.view.select_device(device)
+        return {
+            "track_index": track_index,
+            "device_index": device_index,
+            "device_name": device.name,
+        }
+
+    def _show_view(self, view_name):
+        self.application().view.show_view(view_name)
+        return {"view": view_name, "shown": True}
+
+    def _hide_view(self, view_name):
+        self.application().view.hide_view(view_name)
+        return {"view": view_name, "hidden": True}
+
+    def _set_follow_song(self, on):
+        self._song.view.follow_song = bool(on)
+        return {"follow_song": self._song.view.follow_song}
+
+    # ── Recording / performance implementations ───────────────────────────────
+
+    def _set_session_record(self, on):
+        self._song.session_record = bool(on)
+        return {"session_record": self._song.session_record}
+
+    def _trigger_session_record(self, record_length):
+        if record_length and float(record_length) > 0:
+            self._song.trigger_session_record(float(record_length))
+        else:
+            self._song.trigger_session_record()
+        return {"triggered": True}
+
+    def _set_arrangement_overdub(self, on):
+        self._song.arrangement_overdub = bool(on)
+        return {"arrangement_overdub": self._song.arrangement_overdub}
+
+    def _set_overdub(self, on):
+        self._song.overdub = bool(on)
+        return {"overdub": self._song.overdub}
+
+    def _set_punch(self, punch_in, punch_out):
+        self._song.punch_in = bool(punch_in)
+        self._song.punch_out = bool(punch_out)
+        return {"punch_in": self._song.punch_in, "punch_out": self._song.punch_out}
+
+    def _set_record_mode(self, on):
+        self._song.record_mode = bool(on)
+        return {"record_mode": self._song.record_mode}
+
+    def _re_enable_automation(self):
+        self._song.re_enable_automation()
+        return {"re_enabled": True}
+
+    def _set_session_automation_record(self, on):
+        self._song.session_automation_record = bool(on)
+        return {"session_automation_record": self._song.session_automation_record}
+
+    def _set_clip_trigger_quantization(self, value):
+        current = self._song.clip_trigger_quantization
+        self._song.clip_trigger_quantization = type(current)(int(value))
+        return {"clip_trigger_quantization": int(self._song.clip_trigger_quantization)}
+
+    def _set_midi_recording_quantization(self, value):
+        current = self._song.midi_recording_quantization
+        self._song.midi_recording_quantization = type(current)(int(value))
+        return {"midi_recording_quantization": int(self._song.midi_recording_quantization)}
 
     # ── Browser implementations ───────────────────────────────────────────────
 
