@@ -21,6 +21,11 @@ except ImportError:
 # whether it must run on Live's main thread, and how long to wait for it.
 _Command = namedtuple("_Command", ["func", "main_thread", "timeout"])
 
+# Bumped whenever the command set changes. Exposed via get_capabilities so a
+# client can detect when the installed Remote Script is older than the MCP
+# server's tool list (reinstall the Remote Script after updating).
+REMOTE_SCRIPT_VERSION = "2.0.0"
+
 # Constants for socket communication
 DEFAULT_PORT = 9877
 HOST = "0.0.0.0"
@@ -235,7 +240,7 @@ class AbletonMCP(ControlSurface):
             "get_browser_item": cmd(lambda p: self._get_browser_item(p.get("uri"), p.get("path"))),
             "get_browser_tree": cmd(lambda p: self.get_browser_tree(p.get("category_type", "all"))),
             "get_browser_items_at_path": cmd(
-                lambda p: self.get_browser_items_at_path(p.get("path", ""))
+                lambda p: self.get_browser_items_at_path(p.get("path", ""), p.get("limit"))
             ),
             "get_arrangement_clips": cmd(
                 lambda p: self._get_arrangement_clips(p.get("track_index", 0))
@@ -801,6 +806,60 @@ class AbletonMCP(ControlSurface):
                 lambda p: self._set_group_fold(p.get("track_index", 0), p.get("folded", True)),
                 main_thread=True,
             ),
+            # ── Capability discovery / observability ──────────────────────────
+            "get_capabilities": cmd(lambda p: self._get_capabilities()),
+            "get_meters": cmd(lambda p: self._get_meters()),
+            "get_transport_state": cmd(lambda p: self._get_transport_state()),
+            "get_scale": cmd(lambda p: self._get_scale()),
+            "get_selection": cmd(lambda p: self._get_selection()),
+            "search_browser": cmd(
+                lambda p: self._search_browser(
+                    p.get("query", ""), p.get("category", "all"), p.get("limit", 50)
+                )
+            ),
+            # ── Simpler sample range / warp ───────────────────────────────────
+            "set_simpler_sample_range": cmd(
+                lambda p: self._set_simpler_sample_range(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("start", 0),
+                    p.get("end", 0),
+                ),
+                main_thread=True,
+            ),
+            "set_simpler_warp": cmd(
+                lambda p: self._set_simpler_warp(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("warping", True),
+                    p.get("warp_mode"),
+                ),
+                main_thread=True,
+            ),
+            # ── Selective note editing ────────────────────────────────────────
+            "remove_notes_range": cmd(
+                lambda p: self._remove_notes_range(
+                    p.get("track_index", 0),
+                    p.get("clip_index", 0),
+                    p.get("from_pitch", 0),
+                    p.get("pitch_span", 128),
+                    p.get("from_time", 0.0),
+                    p.get("time_span"),
+                ),
+                main_thread=True,
+            ),
+            "transpose_clip_notes": cmd(
+                lambda p: self._transpose_clip_notes(
+                    p.get("track_index", 0),
+                    p.get("clip_index", 0),
+                    p.get("semitones", 0),
+                    p.get("from_pitch", 0),
+                    p.get("pitch_span", 128),
+                    p.get("from_time", 0.0),
+                    p.get("time_span"),
+                ),
+                main_thread=True,
+            ),
         }
         self._command_handlers = handlers
         return handlers
@@ -1279,7 +1338,9 @@ class AbletonMCP(ControlSurface):
             "value": param.value,
             "min": param.min,
             "max": param.max,
+            "default_value": param.default_value,
             "is_quantized": param.is_quantized,
+            "is_enabled": param.is_enabled,
             "display_value": param.str_for_value(param.value),
         }
 
@@ -2137,6 +2198,236 @@ class AbletonMCP(ControlSurface):
         track.fold_state = bool(folded)
         return {"track_index": track_index, "fold_state": track.fold_state}
 
+    # ── Capability discovery / observability implementations ──────────────────
+
+    def _get_capabilities(self):
+        """Report the command set this installed Remote Script actually handles."""
+        return {
+            "version": REMOTE_SCRIPT_VERSION,
+            "commands": sorted(self._get_command_handlers().keys()),
+        }
+
+    def _get_meters(self):
+        """Per-track and master output/input meter levels (peak, 0.0-1.0)."""
+
+        def track_meter(track):
+            return {
+                "output_left": self._safe_song_property_of(track, "output_meter_left", 0.0),
+                "output_right": self._safe_song_property_of(track, "output_meter_right", 0.0),
+                "output_level": self._safe_song_property_of(track, "output_meter_level", 0.0),
+                "input_level": self._safe_song_property_of(track, "input_meter_level", 0.0),
+            }
+
+        tracks = []
+        for i, track in enumerate(self._song.tracks):
+            meter = track_meter(track)
+            meter["index"] = i
+            meter["name"] = track.name
+            tracks.append(meter)
+        return {"tracks": tracks, "master": track_meter(self._song.master_track)}
+
+    def _get_transport_state(self):
+        song = self._song
+        tracks = []
+        for i, track in enumerate(song.tracks):
+            tracks.append(
+                {
+                    "index": i,
+                    "playing_slot_index": self._safe_song_property_of(
+                        track, "playing_slot_index", -1
+                    ),
+                    "fired_slot_index": self._safe_song_property_of(track, "fired_slot_index", -1),
+                }
+            )
+        return {
+            "is_playing": self._safe_song_property("is_playing", bool, False),
+            "current_song_time": self._safe_song_property("current_song_time", float, 0.0),
+            "song_length": self._safe_song_property("song_length", float, 0.0),
+            "tempo": song.tempo,
+            "signature_numerator": song.signature_numerator,
+            "signature_denominator": song.signature_denominator,
+            "loop": self._safe_song_property("loop", bool, False),
+            "loop_start": self._safe_song_property("loop_start", float, 0.0),
+            "loop_length": self._safe_song_property("loop_length", float, 0.0),
+            "record_mode": self._safe_song_property("record_mode", bool, False),
+            "session_record": self._safe_song_property("session_record", bool, False),
+            "metronome": self._safe_song_property("metronome", bool, False),
+            "clip_trigger_quantization": int(
+                self._safe_song_property("clip_trigger_quantization", int, 0)
+            ),
+            "tracks": tracks,
+        }
+
+    def _get_scale(self):
+        return {
+            "scale_name": self._safe_song_property("scale_name", str, ""),
+            "root_note": self._safe_song_property("root_note", int, 0),
+            "scale_mode": self._safe_song_property("scale_mode", bool, False),
+        }
+
+    def _get_selection(self):
+        view = self._song.view
+        track_index = None
+        for i, track in enumerate(self._song.tracks):
+            if track == view.selected_track:
+                track_index = i
+                break
+        scene_index = None
+        for i, scene in enumerate(self._song.scenes):
+            if scene == view.selected_scene:
+                scene_index = i
+                break
+        return {
+            "selected_track_index": track_index,
+            "selected_track_name": getattr(view.selected_track, "name", None),
+            "selected_scene_index": scene_index,
+        }
+
+    def _safe_song_property_of(self, obj, attr, default):
+        """Like _safe_song_property but for an arbitrary object (track, etc.)."""
+        try:
+            return getattr(obj, attr)
+        except (AttributeError, TypeError, ValueError, RuntimeError):
+            return default
+
+    # ── Simpler sample-range / warp implementations ───────────────────────────
+
+    def _set_simpler_sample_range(self, track_index, device_index, start, end):
+        simpler = self._get_simpler(track_index, device_index)
+        sample = getattr(simpler, "sample", None)
+        if sample is None:
+            raise Exception("Simpler has no sample loaded")
+        sample.start_marker = int(start)
+        sample.end_marker = int(end)
+        return {
+            "device_index": device_index,
+            "start_marker": sample.start_marker,
+            "end_marker": sample.end_marker,
+        }
+
+    def _set_simpler_warp(self, track_index, device_index, warping, warp_mode):
+        simpler = self._get_simpler(track_index, device_index)
+        sample = getattr(simpler, "sample", None)
+        if sample is None:
+            raise Exception("Simpler has no sample loaded")
+        sample.warping = bool(warping)
+        if warp_mode is not None:
+            sample.warp_mode = type(sample.warp_mode)(int(warp_mode))
+        return {"device_index": device_index, "warping": sample.warping}
+
+    # ── Selective note-editing implementations ────────────────────────────────
+
+    def _remove_notes_range(
+        self, track_index, clip_index, from_pitch, pitch_span, from_time, time_span
+    ):
+        clip = self._get_clip(track_index, clip_index)
+        if not clip.is_midi_clip:
+            raise Exception("Clip is not a MIDI clip")
+        span = float(clip.length) if time_span is None else float(time_span)
+        clip.remove_notes_extended(int(from_pitch), int(pitch_span), float(from_time), span)
+        return {"track_index": track_index, "clip_index": clip_index, "removed_range": True}
+
+    def _transpose_clip_notes(
+        self, track_index, clip_index, semitones, from_pitch, pitch_span, from_time, time_span
+    ):
+        from Live.Clip import MidiNoteSpecification
+
+        clip = self._get_clip(track_index, clip_index)
+        if not clip.is_midi_clip:
+            raise Exception("Clip is not a MIDI clip")
+        fp = int(from_pitch)
+        ps = int(pitch_span)
+        ft = float(from_time)
+        ts = float(clip.length) if time_span is None else float(time_span)
+        shift = int(semitones)
+        specs = []
+        for note in clip.get_notes_extended(fp, ps, ft, ts):
+            new_pitch = max(0, min(127, int(note.pitch) + shift))
+            specs.append(
+                MidiNoteSpecification(
+                    pitch=new_pitch,
+                    start_time=note.start_time,
+                    duration=note.duration,
+                    velocity=note.velocity,
+                    mute=note.mute,
+                    probability=note.probability,
+                    velocity_deviation=note.velocity_deviation,
+                    release_velocity=note.release_velocity,
+                )
+            )
+        clip.remove_notes_extended(fp, ps, ft, ts)
+        clip.add_new_notes(specs)
+        return {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "transposed": len(specs),
+            "semitones": shift,
+        }
+
+    # ── Browser search implementations ────────────────────────────────────────
+
+    def _browser_category_roots(self, browser, category):
+        standard = [
+            "instruments",
+            "sounds",
+            "drums",
+            "audio_effects",
+            "midi_effects",
+            "samples",
+            "plugins",
+            "max_for_live",
+            "packs",
+            "user_library",
+        ]
+        names = standard if (not category or category == "all") else [category]
+        roots = []
+        for name in names:
+            if hasattr(browser, name):
+                try:
+                    roots.append(getattr(browser, name))
+                except (AttributeError, RuntimeError):
+                    pass
+        return roots
+
+    def _search_browser(self, query, category, limit):
+        browser = self.application().browser
+        needle = (query or "").lower()
+        cap = int(limit) if limit else 50
+        results = []
+
+        def walk(item, depth):
+            if len(results) >= cap or depth > 8:
+                return
+            try:
+                children = item.children
+            except (AttributeError, RuntimeError):
+                return
+            for child in children:
+                if len(results) >= cap:
+                    return
+                name = getattr(child, "name", "")
+                if getattr(child, "is_loadable", False) and needle in name.lower():
+                    results.append(
+                        {
+                            "name": name,
+                            "uri": getattr(child, "uri", None),
+                            "is_device": getattr(child, "is_device", False),
+                        }
+                    )
+                walk(child, depth + 1)
+
+        for root in self._browser_category_roots(browser, category):
+            walk(root, 0)
+            if len(results) >= cap:
+                break
+        return {
+            "query": query,
+            "category": category or "all",
+            "count": len(results),
+            "truncated": len(results) >= cap,
+            "results": results,
+        }
+
     # ── Browser implementations ───────────────────────────────────────────────
 
     def _get_browser_item(self, uri, path):
@@ -2504,7 +2795,7 @@ class AbletonMCP(ControlSurface):
             self.log_message(traceback.format_exc())
             raise
 
-    def get_browser_items_at_path(self, path):
+    def get_browser_items_at_path(self, path, limit=None):
         """
         Get browser items at a specific path.
 
@@ -2512,6 +2803,7 @@ class AbletonMCP(ControlSurface):
             path: Path in the format "category/folder/subfolder"
                  where category is one of: instruments, sounds, drums, audio_effects, midi_effects
                  or any other available browser category
+            limit: Optional cap on the number of returned items (bounds output size)
 
         Returns:
             Dictionary with items at the specified path
@@ -2605,8 +2897,13 @@ class AbletonMCP(ControlSurface):
 
             # Get items at the current path
             items = []
+            total_children = 0
+            cap = int(limit) if limit else None
             if hasattr(current_item, "children"):
                 for child in current_item.children:
+                    total_children += 1
+                    if cap is not None and len(items) >= cap:
+                        continue
                     item_info = {
                         "name": child.name if hasattr(child, "name") else "Unknown",
                         "is_folder": hasattr(child, "children") and bool(child.children),
@@ -2623,6 +2920,8 @@ class AbletonMCP(ControlSurface):
                 "is_folder": hasattr(current_item, "children") and bool(current_item.children),
                 "is_device": hasattr(current_item, "is_device") and current_item.is_device,
                 "is_loadable": hasattr(current_item, "is_loadable") and current_item.is_loadable,
+                "total_items": total_children,
+                "truncated": cap is not None and total_children > cap,
                 "items": items,
             }
 

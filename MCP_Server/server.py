@@ -159,6 +159,11 @@ MODIFYING_COMMANDS: frozenset[str] = frozenset(
         "set_track_output_routing",
         "set_track_monitoring",
         "set_group_fold",
+        # Simpler sample range / warp + selective note editing
+        "set_simpler_sample_range",
+        "set_simpler_warp",
+        "remove_notes_range",
+        "transpose_clip_notes",
     }
 )
 
@@ -320,6 +325,7 @@ async def server_lifespan(server: FastMCP) -> AsyncIterator[dict[str, Any]]:
         try:
             get_ableton_connection()
             logger.info("Successfully connected to Ableton on startup")
+            _log_capability_handshake()
         except Exception as e:
             logger.warning(f"Could not connect to Ableton on startup: {str(e)}")
             logger.warning("Make sure the Ableton Remote Script is running")
@@ -406,6 +412,40 @@ def _send(command_type: str, params: dict[str, Any] | None = None) -> dict[str, 
     dance. Raises on connection loss or an error status from the Remote Script.
     """
     return get_ableton_connection().send_command(command_type, params)
+
+
+def _log_capability_handshake() -> None:
+    """Warn if the installed Remote Script is older than this server's tool list.
+
+    Best-effort: an old Remote Script without get_capabilities just fails the
+    handshake and we stay quiet. This surfaces the version-drift that otherwise
+    shows up as "Unknown command" mid-session.
+    """
+    try:
+        caps = _send("get_capabilities")
+    except Exception as e:
+        logger.debug(f"Capability handshake skipped: {e}")
+        return
+    remote_commands = set(caps.get("commands", []))
+    if not remote_commands:
+        return
+    missing = MODIFYING_COMMANDS - remote_commands
+    version = caps.get("version", "unknown")
+    if missing:
+        logger.warning(
+            "Installed Ableton Remote Script (v%s) is missing %d command(s) this "
+            "server expects: %s. Reinstall it with `just install-remote` and reload "
+            "the control surface in Live.",
+            version,
+            len(missing),
+            ", ".join(sorted(missing)),
+        )
+    else:
+        logger.info(
+            "Ableton Remote Script v%s handshake OK (%d commands)",
+            version,
+            len(remote_commands),
+        )
 
 
 # Core Tool endpoints
@@ -725,16 +765,20 @@ def get_browser_tree(ctx: Context, category_type: str = "all") -> str:
 
 
 @mcp.tool()
-def get_browser_items_at_path(ctx: Context, path: str) -> str:
+def get_browser_items_at_path(ctx: Context, path: str, limit: int | None = None) -> str:
     """
     Get browser items at a specific path in Ableton's browser.
+
+    Some folders (e.g. 'samples') can contain tens of thousands of items — pass
+    `limit` to cap the response, or use search_browser to find items by name.
 
     Parameters:
     - path: Path in the format "category/folder/subfolder"
             where category is one of the available browser categories in Ableton
+    - limit: Optional maximum number of items to return
     """
     try:
-        result = _send("get_browser_items_at_path", {"path": path})
+        result = _send("get_browser_items_at_path", {"path": path, "limit": limit})
 
         # Check if there was an error with available categories
         if "error" in result and "available_categories" in result:
@@ -3007,6 +3051,369 @@ def set_group_fold(ctx: Context, track_index: int, folded: bool = True) -> str:
     except Exception as e:
         logger.error(f"Error setting group fold: {str(e)}")
         return f"Error setting group fold: {str(e)}"
+
+
+# ── Capability discovery / observability tools ─────────────────────────────────
+
+
+@mcp.tool()
+def get_capabilities(ctx: Context) -> str:
+    """
+    Report the command set the *installed* Remote Script actually handles, plus
+    its version. Use this to feature-detect before calling newer tools (if a
+    command isn't listed, the installed Remote Script is older than this server —
+    reinstall it with `just install-remote`).
+    """
+    try:
+        result = _send("get_capabilities")
+        expected = sorted(MODIFYING_COMMANDS)
+        remote = set(result.get("commands", []))
+        result["missing_expected"] = [c for c in expected if c not in remote]
+        return json.dumps(result, indent=2)
+    except Exception as e:
+        logger.error(f"Error getting capabilities: {str(e)}")
+        return f"Error getting capabilities: {str(e)}"
+
+
+@mcp.tool()
+def get_meters(ctx: Context) -> str:
+    """
+    Get per-track and master output/input meter levels (peak, 0.0-1.0). A cheap
+    loudness/balance/clip check while audio is playing (no render needed).
+    """
+    try:
+        result = _send("get_meters")
+        return json.dumps(result, indent=2)
+    except Exception as e:
+        logger.error(f"Error getting meters: {str(e)}")
+        return f"Error getting meters: {str(e)}"
+
+
+@mcp.tool()
+def get_transport_state(ctx: Context) -> str:
+    """
+    Get transport state: song position, tempo, signature, loop, record/session
+    state, quantization, and each track's playing/fired slot index.
+    """
+    try:
+        result = _send("get_transport_state")
+        return json.dumps(result, indent=2)
+    except Exception as e:
+        logger.error(f"Error getting transport state: {str(e)}")
+        return f"Error getting transport state: {str(e)}"
+
+
+@mcp.tool()
+def get_scale(ctx: Context) -> str:
+    """Get the song's global key/scale (Live 12): scale_name, root_note, scale_mode."""
+    try:
+        result = _send("get_scale")
+        return json.dumps(result, indent=2)
+    except Exception as e:
+        logger.error(f"Error getting scale: {str(e)}")
+        return f"Error getting scale: {str(e)}"
+
+
+@mcp.tool()
+def get_selection(ctx: Context) -> str:
+    """Get the currently selected track and scene (indices and track name)."""
+    try:
+        result = _send("get_selection")
+        return json.dumps(result, indent=2)
+    except Exception as e:
+        logger.error(f"Error getting selection: {str(e)}")
+        return f"Error getting selection: {str(e)}"
+
+
+@mcp.tool()
+def search_browser(ctx: Context, query: str, category: str = "all", limit: int = 50) -> str:
+    """
+    Search the browser for loadable items by name — returns only matches + URIs
+    (avoids the huge dumps from listing a whole category).
+
+    Parameters:
+    - query: Case-insensitive substring to match against item names
+    - category: Browser category to search ('all', 'instruments', 'sounds',
+      'drums', 'audio_effects', 'midi_effects', 'samples', 'plugins',
+      'max_for_live', 'packs', 'user_library')
+    - limit: Maximum number of results
+    """
+    try:
+        result = _send("search_browser", {"query": query, "category": category, "limit": limit})
+        return json.dumps(result, indent=2)
+    except Exception as e:
+        logger.error(f"Error searching browser: {str(e)}")
+        return f"Error searching browser: {str(e)}"
+
+
+# ── Simpler sample-range / warp tools ──────────────────────────────────────────
+
+
+@mcp.tool()
+def set_simpler_sample_range(
+    ctx: Context, track_index: int, device_index: int, start: int, end: int
+) -> str:
+    """
+    Set a Simpler's sample start/end markers (in sample frames) so playback uses
+    only the good part of the sample — avoids leading silence in Classic mode.
+
+    Parameters:
+    - track_index: The index of the track containing the Simpler
+    - device_index: The index of the Simpler device
+    - start: Start marker in sample frames
+    - end: End marker in sample frames
+    """
+    try:
+        result = _send(
+            "set_simpler_sample_range",
+            {"track_index": track_index, "device_index": device_index, "start": start, "end": end},
+        )
+        return f"Set sample range to {result.get('start_marker', start)}-{result.get('end_marker', end)}"
+    except Exception as e:
+        logger.error(f"Error setting simpler sample range: {str(e)}")
+        return f"Error setting simpler sample range: {str(e)}"
+
+
+@mcp.tool()
+def set_simpler_warp(
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    warping: bool = True,
+    warp_mode: int | None = None,
+) -> str:
+    """
+    Enable/disable warping on a Simpler's sample (and optionally set warp mode).
+
+    Parameters:
+    - track_index: The index of the track containing the Simpler
+    - device_index: The index of the Simpler device
+    - warping: True to warp, False for un-warped playback
+    - warp_mode: Optional Live WarpMode enum value
+    """
+    try:
+        result = _send(
+            "set_simpler_warp",
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                "warping": warping,
+                "warp_mode": warp_mode,
+            },
+        )
+        return f"Set Simpler warping to {result.get('warping', warping)}"
+    except Exception as e:
+        logger.error(f"Error setting simpler warp: {str(e)}")
+        return f"Error setting simpler warp: {str(e)}"
+
+
+# ── Selective note-editing tools ───────────────────────────────────────────────
+
+
+@mcp.tool()
+def remove_notes_range(
+    ctx: Context,
+    track_index: int,
+    clip_index: int,
+    from_pitch: int = 0,
+    pitch_span: int = 128,
+    from_time: float = 0.0,
+    time_span: float | None = None,
+) -> str:
+    """
+    Remove MIDI notes within a pitch and time range (not the whole clip).
+
+    Parameters:
+    - track_index: The index of the track containing the clip
+    - clip_index: The index of the clip slot
+    - from_pitch: Lowest MIDI pitch in the range (0-127)
+    - pitch_span: Number of pitches from from_pitch (128 = all)
+    - from_time: Start of the time range in beats
+    - time_span: Length of the time range in beats (omit = to end of clip)
+    """
+    try:
+        _send(
+            "remove_notes_range",
+            {
+                "track_index": track_index,
+                "clip_index": clip_index,
+                "from_pitch": from_pitch,
+                "pitch_span": pitch_span,
+                "from_time": from_time,
+                "time_span": time_span,
+            },
+        )
+        return f"Removed notes in range on clip at track {track_index}, slot {clip_index}"
+    except Exception as e:
+        logger.error(f"Error removing notes range: {str(e)}")
+        return f"Error removing notes range: {str(e)}"
+
+
+@mcp.tool()
+def transpose_clip_notes(
+    ctx: Context,
+    track_index: int,
+    clip_index: int,
+    semitones: int,
+    from_pitch: int = 0,
+    pitch_span: int = 128,
+    from_time: float = 0.0,
+    time_span: float | None = None,
+) -> str:
+    """
+    Transpose MIDI notes in a clip by a number of semitones. Restrict to a pitch
+    and time range to transpose only a subset (e.g. fix one wrong note).
+
+    Parameters:
+    - track_index: The index of the track containing the clip
+    - clip_index: The index of the clip slot
+    - semitones: Amount to transpose (negative = down)
+    - from_pitch: Lowest MIDI pitch in the range to transpose (0-127)
+    - pitch_span: Number of pitches from from_pitch (128 = all)
+    - from_time: Start of the time range in beats
+    - time_span: Length of the time range in beats (omit = to end of clip)
+    """
+    try:
+        result = _send(
+            "transpose_clip_notes",
+            {
+                "track_index": track_index,
+                "clip_index": clip_index,
+                "semitones": semitones,
+                "from_pitch": from_pitch,
+                "pitch_span": pitch_span,
+                "from_time": from_time,
+                "time_span": time_span,
+            },
+        )
+        return f"Transposed {result.get('transposed', '?')} notes by {semitones:+d} semitones"
+    except Exception as e:
+        logger.error(f"Error transposing clip notes: {str(e)}")
+        return f"Error transposing clip notes: {str(e)}"
+
+
+# ── Audio analysis (server-side, no Ableton needed) ────────────────────────────
+
+
+def _analyze_wav(path: str) -> dict[str, Any]:
+    """Measure a WAV file with the standard library (streaming, no numpy).
+
+    Returns peak/RMS in linear and dBFS, DC offset, duration, and leading/
+    trailing silence. Supports 8/16/24/32-bit PCM WAV.
+    """
+    import array
+    import math
+    import wave
+
+    with wave.open(path, "rb") as wf:
+        nch = wf.getnchannels()
+        sw = wf.getsampwidth()
+        fr = wf.getframerate()
+        nframes = wf.getnframes()
+        if fr <= 0 or nframes <= 0:
+            return {"error": "Empty or invalid WAV", "path": path}
+        full_scale = float(1 << (8 * sw - 1))
+        thresh = 10 ** (-60.0 / 20.0)  # -60 dBFS silence threshold
+
+        def to_floats(raw: bytes) -> list[float]:
+            if sw == 2:
+                a = array.array("h")
+                a.frombytes(raw)
+                return [v / full_scale for v in a]
+            if sw == 4:
+                a = array.array("i")
+                a.frombytes(raw)
+                return [v / full_scale for v in a]
+            if sw == 1:
+                a = array.array("B")
+                a.frombytes(raw)
+                return [(v - 128) / full_scale for v in a]
+            if sw == 3:
+                return [
+                    int.from_bytes(raw[k : k + 3], "little", signed=True) / full_scale
+                    for k in range(0, len(raw) - 2, 3)
+                ]
+            raise ValueError(f"Unsupported sample width: {sw} bytes")
+
+        peak = 0.0
+        sum_sq = 0.0
+        sum_val = 0.0
+        count = 0
+        leading = 0
+        trailing = 0
+        seen_sound = False
+        remaining = nframes
+        while remaining > 0:
+            n = min(8192, remaining)
+            raw = wf.readframes(n)
+            if not raw:
+                break
+            vals = to_floats(raw)
+            for v in vals:
+                av = -v if v < 0 else v
+                if av > peak:
+                    peak = av
+                sum_sq += v * v
+                sum_val += v
+                count += 1
+            for f in range(0, len(vals), nch):
+                env = 0.0
+                for s in vals[f : f + nch]:
+                    a2 = -s if s < 0 else s
+                    if a2 > env:
+                        env = a2
+                if env < thresh:
+                    if not seen_sound:
+                        leading += 1
+                    trailing += 1
+                else:
+                    seen_sound = True
+                    trailing = 0
+            remaining -= n
+
+    if count == 0:
+        return {"error": "No samples read", "path": path}
+    rms = math.sqrt(sum_sq / count)
+
+    def dbfs(x: float) -> float:
+        return 20.0 * math.log10(x) if x > 1e-12 else -120.0
+
+    return {
+        "path": path,
+        "sample_rate": fr,
+        "channels": nch,
+        "bit_depth": sw * 8,
+        "duration_s": nframes / float(fr),
+        "peak": peak,
+        "peak_dbfs": dbfs(peak),
+        "rms": rms,
+        "rms_dbfs": dbfs(rms),
+        "dc_offset": sum_val / count,
+        "silent": peak < thresh,
+        "leading_silence_s": leading / float(fr),
+        "trailing_silence_s": trailing / float(fr),
+    }
+
+
+@mcp.tool()
+def analyze_audio(ctx: Context, path: str) -> str:
+    """
+    Measure a WAV file on disk: peak/RMS (linear + dBFS), DC offset, duration,
+    and leading/trailing silence. Runs in the MCP server (no Ableton needed);
+    useful for checking a sample before loading it or a bounce after exporting.
+
+    Parameters:
+    - path: Absolute path to a WAV file (8/16/24/32-bit PCM)
+    """
+    try:
+        if not os.path.isabs(path):
+            return f"Error: path must be absolute (got: {path})"
+        if not os.path.exists(path):
+            return f"Error: file not found: {path}"
+        return json.dumps(_analyze_wav(path), indent=2)
+    except Exception as e:
+        logger.error(f"Error analyzing audio: {str(e)}")
+        return f"Error analyzing audio: {str(e)}"
 
 
 # Main execution

@@ -134,9 +134,11 @@ Over 120 tools spanning:
 - **Arrangement**: build full arrangements; create clips directly on the timeline; move the playhead; duplicate Session clips to the timeline
 - **Scenes**: list, create, delete, rename, retempo, and fire scenes
 - **Transport / recording**: play/stop, stop-all-clips, undo/redo, metronome, loop, capture MIDI, tempo, time signature, cue points, groove/swing, global scale/key; session record, overdub, punch, and quantization
-- **Selection / navigation**: select tracks/scenes/clips/devices, show/hide views, follow the playhead
-- **Sampler (Simpler)**: inspect, set playback mode, slice a sample (transient/beat/region/manual), add/remove/clear slices, set sample gain
-- **Browser**: browse categories, load instruments/effects/drum kits/sounds, load a sample into an existing device (hotswap), and preview items
+- **Selection / navigation**: select tracks/scenes/clips/devices, show/hide views, follow the playhead; read the current selection
+- **Sampler (Simpler)**: inspect, set playback mode and sample start/end range, warp, slice a sample (transient/beat/region/manual), add/remove/clear slices, set sample gain
+- **Note editing**: read notes, add (basic and probabilistic), remove all or by pitch/time range, and transpose a subset
+- **Observability**: per-track/master meters, transport state, `get_capabilities` (version handshake), and a server-side `analyze_audio` (peak/RMS/dBFS/silence of a WAV)
+- **Browser**: search by name (`search_browser`) or list a path with a size limit; load instruments/effects/drum kits/sounds; load a sample into an existing device (hotswap); preview items
 
 ## Example Commands
 

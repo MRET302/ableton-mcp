@@ -30,6 +30,7 @@ class _Param:
         self.value = value
         self.min = minimum
         self.max = maximum
+        self.default_value = minimum
         self.is_quantized = False
         self.is_enabled = True
 
@@ -129,9 +130,13 @@ class _Clip:
         self.duplicated_loop = False
         self.cleared_envelopes = []
         self.last_envelope = None
+        self.removed_range = None
 
     def set_notes(self, notes):
         self.notes = notes
+
+    def remove_notes_extended(self, from_pitch, pitch_span, from_time, time_span):
+        self.removed_range = (from_pitch, pitch_span, from_time, time_span)
 
     def crop(self):
         self.cropped = True
@@ -241,10 +246,53 @@ class _AppView:
         self.hidden.append(name)
 
 
+class _Sample:
+    def __init__(self):
+        self.start_marker = 0
+        self.end_marker = 1000
+        self.warping = False
+
+
+class _Simpler(_Device):
+    """Mirrors a Simpler device (class_name 'OriginalSimpler')."""
+
+    def __init__(self):
+        super().__init__(name="Simpler", class_name="OriginalSimpler")
+        self.sample = _Sample()
+
+
+class _BrowserItem:
+    def __init__(self, name, uri=None, loadable=False, children=None, is_device=False):
+        self.name = name
+        self.uri = uri
+        self.is_loadable = loadable
+        self.is_device = is_device
+        self.children = children or []
+
+
+class _Browser:
+    def __init__(self):
+        self.instruments = _BrowserItem(
+            "Instruments",
+            children=[
+                _BrowserItem(
+                    "Bass",
+                    children=[
+                        _BrowserItem("Deep Bass", uri="q:Bass:Deep", loadable=True, is_device=True),
+                        _BrowserItem("Sub Bass", uri="q:Bass:Sub", loadable=True, is_device=True),
+                    ],
+                ),
+            ],
+        )
+        self.samples = _BrowserItem(
+            "Samples", children=[_BrowserItem("kick.wav", uri="s:kick", loadable=True)]
+        )
+
+
 class _App:
     def __init__(self):
         self.view = _AppView()
-        self.browser = None
+        self.browser = _Browser()
 
 
 class FakeSong:
@@ -876,3 +924,88 @@ def test_group_fold_requires_group(surface):
     )
     assert ok["status"] == "success"
     assert surface._song.tracks[0].fold_state is True
+
+
+# ── Capability discovery / observability ──────────────────────────────────────
+
+
+def test_get_capabilities(surface):
+    resp = surface._process_command({"type": "get_capabilities", "params": {}})
+    assert resp["status"] == "success"
+    assert resp["result"]["version"]
+    assert "get_capabilities" in resp["result"]["commands"]
+    assert "set_device_parameter" in resp["result"]["commands"]
+
+
+def test_get_transport_state(surface):
+    resp = surface._process_command({"type": "get_transport_state", "params": {}})
+    assert resp["status"] == "success"
+    assert resp["result"]["tempo"] == 120.0
+    assert len(resp["result"]["tracks"]) == 2
+
+
+def test_get_scale(surface):
+    surface._song.scale_name = "Dorian"
+    surface._song.root_note = 2
+    resp = surface._process_command({"type": "get_scale", "params": {}})
+    assert resp["result"]["scale_name"] == "Dorian"
+    assert resp["result"]["root_note"] == 2
+
+
+def test_get_selection(surface):
+    surface._process_command({"type": "select_track", "params": {"track_index": 1}})
+    resp = surface._process_command({"type": "get_selection", "params": {}})
+    assert resp["result"]["selected_track_index"] == 1
+
+
+def test_get_meters_defaults(surface):
+    # Fake tracks have no meter attrs; the safe getter falls back to 0.0.
+    resp = surface._process_command({"type": "get_meters", "params": {}})
+    assert resp["status"] == "success"
+    assert resp["result"]["tracks"][0]["output_level"] == 0.0
+    assert "master" in resp["result"]
+
+
+def test_search_browser(surface):
+    resp = surface._process_command(
+        {"type": "search_browser", "params": {"query": "bass", "category": "instruments"}}
+    )
+    assert resp["status"] == "success"
+    names = [r["name"] for r in resp["result"]["results"]]
+    assert "Deep Bass" in names and "Sub Bass" in names
+    # The non-loadable "Bass" folder is not returned.
+    assert "Bass" not in names
+
+
+# ── Simpler sample range / selective note editing ─────────────────────────────
+
+
+def test_set_simpler_sample_range(surface):
+    surface._song.tracks[0].devices = [_Simpler()]
+    surface._process_command(
+        {
+            "type": "set_simpler_sample_range",
+            "params": {"track_index": 0, "device_index": 0, "start": 100, "end": 500},
+        }
+    )
+    sample = surface._song.tracks[0].devices[0].sample
+    assert (sample.start_marker, sample.end_marker) == (100, 500)
+
+
+def test_remove_notes_range(surface):
+    slot = surface._song.tracks[0].clip_slots[0]
+    slot.create_clip(4.0)
+    surface._process_command(
+        {
+            "type": "remove_notes_range",
+            "params": {
+                "track_index": 0,
+                "clip_index": 0,
+                "from_pitch": 60,
+                "pitch_span": 1,
+                "from_time": 0.0,
+                "time_span": 2.0,
+            },
+        }
+    )
+    assert slot.clip.removed_range == (60, 1, 0.0, 2.0)
