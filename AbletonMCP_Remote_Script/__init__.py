@@ -13,7 +13,7 @@ from _Framework.ControlSurface import ControlSurface
 
 # Change queue import for Python 2
 try:
-    import Queue as queue  # Python 2
+    import Queue as queue  # type: ignore[import-not-found]  # Python 2
 except ImportError:
     import queue  # Python 3
 
@@ -103,13 +103,16 @@ class AbletonMCP(ControlSurface):
         """Server thread implementation - handles client connections"""
         try:
             self.log_message("Server thread started")
+            server = self.server
+            if server is None:
+                return
             # Set a timeout to allow regular checking of running flag
-            self.server.settimeout(1.0)
+            server.settimeout(1.0)
 
             while self.running:
                 try:
                     # Accept connections with timeout
-                    client, address = self.server.accept()
+                    client, address = server.accept()
                     self.log_message("Connection accepted from " + str(address))
                     self.show_message("AbletonMCP: Client connected")
 
@@ -883,7 +886,7 @@ class AbletonMCP(ControlSurface):
 
     def _order_roots_by_uri(self, roots, uri):
         """Reorder ``roots`` so the URI's likely root is walked first."""
-        if not isinstance(uri, (bytes, str)) or not uri:
+        if not isinstance(uri, str) or not uri:
             return roots
         lowered = uri.lower()
         for attr, markers in self._URI_ROOT_HINTS:
@@ -1183,6 +1186,9 @@ class AbletonMCP(ControlSurface):
                         "available_categories": browser_attrs,
                         "items": [],
                     }
+
+            # By here a category was resolved (every other path returned above).
+            assert current_item is not None
 
             # Navigate through the path
             for i in range(1, len(path_parts)):

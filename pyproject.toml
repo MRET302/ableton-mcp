@@ -25,6 +25,9 @@ dev = [
     "ruff>=0.6.0",
     "pyright>=1.1.380",
     "pytest>=8.0.0",
+    # PEP 561 stubs for Ableton's native `Live` module, so the Remote Script can
+    # be type-checked outside Live. Pinned to a Live 12.x API snapshot.
+    "ableton-live-stubs>=12.0",
 ]
 
 [build-system]
@@ -62,17 +65,21 @@ ignore = [
 "AbletonMCP_Remote_Script/__init__.py" = ["UP", "B", "E722", "F841"]
 
 [tool.pyright]
-# Only the MCP server package is statically type-checked. The Remote Script
-# depends on Ableton-only modules (_Framework, Live) that aren't importable
-# outside Live, so it can't be resolved by a type checker here.
-# Tests are linted/formatted by ruff but not strictly type-checked: they use
-# duck-typed fakes (e.g. a stand-in socket) that intentionally don't satisfy the
-# real types.
-include = ["MCP_Server"]
-exclude = ["AbletonMCP_Remote_Script", "tests", "**/__pycache__", ".venv"]
+# The MCP server package and the Ableton Remote Script are both type-checked.
+# The Remote Script's Ableton-only imports are resolved via stubs: `Live.*`
+# comes from the `ableton-live-stubs` dev dependency, and `_Framework` from the
+# local `typings/` stub (see typings/_Framework/).
+# Tests are excluded: they use duck-typed fakes (e.g. a stand-in socket) that
+# intentionally don't satisfy the real types.
+include = ["MCP_Server", "AbletonMCP_Remote_Script"]
+exclude = ["tests", "**/__pycache__", ".venv"]
+stubPath = "typings"
 pythonVersion = "3.10"
 typeCheckingMode = "basic"
 reportMissingImports = "warning"
+# `_Framework`/`Live` are stub-only here (their real modules live inside Live),
+# so "stub without source" is expected, not a problem.
+reportMissingModuleSource = "none"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
