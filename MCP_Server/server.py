@@ -93,6 +93,23 @@ MODIFYING_COMMANDS: frozenset[str] = frozenset(
         "remove_slice",
         "clear_slices",
         "set_sample_gain",
+        # Racks / drum racks
+        "set_chain_mute",
+        "set_chain_solo",
+        "set_chain_name",
+        "set_chain_color",
+        "set_chain_volume",
+        "set_chain_pan",
+        "set_drum_pad_mute",
+        "set_drum_pad_solo",
+        "randomize_macros",
+        "store_variation",
+        "recall_variation",
+        "delete_variation",
+        # Browser sample loading
+        "load_sample_to_device",
+        "preview_browser_item",
+        "stop_preview",
     }
 )
 
@@ -1651,6 +1668,439 @@ def set_sample_gain(ctx: Context, track_index: int, device_index: int, gain: flo
     except Exception as e:
         logger.error(f"Error setting sample gain: {str(e)}")
         return f"Error setting sample gain: {str(e)}"
+
+
+# ── Rack / drum-rack tools ─────────────────────────────────────────────────────
+
+
+@mcp.tool()
+def get_rack_chains(ctx: Context, track_index: int, device_index: int) -> str:
+    """
+    List the chains of an Instrument/Audio/Drum Rack (name, mute, solo, color).
+
+    Parameters:
+    - track_index: The index of the track containing the rack
+    - device_index: The index of the rack device on that track
+    """
+    try:
+        result = _send(
+            "get_rack_chains", {"track_index": track_index, "device_index": device_index}
+        )
+        return json.dumps(result, indent=2)
+    except Exception as e:
+        logger.error(f"Error getting rack chains: {str(e)}")
+        return f"Error getting rack chains: {str(e)}"
+
+
+@mcp.tool()
+def get_drum_pads(ctx: Context, track_index: int, device_index: int) -> str:
+    """
+    List the active pads of a Drum Rack (MIDI note, name, mute, solo).
+
+    Parameters:
+    - track_index: The index of the track containing the drum rack
+    - device_index: The index of the drum rack device on that track
+    """
+    try:
+        result = _send("get_drum_pads", {"track_index": track_index, "device_index": device_index})
+        return json.dumps(result, indent=2)
+    except Exception as e:
+        logger.error(f"Error getting drum pads: {str(e)}")
+        return f"Error getting drum pads: {str(e)}"
+
+
+@mcp.tool()
+def set_chain_mute(
+    ctx: Context, track_index: int, device_index: int, chain_index: int, mute: bool = True
+) -> str:
+    """
+    Mute/unmute a chain within a rack.
+
+    Parameters:
+    - track_index: The index of the track containing the rack
+    - device_index: The index of the rack device
+    - chain_index: The index of the chain (see get_rack_chains)
+    - mute: True to mute, False to unmute
+    """
+    try:
+        _send(
+            "set_chain_mute",
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                "chain_index": chain_index,
+                "mute": mute,
+            },
+        )
+        return f"{'Muted' if mute else 'Unmuted'} chain {chain_index}"
+    except Exception as e:
+        logger.error(f"Error setting chain mute: {str(e)}")
+        return f"Error setting chain mute: {str(e)}"
+
+
+@mcp.tool()
+def set_chain_solo(
+    ctx: Context, track_index: int, device_index: int, chain_index: int, solo: bool = True
+) -> str:
+    """
+    Solo/unsolo a chain within a rack.
+
+    Parameters:
+    - track_index: The index of the track containing the rack
+    - device_index: The index of the rack device
+    - chain_index: The index of the chain (see get_rack_chains)
+    - solo: True to solo, False to unsolo
+    """
+    try:
+        _send(
+            "set_chain_solo",
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                "chain_index": chain_index,
+                "solo": solo,
+            },
+        )
+        return f"{'Soloed' if solo else 'Unsoloed'} chain {chain_index}"
+    except Exception as e:
+        logger.error(f"Error setting chain solo: {str(e)}")
+        return f"Error setting chain solo: {str(e)}"
+
+
+@mcp.tool()
+def set_chain_name(
+    ctx: Context, track_index: int, device_index: int, chain_index: int, name: str
+) -> str:
+    """
+    Rename a chain within a rack.
+
+    Parameters:
+    - track_index: The index of the track containing the rack
+    - device_index: The index of the rack device
+    - chain_index: The index of the chain
+    - name: The new chain name
+    """
+    try:
+        _send(
+            "set_chain_name",
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                "chain_index": chain_index,
+                "name": name,
+            },
+        )
+        return f"Renamed chain {chain_index} to '{name}'"
+    except Exception as e:
+        logger.error(f"Error setting chain name: {str(e)}")
+        return f"Error setting chain name: {str(e)}"
+
+
+@mcp.tool()
+def set_chain_color(
+    ctx: Context, track_index: int, device_index: int, chain_index: int, color: int
+) -> str:
+    """
+    Set a chain's color.
+
+    Parameters:
+    - track_index: The index of the track containing the rack
+    - device_index: The index of the rack device
+    - chain_index: The index of the chain
+    - color: Color as a packed 0xRRGGBB integer
+    """
+    try:
+        _send(
+            "set_chain_color",
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                "chain_index": chain_index,
+                "color": color,
+            },
+        )
+        return f"Set chain {chain_index} color"
+    except Exception as e:
+        logger.error(f"Error setting chain color: {str(e)}")
+        return f"Error setting chain color: {str(e)}"
+
+
+@mcp.tool()
+def set_chain_volume(
+    ctx: Context, track_index: int, device_index: int, chain_index: int, value: float
+) -> str:
+    """
+    Set a chain's volume (its internal mixer level).
+
+    Parameters:
+    - track_index: The index of the track containing the rack
+    - device_index: The index of the rack device
+    - chain_index: The index of the chain
+    - value: Normalized volume 0.0-1.0
+    """
+    try:
+        result = _send(
+            "set_chain_volume",
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                "chain_index": chain_index,
+                "value": value,
+            },
+        )
+        return f"Set chain {chain_index} volume to {result.get('volume', value):.3f}"
+    except Exception as e:
+        logger.error(f"Error setting chain volume: {str(e)}")
+        return f"Error setting chain volume: {str(e)}"
+
+
+@mcp.tool()
+def set_chain_pan(
+    ctx: Context, track_index: int, device_index: int, chain_index: int, pan: float
+) -> str:
+    """
+    Set a chain's pan.
+
+    Parameters:
+    - track_index: The index of the track containing the rack
+    - device_index: The index of the rack device
+    - chain_index: The index of the chain
+    - pan: Pan from -1.0 (left) to 1.0 (right)
+    """
+    try:
+        result = _send(
+            "set_chain_pan",
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                "chain_index": chain_index,
+                "pan": pan,
+            },
+        )
+        return f"Set chain {chain_index} pan to {result.get('panning', pan):.3f}"
+    except Exception as e:
+        logger.error(f"Error setting chain pan: {str(e)}")
+        return f"Error setting chain pan: {str(e)}"
+
+
+@mcp.tool()
+def set_drum_pad_mute(
+    ctx: Context, track_index: int, device_index: int, pad_note: int, mute: bool = True
+) -> str:
+    """
+    Mute/unmute a Drum Rack pad by its MIDI note.
+
+    Parameters:
+    - track_index: The index of the track containing the drum rack
+    - device_index: The index of the drum rack device
+    - pad_note: The pad's MIDI note (e.g. 36 = C1, the classic kick pad)
+    - mute: True to mute, False to unmute
+    """
+    try:
+        result = _send(
+            "set_drum_pad_mute",
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                "pad_note": pad_note,
+                "mute": mute,
+            },
+        )
+        return f"{'Muted' if mute else 'Unmuted'} pad '{result.get('name', pad_note)}'"
+    except Exception as e:
+        logger.error(f"Error setting drum pad mute: {str(e)}")
+        return f"Error setting drum pad mute: {str(e)}"
+
+
+@mcp.tool()
+def set_drum_pad_solo(
+    ctx: Context, track_index: int, device_index: int, pad_note: int, solo: bool = True
+) -> str:
+    """
+    Solo/unsolo a Drum Rack pad by its MIDI note.
+
+    Parameters:
+    - track_index: The index of the track containing the drum rack
+    - device_index: The index of the drum rack device
+    - pad_note: The pad's MIDI note (e.g. 36 = C1)
+    - solo: True to solo, False to unsolo
+    """
+    try:
+        result = _send(
+            "set_drum_pad_solo",
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                "pad_note": pad_note,
+                "solo": solo,
+            },
+        )
+        return f"{'Soloed' if solo else 'Unsoloed'} pad '{result.get('name', pad_note)}'"
+    except Exception as e:
+        logger.error(f"Error setting drum pad solo: {str(e)}")
+        return f"Error setting drum pad solo: {str(e)}"
+
+
+@mcp.tool()
+def randomize_macros(ctx: Context, track_index: int, device_index: int) -> str:
+    """
+    Randomize the macro knobs of a rack (great for quick sound-design variations).
+
+    Parameters:
+    - track_index: The index of the track containing the rack
+    - device_index: The index of the rack device
+    """
+    try:
+        _send("randomize_macros", {"track_index": track_index, "device_index": device_index})
+        return f"Randomized macros of device {device_index} on track {track_index}"
+    except Exception as e:
+        logger.error(f"Error randomizing macros: {str(e)}")
+        return f"Error randomizing macros: {str(e)}"
+
+
+@mcp.tool()
+def get_variations(ctx: Context, track_index: int, device_index: int) -> str:
+    """
+    Get a rack's macro-variation count and currently selected variation.
+
+    Parameters:
+    - track_index: The index of the track containing the rack
+    - device_index: The index of the rack device
+    """
+    try:
+        result = _send("get_variations", {"track_index": track_index, "device_index": device_index})
+        return json.dumps(result, indent=2)
+    except Exception as e:
+        logger.error(f"Error getting variations: {str(e)}")
+        return f"Error getting variations: {str(e)}"
+
+
+@mcp.tool()
+def store_variation(ctx: Context, track_index: int, device_index: int) -> str:
+    """
+    Store the rack's current macro values as a new variation (snapshot).
+
+    Parameters:
+    - track_index: The index of the track containing the rack
+    - device_index: The index of the rack device
+    """
+    try:
+        result = _send(
+            "store_variation", {"track_index": track_index, "device_index": device_index}
+        )
+        return f"Stored variation; now {result.get('variation_count', '?')} variations"
+    except Exception as e:
+        logger.error(f"Error storing variation: {str(e)}")
+        return f"Error storing variation: {str(e)}"
+
+
+@mcp.tool()
+def recall_variation(
+    ctx: Context, track_index: int, device_index: int, variation_index: int
+) -> str:
+    """
+    Recall a stored rack macro variation.
+
+    Parameters:
+    - track_index: The index of the track containing the rack
+    - device_index: The index of the rack device
+    - variation_index: The variation to recall (see get_variations)
+    """
+    try:
+        _send(
+            "recall_variation",
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                "variation_index": variation_index,
+            },
+        )
+        return f"Recalled variation {variation_index}"
+    except Exception as e:
+        logger.error(f"Error recalling variation: {str(e)}")
+        return f"Error recalling variation: {str(e)}"
+
+
+@mcp.tool()
+def delete_variation(
+    ctx: Context, track_index: int, device_index: int, variation_index: int
+) -> str:
+    """
+    Delete a stored rack macro variation.
+
+    Parameters:
+    - track_index: The index of the track containing the rack
+    - device_index: The index of the rack device
+    - variation_index: The variation to delete
+    """
+    try:
+        _send(
+            "delete_variation",
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                "variation_index": variation_index,
+            },
+        )
+        return f"Deleted variation {variation_index}"
+    except Exception as e:
+        logger.error(f"Error deleting variation: {str(e)}")
+        return f"Error deleting variation: {str(e)}"
+
+
+# ── Browser sample-loading tools ───────────────────────────────────────────────
+
+
+@mcp.tool()
+def load_sample_to_device(
+    ctx: Context, track_index: int, device_index: int, sample_uri: str
+) -> str:
+    """
+    Load a sample from the browser into an existing device (e.g. into a Simpler),
+    using Live's hotswap. Find sample URIs with get_browser_items_at_path (e.g.
+    path 'samples/...').
+
+    Parameters:
+    - track_index: The index of the track containing the target device
+    - device_index: The index of the device to load the sample into
+    - sample_uri: The browser URI of the sample to load
+    """
+    try:
+        result = _send(
+            "load_sample_to_device",
+            {"track_index": track_index, "device_index": device_index, "sample_uri": sample_uri},
+        )
+        return f"Loaded '{result.get('item_name', 'sample')}' into device {device_index}"
+    except Exception as e:
+        logger.error(f"Error loading sample to device: {str(e)}")
+        return f"Error loading sample to device: {str(e)}"
+
+
+@mcp.tool()
+def preview_browser_item(ctx: Context, uri: str) -> str:
+    """
+    Audition (preview) a browser item, e.g. a sample, without loading it.
+
+    Parameters:
+    - uri: The browser URI of the item to preview
+    """
+    try:
+        result = _send("preview_browser_item", {"uri": uri})
+        return f"Previewing '{result.get('previewing', uri)}'"
+    except Exception as e:
+        logger.error(f"Error previewing browser item: {str(e)}")
+        return f"Error previewing browser item: {str(e)}"
+
+
+@mcp.tool()
+def stop_preview(ctx: Context) -> str:
+    """Stop the browser preview started by preview_browser_item."""
+    try:
+        _send("stop_preview")
+        return "Stopped preview"
+    except Exception as e:
+        logger.error(f"Error stopping preview: {str(e)}")
+        return f"Error stopping preview: {str(e)}"
 
 
 # Main execution

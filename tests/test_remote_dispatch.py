@@ -44,6 +44,59 @@ class _Device:
         self.name = name
         self.class_name = class_name
         self.parameters = parameters or [_Param("Device On", 1.0), _Param("Dry/Wet", 0.5)]
+        self.can_have_chains = False
+        self.can_have_drum_pads = False
+
+
+class _Chain:
+    """Mirrors Live.Chain.Chain."""
+
+    def __init__(self, name="Chain"):
+        self.name = name
+        self.mute = False
+        self.solo = False
+        self.color = 0
+        self.mixer_device = _Mixer()
+
+
+class _DrumPad:
+    """Mirrors Live.DrumPad.DrumPad."""
+
+    def __init__(self, note, name="Pad"):
+        self.note = note
+        self.name = name
+        self.mute = False
+        self.solo = False
+        self.chains = []
+
+
+class _Rack(_Device):
+    """Mirrors Live.RackDevice.RackDevice (instrument or drum rack)."""
+
+    def __init__(self, name="Rack", drum=False, chain_count=2):
+        super().__init__(
+            name=name, class_name="DrumGroupDevice" if drum else "InstrumentGroupDevice"
+        )
+        self.can_have_chains = True
+        self.can_have_drum_pads = drum
+        self.chains = [_Chain(f"Chain {i}") for i in range(chain_count)]
+        self.drum_pads = [_DrumPad(n, f"Pad {n}") for n in range(128)]
+        self.visible_drum_pads = [self.drum_pads[36], self.drum_pads[38]] if drum else []
+        self.variation_count = 0
+        self.selected_variation_index = 0
+        self.randomized = False
+
+    def randomize_macros(self):
+        self.randomized = True
+
+    def store_variation(self):
+        self.variation_count += 1
+
+    def recall_selected_variation(self):
+        pass
+
+    def delete_selected_variation(self):
+        self.variation_count = max(0, self.variation_count - 1)
 
 
 class _Clip:
@@ -439,3 +492,71 @@ def test_transport_toggles(surface):
     assert song.metronome is True
     assert (song.loop_start, song.loop_length, song.loop) == (4.0, 8.0, True)
     assert (song.signature_numerator, song.signature_denominator) == (3, 4)
+
+
+# ── Racks / drum racks ────────────────────────────────────────────────────────
+
+
+def test_get_rack_chains_and_set_chain(surface):
+    surface._song.tracks[0].devices = [_Rack(name="Instrument Rack", chain_count=3)]
+    chains = surface._process_command(
+        {"type": "get_rack_chains", "params": {"track_index": 0, "device_index": 0}}
+    )
+    assert chains["status"] == "success"
+    assert len(chains["result"]["chains"]) == 3
+
+    surface._process_command(
+        {
+            "type": "set_chain_mute",
+            "params": {"track_index": 0, "device_index": 0, "chain_index": 1, "mute": True},
+        }
+    )
+    assert surface._song.tracks[0].devices[0].chains[1].mute is True
+
+    surface._process_command(
+        {
+            "type": "set_chain_volume",
+            "params": {"track_index": 0, "device_index": 0, "chain_index": 0, "value": 0.6},
+        }
+    )
+    assert surface._song.tracks[0].devices[0].chains[0].mixer_device.volume.value == 0.6
+
+
+def test_rack_required_for_chain_tools(surface):
+    surface._song.tracks[0].devices = [_Device(name="Reverb")]
+    resp = surface._process_command(
+        {"type": "get_rack_chains", "params": {"track_index": 0, "device_index": 0}}
+    )
+    assert resp["status"] == "error"
+    assert "not a rack" in resp["message"]
+
+
+def test_drum_pads(surface):
+    surface._song.tracks[0].devices = [_Rack(name="Drum Rack", drum=True)]
+    pads = surface._process_command(
+        {"type": "get_drum_pads", "params": {"track_index": 0, "device_index": 0}}
+    )
+    assert pads["status"] == "success"
+    notes = [p["note"] for p in pads["result"]["drum_pads"]]
+    assert 36 in notes
+
+    surface._process_command(
+        {
+            "type": "set_drum_pad_solo",
+            "params": {"track_index": 0, "device_index": 0, "pad_note": 36, "solo": True},
+        }
+    )
+    assert surface._song.tracks[0].devices[0].drum_pads[36].solo is True
+
+
+def test_randomize_and_store_variation(surface):
+    rack = _Rack(name="Rack")
+    surface._song.tracks[0].devices = [rack]
+    surface._process_command(
+        {"type": "randomize_macros", "params": {"track_index": 0, "device_index": 0}}
+    )
+    assert rack.randomized is True
+    surface._process_command(
+        {"type": "store_variation", "params": {"track_index": 0, "device_index": 0}}
+    )
+    assert rack.variation_count == 1

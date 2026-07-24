@@ -494,6 +494,119 @@ class AbletonMCP(ControlSurface):
                 ),
                 main_thread=True,
             ),
+            # ── Racks / drum racks ────────────────────────────────────────────
+            "get_rack_chains": cmd(
+                lambda p: self._get_rack_chains(p.get("track_index", 0), p.get("device_index", 0))
+            ),
+            "get_drum_pads": cmd(
+                lambda p: self._get_drum_pads(p.get("track_index", 0), p.get("device_index", 0))
+            ),
+            "set_chain_mute": cmd(
+                lambda p: self._set_chain_mute(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("chain_index", 0),
+                    p.get("mute", True),
+                ),
+                main_thread=True,
+            ),
+            "set_chain_solo": cmd(
+                lambda p: self._set_chain_solo(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("chain_index", 0),
+                    p.get("solo", True),
+                ),
+                main_thread=True,
+            ),
+            "set_chain_name": cmd(
+                lambda p: self._set_chain_name(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("chain_index", 0),
+                    p.get("name", ""),
+                ),
+                main_thread=True,
+            ),
+            "set_chain_color": cmd(
+                lambda p: self._set_chain_color(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("chain_index", 0),
+                    p.get("color", 0),
+                ),
+                main_thread=True,
+            ),
+            "set_chain_volume": cmd(
+                lambda p: self._set_chain_volume(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("chain_index", 0),
+                    p.get("value", 0.85),
+                ),
+                main_thread=True,
+            ),
+            "set_chain_pan": cmd(
+                lambda p: self._set_chain_pan(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("chain_index", 0),
+                    p.get("pan", 0.0),
+                ),
+                main_thread=True,
+            ),
+            "set_drum_pad_mute": cmd(
+                lambda p: self._set_drum_pad_mute(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("pad_note", 36),
+                    p.get("mute", True),
+                ),
+                main_thread=True,
+            ),
+            "set_drum_pad_solo": cmd(
+                lambda p: self._set_drum_pad_solo(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("pad_note", 36),
+                    p.get("solo", True),
+                ),
+                main_thread=True,
+            ),
+            "randomize_macros": cmd(
+                lambda p: self._randomize_macros(p.get("track_index", 0), p.get("device_index", 0)),
+                main_thread=True,
+            ),
+            "get_variations": cmd(
+                lambda p: self._get_variations(p.get("track_index", 0), p.get("device_index", 0))
+            ),
+            "store_variation": cmd(
+                lambda p: self._store_variation(p.get("track_index", 0), p.get("device_index", 0)),
+                main_thread=True,
+            ),
+            "recall_variation": cmd(
+                lambda p: self._recall_variation(
+                    p.get("track_index", 0), p.get("device_index", 0), p.get("variation_index", 0)
+                ),
+                main_thread=True,
+            ),
+            "delete_variation": cmd(
+                lambda p: self._delete_variation(
+                    p.get("track_index", 0), p.get("device_index", 0), p.get("variation_index", 0)
+                ),
+                main_thread=True,
+            ),
+            # ── Browser sample loading ────────────────────────────────────────
+            "load_sample_to_device": cmd(
+                lambda p: self._load_sample_to_device(
+                    p.get("track_index", 0), p.get("device_index", 0), p.get("sample_uri", "")
+                ),
+                main_thread=True,
+            ),
+            "preview_browser_item": cmd(
+                lambda p: self._preview_browser_item(p.get("uri", "")), main_thread=True
+            ),
+            "stop_preview": cmd(lambda p: self._stop_preview(), main_thread=True),
         }
         self._command_handlers = handlers
         return handlers
@@ -1353,6 +1466,166 @@ class AbletonMCP(ControlSurface):
             raise Exception("Simpler has no sample loaded")
         sample.gain = float(gain)
         return {"device_index": device_index, "gain": sample.gain}
+
+    # ── Rack / drum-rack implementations ──────────────────────────────────────
+    #
+    # Rack-specific members (chains, drum_pads, variations, ...) live on
+    # RackDevice, a subclass the base Device type doesn't statically expose, so
+    # they're reached via getattr — same duck-typed pattern as the Simpler tools.
+
+    def _get_rack(self, track_index, device_index):
+        device = self._get_device(track_index, device_index)
+        if not device.can_have_chains:
+            raise Exception("Device '%s' is not a rack" % device.name)
+        return device
+
+    def _get_chain(self, track_index, device_index, chain_index):
+        rack = self._get_rack(track_index, device_index)
+        chains = getattr(rack, "chains")
+        if chain_index < 0 or chain_index >= len(chains):
+            raise IndexError("Chain index out of range")
+        return chains[chain_index]
+
+    def _get_drum_pad(self, track_index, device_index, pad_note):
+        rack = self._get_rack(track_index, device_index)
+        if not rack.can_have_drum_pads:
+            raise Exception("Device '%s' is not a drum rack" % rack.name)
+        pads = getattr(rack, "drum_pads")
+        if pad_note < 0 or pad_note >= len(pads):
+            raise IndexError("Pad note out of range (0-127)")
+        return pads[pad_note]
+
+    def _get_rack_chains(self, track_index, device_index):
+        rack = self._get_rack(track_index, device_index)
+        chains = []
+        for i, chain in enumerate(getattr(rack, "chains")):
+            chains.append(
+                {
+                    "index": i,
+                    "name": chain.name,
+                    "mute": chain.mute,
+                    "solo": chain.solo,
+                    "color": chain.color,
+                }
+            )
+        return {"track_index": track_index, "device_index": device_index, "chains": chains}
+
+    def _get_drum_pads(self, track_index, device_index):
+        rack = self._get_rack(track_index, device_index)
+        if not rack.can_have_drum_pads:
+            raise Exception("Device '%s' is not a drum rack" % rack.name)
+        pads = []
+        for pad in getattr(rack, "visible_drum_pads"):
+            pads.append(
+                {
+                    "note": pad.note,
+                    "name": pad.name,
+                    "mute": pad.mute,
+                    "solo": pad.solo,
+                    "has_chains": len(pad.chains) > 0,
+                }
+            )
+        return {"track_index": track_index, "device_index": device_index, "drum_pads": pads}
+
+    def _set_chain_mute(self, track_index, device_index, chain_index, mute):
+        chain = self._get_chain(track_index, device_index, chain_index)
+        chain.mute = bool(mute)
+        return {"chain_index": chain_index, "mute": chain.mute}
+
+    def _set_chain_solo(self, track_index, device_index, chain_index, solo):
+        chain = self._get_chain(track_index, device_index, chain_index)
+        chain.solo = bool(solo)
+        return {"chain_index": chain_index, "solo": chain.solo}
+
+    def _set_chain_name(self, track_index, device_index, chain_index, name):
+        chain = self._get_chain(track_index, device_index, chain_index)
+        chain.name = name
+        return {"chain_index": chain_index, "name": chain.name}
+
+    def _set_chain_color(self, track_index, device_index, chain_index, color):
+        chain = self._get_chain(track_index, device_index, chain_index)
+        chain.color = int(color)
+        return {"chain_index": chain_index, "color": chain.color}
+
+    def _set_chain_volume(self, track_index, device_index, chain_index, value):
+        chain = self._get_chain(track_index, device_index, chain_index)
+        chain.mixer_device.volume.value = float(value)
+        return {"chain_index": chain_index, "volume": chain.mixer_device.volume.value}
+
+    def _set_chain_pan(self, track_index, device_index, chain_index, pan):
+        chain = self._get_chain(track_index, device_index, chain_index)
+        chain.mixer_device.panning.value = float(pan)
+        return {"chain_index": chain_index, "panning": chain.mixer_device.panning.value}
+
+    def _set_drum_pad_mute(self, track_index, device_index, pad_note, mute):
+        pad = self._get_drum_pad(track_index, device_index, pad_note)
+        pad.mute = bool(mute)
+        return {"pad_note": pad_note, "name": pad.name, "mute": pad.mute}
+
+    def _set_drum_pad_solo(self, track_index, device_index, pad_note, solo):
+        pad = self._get_drum_pad(track_index, device_index, pad_note)
+        pad.solo = bool(solo)
+        return {"pad_note": pad_note, "name": pad.name, "solo": pad.solo}
+
+    def _randomize_macros(self, track_index, device_index):
+        rack = self._get_rack(track_index, device_index)
+        getattr(rack, "randomize_macros")()
+        return {"track_index": track_index, "device_index": device_index, "randomized": True}
+
+    def _get_variations(self, track_index, device_index):
+        rack = self._get_rack(track_index, device_index)
+        return {
+            "track_index": track_index,
+            "device_index": device_index,
+            "variation_count": getattr(rack, "variation_count"),
+            "selected_variation_index": getattr(rack, "selected_variation_index"),
+        }
+
+    def _store_variation(self, track_index, device_index):
+        rack = self._get_rack(track_index, device_index)
+        getattr(rack, "store_variation")()
+        return {"variation_count": getattr(rack, "variation_count")}
+
+    def _recall_variation(self, track_index, device_index, variation_index):
+        rack = self._get_rack(track_index, device_index)
+        setattr(rack, "selected_variation_index", int(variation_index))
+        getattr(rack, "recall_selected_variation")()
+        return {"selected_variation_index": getattr(rack, "selected_variation_index")}
+
+    def _delete_variation(self, track_index, device_index, variation_index):
+        rack = self._get_rack(track_index, device_index)
+        setattr(rack, "selected_variation_index", int(variation_index))
+        getattr(rack, "delete_selected_variation")()
+        return {"variation_count": getattr(rack, "variation_count")}
+
+    # ── Browser sample-loading implementations ────────────────────────────────
+
+    def _load_sample_to_device(self, track_index, device_index, sample_uri):
+        device = self._get_device(track_index, device_index)
+        browser = self.application().browser
+        item = self._find_browser_item_by_uri(browser, sample_uri)
+        if not item:
+            raise ValueError("Browser item with URI '%s' not found" % sample_uri)
+        # Hotswap loads the item into the targeted device (e.g. a sample into a
+        # Simpler) rather than adding a new device to the track.
+        browser.hotswap_target = device
+        try:
+            browser.load_item(item)
+        finally:
+            browser.hotswap_target = None
+        return {"loaded": True, "device_index": device_index, "item_name": item.name}
+
+    def _preview_browser_item(self, uri):
+        browser = self.application().browser
+        item = self._find_browser_item_by_uri(browser, uri)
+        if not item:
+            raise ValueError("Browser item with URI '%s' not found" % uri)
+        browser.preview_item(item)
+        return {"previewing": item.name}
+
+    def _stop_preview(self):
+        self.application().browser.stop_preview()
+        return {"stopped": True}
 
     # ── Browser implementations ───────────────────────────────────────────────
 
