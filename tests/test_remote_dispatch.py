@@ -19,6 +19,31 @@ class _Mixer:
     def __init__(self):
         self.volume = _Value(0.85)
         self.panning = _Value(0.0)
+        self.sends = [_Value(0.0), _Value(0.0)]
+
+
+class _Param:
+    """Mirrors Live.DeviceParameter.DeviceParameter."""
+
+    def __init__(self, name, value=0.0, minimum=0.0, maximum=1.0):
+        self.name = name
+        self.value = value
+        self.min = minimum
+        self.max = maximum
+        self.is_quantized = False
+        self.is_enabled = True
+
+    def str_for_value(self, value):
+        return f"{value:.2f}"
+
+
+class _Device:
+    """Mirrors Live.Device.Device."""
+
+    def __init__(self, name="Device", class_name="AudioEffectGroupDevice", parameters=None):
+        self.name = name
+        self.class_name = class_name
+        self.parameters = parameters or [_Param("Device On", 1.0), _Param("Dry/Wet", 0.5)]
 
 
 class _Clip:
@@ -62,6 +87,25 @@ class _Track:
         self.mixer_device = _Mixer()
         self.clip_slots = [_ClipSlot() for _ in range(clip_slot_count)]
         self.devices = []
+        self.mute = False
+        self.solo = False
+        self.arm = False
+        self.color = 0
+        self.can_be_armed = True
+
+    def delete_device(self, index):
+        del self.devices[index]
+
+
+class _Scene:
+    def __init__(self, name="", tempo=120.0):
+        self.name = name
+        self.tempo = tempo
+        self.tempo_enabled = False
+        self.is_empty = True
+
+    def fire(self):
+        self.fired = True
 
 
 class _MasterTrack:
@@ -70,12 +114,13 @@ class _MasterTrack:
 
 
 class FakeSong:
-    def __init__(self, track_count=2):
+    def __init__(self, track_count=2, scene_count=2):
         self.tempo = 120.0
         self.signature_numerator = 4
         self.signature_denominator = 4
         self.tracks = [_Track(f"Track {i}") for i in range(track_count)]
         self.return_tracks = []
+        self.scenes = [_Scene(f"Scene {i}") for i in range(scene_count)]
         self.master_track = _MasterTrack()
         self.is_playing = False
         self.current_song_time = 0.0
@@ -83,6 +128,41 @@ class FakeSong:
         self.loop = False
         self.loop_start = 0.0
         self.loop_length = 4.0
+        self.metronome = False
+        self.undo_count = 0
+        self.redo_count = 0
+        self.stopped_all = False
+        self.captured = False
+
+    # Track management
+    def create_audio_track(self, index):
+        self.tracks.append(_Track(f"Audio {len(self.tracks)}"))
+
+    def delete_track(self, index):
+        del self.tracks[index]
+
+    def duplicate_track(self, index):
+        self.tracks.insert(index + 1, _Track(self.tracks[index].name + " (copy)"))
+
+    # Scenes
+    def create_scene(self, index):
+        self.scenes.append(_Scene(f"Scene {len(self.scenes)}"))
+
+    def delete_scene(self, index):
+        del self.scenes[index]
+
+    # Transport
+    def undo(self):
+        self.undo_count += 1
+
+    def redo(self):
+        self.redo_count += 1
+
+    def stop_all_clips(self):
+        self.stopped_all = True
+
+    def capture_midi(self):
+        self.captured = True
 
 
 @pytest.fixture
@@ -230,3 +310,132 @@ def test_fire_and_stop_clip(surface):
     )
     assert stopped["result"]["stopped"] is True
     assert slot.stopped is True
+
+
+# ── Mixer ─────────────────────────────────────────────────────────────────────
+
+
+def test_set_track_volume_and_pan(surface):
+    surface._process_command(
+        {"type": "set_track_volume", "params": {"track_index": 0, "value": 0.5}}
+    )
+    assert surface._song.tracks[0].mixer_device.volume.value == 0.5
+    surface._process_command({"type": "set_track_pan", "params": {"track_index": 0, "pan": -0.3}})
+    assert surface._song.tracks[0].mixer_device.panning.value == -0.3
+
+
+def test_set_track_send_bounds(surface):
+    ok = surface._process_command(
+        {"type": "set_track_send", "params": {"track_index": 0, "send_index": 1, "value": 0.7}}
+    )
+    assert ok["status"] == "success"
+    assert surface._song.tracks[0].mixer_device.sends[1].value == 0.7
+    bad = surface._process_command(
+        {"type": "set_track_send", "params": {"track_index": 0, "send_index": 9, "value": 0.7}}
+    )
+    assert bad["status"] == "error"
+
+
+def test_set_track_mute_solo_arm(surface):
+    surface._process_command({"type": "set_track_mute", "params": {"track_index": 0, "mute": True}})
+    surface._process_command({"type": "set_track_solo", "params": {"track_index": 0, "solo": True}})
+    surface._process_command({"type": "set_track_arm", "params": {"track_index": 0, "arm": True}})
+    t = surface._song.tracks[0]
+    assert (t.mute, t.solo, t.arm) == (True, True, True)
+
+
+# ── Device parameters ─────────────────────────────────────────────────────────
+
+
+def test_get_and_set_device_parameters(surface):
+    surface._song.tracks[0].devices = [_Device(name="Reverb")]
+    info = surface._process_command(
+        {"type": "get_device_parameters", "params": {"track_index": 0, "device_index": 0}}
+    )
+    assert info["status"] == "success"
+    names = [p["name"] for p in info["result"]["parameters"]]
+    assert "Dry/Wet" in names
+
+    by_index = surface._process_command(
+        {
+            "type": "set_device_parameter",
+            "params": {"track_index": 0, "device_index": 0, "parameter_index": 1, "value": 0.9},
+        }
+    )
+    assert by_index["status"] == "success"
+    assert surface._song.tracks[0].devices[0].parameters[1].value == 0.9
+
+    by_name = surface._process_command(
+        {
+            "type": "set_device_parameter_by_name",
+            "params": {
+                "track_index": 0,
+                "device_index": 0,
+                "parameter_name": "Dry/Wet",
+                "value": 0.25,
+            },
+        }
+    )
+    assert by_name["status"] == "success"
+    assert surface._song.tracks[0].devices[0].parameters[1].value == 0.25
+
+
+def test_set_device_parameter_unknown_name_errors(surface):
+    surface._song.tracks[0].devices = [_Device()]
+    resp = surface._process_command(
+        {
+            "type": "set_device_parameter_by_name",
+            "params": {"track_index": 0, "device_index": 0, "parameter_name": "Nope", "value": 1},
+        }
+    )
+    assert resp["status"] == "error"
+    assert "not found" in resp["message"]
+
+
+# ── Track management ──────────────────────────────────────────────────────────
+
+
+def test_create_and_delete_audio_track(surface):
+    before = len(surface._song.tracks)
+    created = surface._process_command({"type": "create_audio_track", "params": {"index": -1}})
+    assert created["status"] == "success"
+    assert len(surface._song.tracks) == before + 1
+    surface._process_command({"type": "delete_track", "params": {"track_index": 0}})
+    assert len(surface._song.tracks) == before
+
+
+# ── Scenes ────────────────────────────────────────────────────────────────────
+
+
+def test_scene_crud_and_fire(surface):
+    scenes = surface._process_command({"type": "get_scenes", "params": {}})
+    assert scenes["result"]["scene_count"] == 2
+    surface._process_command({"type": "create_scene", "params": {"index": -1}})
+    assert len(surface._song.scenes) == 3
+    surface._process_command(
+        {"type": "set_scene_name", "params": {"scene_index": 0, "name": "Intro"}}
+    )
+    assert surface._song.scenes[0].name == "Intro"
+    fired = surface._process_command({"type": "fire_scene", "params": {"scene_index": 0}})
+    assert fired["result"]["fired"] is True
+
+
+# ── Transport / global ────────────────────────────────────────────────────────
+
+
+def test_transport_toggles(surface):
+    surface._process_command({"type": "undo", "params": {}})
+    surface._process_command({"type": "redo", "params": {}})
+    surface._process_command({"type": "set_metronome", "params": {"on": True}})
+    surface._process_command(
+        {"type": "set_loop", "params": {"loop_start": 4.0, "loop_length": 8.0, "enabled": True}}
+    )
+    surface._process_command(
+        {"type": "set_time_signature", "params": {"numerator": 3, "denominator": 4}}
+    )
+    song = surface._song
+    assert song.undo_count == 1
+    assert song.redo_count == 1
+    assert song.metronome is True
+    assert (song.loop_start, song.loop_length, song.loop) == (4.0, 8.0, True)
+    assert (song.signature_numerator, song.signature_denominator) == (3, 4)

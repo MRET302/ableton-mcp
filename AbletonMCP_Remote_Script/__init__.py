@@ -304,6 +304,196 @@ class AbletonMCP(ControlSurface):
                 ),
                 main_thread=True,
             ),
+            # ── Mixer ─────────────────────────────────────────────────────────
+            "set_track_volume": cmd(
+                lambda p: self._set_track_volume(p.get("track_index", 0), p.get("value", 0.85)),
+                main_thread=True,
+            ),
+            "set_track_pan": cmd(
+                lambda p: self._set_track_pan(p.get("track_index", 0), p.get("pan", 0.0)),
+                main_thread=True,
+            ),
+            "set_track_send": cmd(
+                lambda p: self._set_track_send(
+                    p.get("track_index", 0), p.get("send_index", 0), p.get("value", 0.0)
+                ),
+                main_thread=True,
+            ),
+            "set_track_mute": cmd(
+                lambda p: self._set_track_mute(p.get("track_index", 0), p.get("mute", True)),
+                main_thread=True,
+            ),
+            "set_track_solo": cmd(
+                lambda p: self._set_track_solo(p.get("track_index", 0), p.get("solo", True)),
+                main_thread=True,
+            ),
+            "set_track_arm": cmd(
+                lambda p: self._set_track_arm(p.get("track_index", 0), p.get("arm", True)),
+                main_thread=True,
+            ),
+            "set_track_color": cmd(
+                lambda p: self._set_track_color(p.get("track_index", 0), p.get("color", 0)),
+                main_thread=True,
+            ),
+            # ── Device parameters ─────────────────────────────────────────────
+            "get_device_parameters": cmd(
+                lambda p: self._get_device_parameters(
+                    p.get("track_index", 0), p.get("device_index", 0)
+                )
+            ),
+            "set_device_parameter": cmd(
+                lambda p: self._set_device_parameter(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("parameter_index", 0),
+                    p.get("value", 0.0),
+                ),
+                main_thread=True,
+            ),
+            "set_device_parameter_by_name": cmd(
+                lambda p: self._set_device_parameter_by_name(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("parameter_name", ""),
+                    p.get("value", 0.0),
+                ),
+                main_thread=True,
+            ),
+            "delete_device": cmd(
+                lambda p: self._delete_device(p.get("track_index", 0), p.get("device_index", 0)),
+                main_thread=True,
+            ),
+            # ── Track management ──────────────────────────────────────────────
+            "create_audio_track": cmd(
+                lambda p: self._create_audio_track(p.get("index", -1)), main_thread=True
+            ),
+            "create_return_track": cmd(lambda p: self._create_return_track(), main_thread=True),
+            "delete_track": cmd(
+                lambda p: self._delete_track(p.get("track_index", 0)), main_thread=True
+            ),
+            "duplicate_track": cmd(
+                lambda p: self._duplicate_track(p.get("track_index", 0)), main_thread=True
+            ),
+            # ── Clip editing ──────────────────────────────────────────────────
+            "get_clip_notes": cmd(
+                lambda p: self._get_clip_notes(p.get("track_index", 0), p.get("clip_index", 0))
+            ),
+            "remove_clip_notes": cmd(
+                lambda p: self._remove_clip_notes(p.get("track_index", 0), p.get("clip_index", 0)),
+                main_thread=True,
+            ),
+            "set_clip_loop": cmd(
+                lambda p: self._set_clip_loop(
+                    p.get("track_index", 0),
+                    p.get("clip_index", 0),
+                    p.get("loop_start", 0.0),
+                    p.get("loop_end", 4.0),
+                    p.get("looping", True),
+                ),
+                main_thread=True,
+            ),
+            "duplicate_clip": cmd(
+                lambda p: self._duplicate_clip(
+                    p.get("track_index", 0), p.get("clip_index", 0), p.get("target_clip_index", 0)
+                ),
+                main_thread=True,
+            ),
+            "delete_clip": cmd(
+                lambda p: self._delete_clip(p.get("track_index", 0), p.get("clip_index", 0)),
+                main_thread=True,
+            ),
+            "quantize_clip": cmd(
+                lambda p: self._quantize_clip(
+                    p.get("track_index", 0),
+                    p.get("clip_index", 0),
+                    p.get("quantization", 5),
+                    p.get("amount", 1.0),
+                ),
+                main_thread=True,
+            ),
+            "set_clip_gain": cmd(
+                lambda p: self._set_clip_gain(
+                    p.get("track_index", 0), p.get("clip_index", 0), p.get("gain", 0.5)
+                ),
+                main_thread=True,
+            ),
+            # ── Scenes ────────────────────────────────────────────────────────
+            "get_scenes": cmd(lambda p: self._get_scenes()),
+            "create_scene": cmd(lambda p: self._create_scene(p.get("index", -1)), main_thread=True),
+            "delete_scene": cmd(
+                lambda p: self._delete_scene(p.get("scene_index", 0)), main_thread=True
+            ),
+            "fire_scene": cmd(
+                lambda p: self._fire_scene(p.get("scene_index", 0)), main_thread=True
+            ),
+            "set_scene_name": cmd(
+                lambda p: self._set_scene_name(p.get("scene_index", 0), p.get("name", "")),
+                main_thread=True,
+            ),
+            "set_scene_tempo": cmd(
+                lambda p: self._set_scene_tempo(p.get("scene_index", 0), p.get("tempo", 120.0)),
+                main_thread=True,
+            ),
+            # ── Transport / global ────────────────────────────────────────────
+            "undo": cmd(lambda p: self._undo(), main_thread=True),
+            "redo": cmd(lambda p: self._redo(), main_thread=True),
+            "set_metronome": cmd(
+                lambda p: self._set_metronome(p.get("on", True)), main_thread=True
+            ),
+            "set_loop": cmd(
+                lambda p: self._set_loop(
+                    p.get("loop_start", 0.0), p.get("loop_length", 4.0), p.get("enabled", True)
+                ),
+                main_thread=True,
+            ),
+            "stop_all_clips": cmd(lambda p: self._stop_all_clips(), main_thread=True),
+            "capture_midi": cmd(lambda p: self._capture_midi(), main_thread=True),
+            "set_time_signature": cmd(
+                lambda p: self._set_time_signature(p.get("numerator", 4), p.get("denominator", 4)),
+                main_thread=True,
+            ),
+            # ── Simpler / sample ──────────────────────────────────────────────
+            "get_simpler_info": cmd(
+                lambda p: self._get_simpler_info(p.get("track_index", 0), p.get("device_index", 0))
+            ),
+            "set_simpler_playback_mode": cmd(
+                lambda p: self._set_simpler_playback_mode(
+                    p.get("track_index", 0), p.get("device_index", 0), p.get("mode", 0)
+                ),
+                main_thread=True,
+            ),
+            "slice_sample": cmd(
+                lambda p: self._slice_sample(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("style"),
+                    p.get("region_count"),
+                    p.get("sensitivity"),
+                ),
+                main_thread=True,
+            ),
+            "add_slice": cmd(
+                lambda p: self._add_slice(
+                    p.get("track_index", 0), p.get("device_index", 0), p.get("slice_time", 0)
+                ),
+                main_thread=True,
+            ),
+            "remove_slice": cmd(
+                lambda p: self._remove_slice(
+                    p.get("track_index", 0), p.get("device_index", 0), p.get("slice_time", 0)
+                ),
+                main_thread=True,
+            ),
+            "clear_slices": cmd(
+                lambda p: self._clear_slices(p.get("track_index", 0), p.get("device_index", 0)),
+                main_thread=True,
+            ),
+            "set_sample_gain": cmd(
+                lambda p: self._set_sample_gain(
+                    p.get("track_index", 0), p.get("device_index", 0), p.get("gain", 0.0)
+                ),
+                main_thread=True,
+            ),
         }
         self._command_handlers = handlers
         return handlers
@@ -750,6 +940,419 @@ class AbletonMCP(ControlSurface):
         except Exception as e:
             self.log_message("Error duplicating clip to arrangement: " + str(e))
             raise
+
+    # ── Shared lookup helpers ─────────────────────────────────────────────────
+
+    def _get_device(self, track_index, device_index):
+        """Return the device at (track_index, device_index) with bounds checks."""
+        track = self._get_track(track_index)
+        if device_index < 0 or device_index >= len(track.devices):
+            raise IndexError("Device index out of range")
+        return track.devices[device_index]
+
+    def _get_clip(self, track_index, clip_index):
+        """Return the Clip at (track_index, clip_index), raising if the slot is empty."""
+        clip_slot = self._get_clip_slot(track_index, clip_index)
+        if not clip_slot.has_clip:
+            raise Exception("No clip in slot")
+        return clip_slot.clip
+
+    def _get_scene(self, scene_index):
+        """Return the scene at scene_index with bounds checks."""
+        if scene_index < 0 or scene_index >= len(self._song.scenes):
+            raise IndexError("Scene index out of range")
+        return self._song.scenes[scene_index]
+
+    @staticmethod
+    def _serialize_parameter(index, param):
+        """Serialize a Live DeviceParameter into a plain dict."""
+        return {
+            "index": index,
+            "name": param.name,
+            "value": param.value,
+            "min": param.min,
+            "max": param.max,
+            "is_quantized": param.is_quantized,
+            "display_value": param.str_for_value(param.value),
+        }
+
+    # ── Mixer implementations ─────────────────────────────────────────────────
+
+    def _set_track_volume(self, track_index, value):
+        track = self._get_track(track_index)
+        track.mixer_device.volume.value = float(value)
+        return {"track_index": track_index, "volume": track.mixer_device.volume.value}
+
+    def _set_track_pan(self, track_index, pan):
+        track = self._get_track(track_index)
+        track.mixer_device.panning.value = float(pan)
+        return {"track_index": track_index, "panning": track.mixer_device.panning.value}
+
+    def _set_track_send(self, track_index, send_index, value):
+        track = self._get_track(track_index)
+        sends = track.mixer_device.sends
+        if send_index < 0 or send_index >= len(sends):
+            raise IndexError("Send index out of range")
+        sends[send_index].value = float(value)
+        return {
+            "track_index": track_index,
+            "send_index": send_index,
+            "value": sends[send_index].value,
+        }
+
+    def _set_track_mute(self, track_index, mute):
+        track = self._get_track(track_index)
+        track.mute = bool(mute)
+        return {"track_index": track_index, "mute": track.mute}
+
+    def _set_track_solo(self, track_index, solo):
+        track = self._get_track(track_index)
+        track.solo = bool(solo)
+        return {"track_index": track_index, "solo": track.solo}
+
+    def _set_track_arm(self, track_index, arm):
+        track = self._get_track(track_index)
+        if not track.can_be_armed:
+            raise Exception("Track %d cannot be armed" % track_index)
+        track.arm = bool(arm)
+        return {"track_index": track_index, "arm": track.arm}
+
+    def _set_track_color(self, track_index, color):
+        track = self._get_track(track_index)
+        track.color = int(color)
+        return {"track_index": track_index, "color": track.color}
+
+    # ── Device parameter implementations ──────────────────────────────────────
+
+    def _get_device_parameters(self, track_index, device_index):
+        device = self._get_device(track_index, device_index)
+        params = [self._serialize_parameter(i, p) for i, p in enumerate(device.parameters)]
+        return {
+            "track_index": track_index,
+            "device_index": device_index,
+            "device_name": device.name,
+            "parameters": params,
+        }
+
+    def _set_device_parameter(self, track_index, device_index, parameter_index, value):
+        device = self._get_device(track_index, device_index)
+        if parameter_index < 0 or parameter_index >= len(device.parameters):
+            raise IndexError("Parameter index out of range")
+        param = device.parameters[parameter_index]
+        if not param.is_enabled:
+            raise Exception("Parameter '%s' cannot be modified" % param.name)
+        param.value = float(value)
+        return {
+            "device_index": device_index,
+            "parameter_index": parameter_index,
+            "name": param.name,
+            "value": param.value,
+            "display_value": param.str_for_value(param.value),
+        }
+
+    def _set_device_parameter_by_name(self, track_index, device_index, parameter_name, value):
+        device = self._get_device(track_index, device_index)
+        for i, param in enumerate(device.parameters):
+            if param.name == parameter_name:
+                if not param.is_enabled:
+                    raise Exception("Parameter '%s' cannot be modified" % param.name)
+                param.value = float(value)
+                return {
+                    "device_index": device_index,
+                    "parameter_index": i,
+                    "name": param.name,
+                    "value": param.value,
+                    "display_value": param.str_for_value(param.value),
+                }
+        raise Exception("Parameter '%s' not found on device '%s'" % (parameter_name, device.name))
+
+    def _delete_device(self, track_index, device_index):
+        track = self._get_track(track_index)
+        if device_index < 0 or device_index >= len(track.devices):
+            raise IndexError("Device index out of range")
+        name = track.devices[device_index].name
+        track.delete_device(device_index)
+        return {"track_index": track_index, "deleted_device": name}
+
+    # ── Track management implementations ──────────────────────────────────────
+
+    def _create_audio_track(self, index):
+        self._song.create_audio_track(index)
+        new_index = len(self._song.tracks) - 1 if index == -1 else index
+        track = self._song.tracks[new_index]
+        return {"index": new_index, "name": track.name}
+
+    def _create_return_track(self):
+        self._song.create_return_track()
+        idx = len(self._song.return_tracks) - 1
+        return {"index": idx, "name": self._song.return_tracks[idx].name}
+
+    def _delete_track(self, track_index):
+        name = self._get_track(track_index).name
+        self._song.delete_track(track_index)
+        return {"deleted_track": name, "track_count": len(self._song.tracks)}
+
+    def _duplicate_track(self, track_index):
+        self._get_track(track_index)
+        self._song.duplicate_track(track_index)
+        new_index = track_index + 1
+        return {"new_index": new_index, "name": self._song.tracks[new_index].name}
+
+    # ── Clip editing implementations ──────────────────────────────────────────
+
+    def _get_clip_notes(self, track_index, clip_index):
+        clip = self._get_clip(track_index, clip_index)
+        if not clip.is_midi_clip:
+            raise Exception("Clip is not a MIDI clip")
+        notes = []
+        for note in clip.get_notes_extended(0, 128, 0.0, clip.length):
+            notes.append(
+                {
+                    "pitch": note.pitch,
+                    "start_time": note.start_time,
+                    "duration": note.duration,
+                    "velocity": note.velocity,
+                    "mute": note.mute,
+                }
+            )
+        return {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "note_count": len(notes),
+            "notes": notes,
+        }
+
+    def _remove_clip_notes(self, track_index, clip_index):
+        clip = self._get_clip(track_index, clip_index)
+        if not clip.is_midi_clip:
+            raise Exception("Clip is not a MIDI clip")
+        clip.remove_notes_extended(0, 128, 0.0, clip.length)
+        return {"track_index": track_index, "clip_index": clip_index, "cleared": True}
+
+    def _set_clip_loop(self, track_index, clip_index, loop_start, loop_end, looping):
+        clip = self._get_clip(track_index, clip_index)
+        clip.looping = bool(looping)
+        if looping:
+            # loop_end must be set before loop_start can move past the old end.
+            clip.loop_end = float(loop_end)
+            clip.loop_start = float(loop_start)
+        return {
+            "loop_start": clip.loop_start,
+            "loop_end": clip.loop_end,
+            "looping": clip.looping,
+        }
+
+    def _duplicate_clip(self, track_index, clip_index, target_clip_index):
+        track = self._get_track(track_index)
+        source = self._get_clip_slot(track_index, clip_index)
+        if not source.has_clip:
+            raise Exception("No clip in source slot")
+        if target_clip_index < 0 or target_clip_index >= len(track.clip_slots):
+            raise IndexError("Target clip index out of range")
+        source.duplicate_clip_to(track.clip_slots[target_clip_index])
+        return {"track_index": track_index, "from_clip": clip_index, "to_clip": target_clip_index}
+
+    def _delete_clip(self, track_index, clip_index):
+        clip_slot = self._get_clip_slot(track_index, clip_index)
+        if not clip_slot.has_clip:
+            raise Exception("No clip in slot")
+        clip_slot.delete_clip()
+        return {"track_index": track_index, "clip_index": clip_index, "deleted": True}
+
+    def _quantize_clip(self, track_index, clip_index, quantization, amount):
+        clip = self._get_clip(track_index, clip_index)
+        clip.quantize(int(quantization), float(amount))
+        return {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "quantization": int(quantization),
+            "amount": float(amount),
+        }
+
+    def _set_clip_gain(self, track_index, clip_index, gain):
+        clip = self._get_clip(track_index, clip_index)
+        if not clip.is_audio_clip:
+            raise Exception("Clip is not an audio clip")
+        clip.gain = float(gain)
+        return {"track_index": track_index, "clip_index": clip_index, "gain": clip.gain}
+
+    # ── Scene implementations ─────────────────────────────────────────────────
+
+    def _get_scenes(self):
+        scenes = []
+        for i, scene in enumerate(self._song.scenes):
+            scenes.append(
+                {
+                    "index": i,
+                    "name": scene.name,
+                    "tempo": scene.tempo,
+                    "tempo_enabled": scene.tempo_enabled,
+                    "is_empty": scene.is_empty,
+                }
+            )
+        return {"scene_count": len(scenes), "scenes": scenes}
+
+    def _create_scene(self, index):
+        self._song.create_scene(index)
+        new_index = len(self._song.scenes) - 1 if index == -1 else index
+        return {"index": new_index, "name": self._song.scenes[new_index].name}
+
+    def _delete_scene(self, scene_index):
+        self._get_scene(scene_index)
+        self._song.delete_scene(scene_index)
+        return {"deleted_scene_index": scene_index, "scene_count": len(self._song.scenes)}
+
+    def _fire_scene(self, scene_index):
+        self._get_scene(scene_index).fire()
+        return {"scene_index": scene_index, "fired": True}
+
+    def _set_scene_name(self, scene_index, name):
+        scene = self._get_scene(scene_index)
+        scene.name = name
+        return {"scene_index": scene_index, "name": scene.name}
+
+    def _set_scene_tempo(self, scene_index, tempo):
+        scene = self._get_scene(scene_index)
+        scene.tempo = float(tempo)
+        scene.tempo_enabled = True
+        return {"scene_index": scene_index, "tempo": scene.tempo}
+
+    # ── Transport / global implementations ────────────────────────────────────
+
+    def _undo(self):
+        self._song.undo()
+        return {"undone": True}
+
+    def _redo(self):
+        self._song.redo()
+        return {"redone": True}
+
+    def _set_metronome(self, on):
+        self._song.metronome = bool(on)
+        return {"metronome": self._song.metronome}
+
+    def _set_loop(self, loop_start, loop_length, enabled):
+        self._song.loop_start = float(loop_start)
+        self._song.loop_length = float(loop_length)
+        self._song.loop = bool(enabled)
+        return {
+            "loop_start": self._song.loop_start,
+            "loop_length": self._song.loop_length,
+            "loop": self._song.loop,
+        }
+
+    def _stop_all_clips(self):
+        self._song.stop_all_clips()
+        return {"stopped": True}
+
+    def _capture_midi(self):
+        self._song.capture_midi()
+        return {"captured": True}
+
+    def _set_time_signature(self, numerator, denominator):
+        self._song.signature_numerator = int(numerator)
+        self._song.signature_denominator = int(denominator)
+        return {
+            "numerator": self._song.signature_numerator,
+            "denominator": self._song.signature_denominator,
+        }
+
+    # ── Simpler / sample implementations ──────────────────────────────────────
+
+    def _get_simpler(self, track_index, device_index):
+        """Return a Simpler device, raising if the device isn't a Simpler.
+
+        Simpler-specific attributes are accessed via getattr because the base
+        Device type doesn't statically expose them.
+        """
+        device = self._get_device(track_index, device_index)
+        if device.class_name != "OriginalSimpler":
+            raise Exception("Device '%s' is not a Simpler" % device.name)
+        return device
+
+    def _get_simpler_info(self, track_index, device_index):
+        simpler = self._get_simpler(track_index, device_index)
+        sample = getattr(simpler, "sample", None)
+        info = {
+            "track_index": track_index,
+            "device_index": device_index,
+            "name": simpler.name,
+            "playback_mode": int(getattr(simpler, "playback_mode", 0)),
+            "has_sample": sample is not None,
+        }
+        if sample is not None:
+            slices = list(getattr(sample, "slices", []))
+            info["sample"] = {
+                "file_path": sample.file_path,
+                "length": sample.length,
+                "gain": sample.gain,
+                "warping": sample.warping,
+                "slice_count": len(slices),
+                "slices": slices,
+            }
+        return info
+
+    def _set_simpler_playback_mode(self, track_index, device_index, mode):
+        simpler = self._get_simpler(track_index, device_index)
+        current = getattr(simpler, "playback_mode")
+        setattr(simpler, "playback_mode", type(current)(int(mode)))
+        return {
+            "device_index": device_index,
+            "playback_mode": int(getattr(simpler, "playback_mode")),
+        }
+
+    def _slice_sample(self, track_index, device_index, style, region_count, sensitivity):
+        simpler = self._get_simpler(track_index, device_index)
+        sample = getattr(simpler, "sample", None)
+        if sample is None:
+            raise Exception("Simpler has no sample loaded")
+        # PlaybackMode.slicing == 2. Construct the right enum from the int.
+        current = getattr(simpler, "playback_mode")
+        setattr(simpler, "playback_mode", type(current)(2))
+        if style is not None:
+            sample.slicing_style = type(sample.slicing_style)(int(style))
+        if region_count is not None:
+            sample.slicing_region_count = int(region_count)
+        if sensitivity is not None:
+            sample.slicing_sensitivity = float(sensitivity)
+        return {
+            "track_index": track_index,
+            "device_index": device_index,
+            "playback_mode": int(getattr(simpler, "playback_mode")),
+            "slice_count": len(list(sample.slices)),
+        }
+
+    def _add_slice(self, track_index, device_index, slice_time):
+        simpler = self._get_simpler(track_index, device_index)
+        sample = getattr(simpler, "sample", None)
+        if sample is None:
+            raise Exception("Simpler has no sample loaded")
+        sample.insert_slice(int(slice_time))
+        return {"device_index": device_index, "slice_count": len(list(sample.slices))}
+
+    def _remove_slice(self, track_index, device_index, slice_time):
+        simpler = self._get_simpler(track_index, device_index)
+        sample = getattr(simpler, "sample", None)
+        if sample is None:
+            raise Exception("Simpler has no sample loaded")
+        sample.remove_slice(int(slice_time))
+        return {"device_index": device_index, "slice_count": len(list(sample.slices))}
+
+    def _clear_slices(self, track_index, device_index):
+        simpler = self._get_simpler(track_index, device_index)
+        sample = getattr(simpler, "sample", None)
+        if sample is None:
+            raise Exception("Simpler has no sample loaded")
+        sample.clear_slices()
+        return {"device_index": device_index, "cleared": True}
+
+    def _set_sample_gain(self, track_index, device_index, gain):
+        simpler = self._get_simpler(track_index, device_index)
+        sample = getattr(simpler, "sample", None)
+        if sample is None:
+            raise Exception("Simpler has no sample loaded")
+        sample.gain = float(gain)
+        return {"device_index": device_index, "gain": sample.gain}
 
     # ── Browser implementations ───────────────────────────────────────────────
 

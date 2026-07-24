@@ -145,3 +145,23 @@ class BrowserItem(TypedDict):
     is_device: bool
     is_loadable: bool
     uri: str | None
+
+
+class DeviceParameterInfo(TypedDict):
+    """One automatable device parameter ("knob")."""
+
+    index: int
+    name: str
+    value: float
+    min: float
+    max: float
+    is_quantized: bool
+    display_value: str
+
+
+class SceneInfo(TypedDict):
+    index: int
+    name: str
+    tempo: float
+    tempo_enabled: bool
+    is_empty: bool

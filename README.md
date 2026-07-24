@@ -124,14 +124,15 @@ Once the config file has been set on Claude, and the remote script is running in
 
 ## Capabilities
 
-- Get session and track information
-- Create and modify MIDI and audio tracks
-- Create full song arrangements from start to finish in Arrangement View
-- Create, edit, and trigger clips
-- Control playback
-- Load instruments and effects from Ableton's browser
-- Add notes to MIDI clips
-- Change tempo and other session parameters
+- **Session & tracks**: get session/track info; create MIDI/audio/return tracks; delete and duplicate tracks; rename and recolor
+- **Mixer**: set track volume, pan, sends, mute, solo, and arm
+- **Device control (knobs)**: list a device's parameters and set any parameter by index or by name; delete devices
+- **Clips**: create/delete/duplicate clips; add, read, and clear MIDI notes; set loop region; quantize; set audio-clip gain
+- **Arrangement**: build full arrangements in Arrangement View; move the playhead; duplicate Session clips to the timeline
+- **Scenes**: list, create, delete, rename, retempo, and fire scenes
+- **Transport / global**: play/stop, stop-all-clips, undo/redo, metronome, loop region, capture MIDI, tempo and time signature
+- **Sampler (Simpler)**: inspect a Simpler, set its playback mode, slice a sample (transient/beat/region/manual), and add/remove/clear slices and set sample gain
+- **Browser**: browse categories and load instruments, effects, drum kits, and sounds from Ableton's library
 
 ## Example Commands
 

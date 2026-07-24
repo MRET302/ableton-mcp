@@ -48,6 +48,51 @@ MODIFYING_COMMANDS: frozenset[str] = frozenset(
         "switch_to_arrangement_view",
         "set_current_song_time",
         "duplicate_session_clip_to_arrangement",
+        # Mixer
+        "set_track_volume",
+        "set_track_pan",
+        "set_track_send",
+        "set_track_mute",
+        "set_track_solo",
+        "set_track_arm",
+        "set_track_color",
+        # Device parameters
+        "set_device_parameter",
+        "set_device_parameter_by_name",
+        "delete_device",
+        # Track management
+        "create_audio_track",
+        "create_return_track",
+        "delete_track",
+        "duplicate_track",
+        # Clip editing
+        "remove_clip_notes",
+        "set_clip_loop",
+        "duplicate_clip",
+        "delete_clip",
+        "quantize_clip",
+        "set_clip_gain",
+        # Scenes
+        "create_scene",
+        "delete_scene",
+        "fire_scene",
+        "set_scene_name",
+        "set_scene_tempo",
+        # Transport / global
+        "undo",
+        "redo",
+        "set_metronome",
+        "set_loop",
+        "stop_all_clips",
+        "capture_midi",
+        "set_time_signature",
+        # Simpler / sample
+        "set_simpler_playback_mode",
+        "slice_sample",
+        "add_slice",
+        "remove_slice",
+        "clear_slices",
+        "set_sample_gain",
     }
 )
 
@@ -778,6 +823,834 @@ def duplicate_to_arrangement(
     except Exception as e:
         logger.error(f"Error duplicating clip to arrangement: {str(e)}")
         return f"Error duplicating clip to arrangement: {str(e)}"
+
+
+# ── Mixer tools ───────────────────────────────────────────────────────────────
+
+
+@mcp.tool()
+def set_track_volume(ctx: Context, track_index: int, value: float) -> str:
+    """
+    Set a track's volume fader.
+
+    Parameters:
+    - track_index: The index of the track
+    - value: Normalized volume 0.0-1.0 (0.85 ~= 0 dB, 1.0 = +6 dB)
+    """
+    try:
+        result = _send("set_track_volume", {"track_index": track_index, "value": value})
+        return f"Set track {track_index} volume to {result.get('volume', value):.3f}"
+    except Exception as e:
+        logger.error(f"Error setting track volume: {str(e)}")
+        return f"Error setting track volume: {str(e)}"
+
+
+@mcp.tool()
+def set_track_pan(ctx: Context, track_index: int, pan: float) -> str:
+    """
+    Set a track's pan.
+
+    Parameters:
+    - track_index: The index of the track
+    - pan: Pan position from -1.0 (hard left) to 1.0 (hard right); 0.0 = center
+    """
+    try:
+        result = _send("set_track_pan", {"track_index": track_index, "pan": pan})
+        return f"Set track {track_index} pan to {result.get('panning', pan):.3f}"
+    except Exception as e:
+        logger.error(f"Error setting track pan: {str(e)}")
+        return f"Error setting track pan: {str(e)}"
+
+
+@mcp.tool()
+def set_track_send(ctx: Context, track_index: int, send_index: int, value: float) -> str:
+    """
+    Set a track's send level to a return track.
+
+    Parameters:
+    - track_index: The index of the track
+    - send_index: The index of the send (0 = Send A, 1 = Send B, ...)
+    - value: Normalized send amount 0.0-1.0
+    """
+    try:
+        result = _send(
+            "set_track_send",
+            {"track_index": track_index, "send_index": send_index, "value": value},
+        )
+        return f"Set track {track_index} send {send_index} to {result.get('value', value):.3f}"
+    except Exception as e:
+        logger.error(f"Error setting track send: {str(e)}")
+        return f"Error setting track send: {str(e)}"
+
+
+@mcp.tool()
+def set_track_mute(ctx: Context, track_index: int, mute: bool = True) -> str:
+    """
+    Mute or unmute a track.
+
+    Parameters:
+    - track_index: The index of the track
+    - mute: True to mute, False to unmute
+    """
+    try:
+        _send("set_track_mute", {"track_index": track_index, "mute": mute})
+        return f"{'Muted' if mute else 'Unmuted'} track {track_index}"
+    except Exception as e:
+        logger.error(f"Error setting track mute: {str(e)}")
+        return f"Error setting track mute: {str(e)}"
+
+
+@mcp.tool()
+def set_track_solo(ctx: Context, track_index: int, solo: bool = True) -> str:
+    """
+    Solo or unsolo a track.
+
+    Parameters:
+    - track_index: The index of the track
+    - solo: True to solo, False to unsolo
+    """
+    try:
+        _send("set_track_solo", {"track_index": track_index, "solo": solo})
+        return f"{'Soloed' if solo else 'Unsoloed'} track {track_index}"
+    except Exception as e:
+        logger.error(f"Error setting track solo: {str(e)}")
+        return f"Error setting track solo: {str(e)}"
+
+
+@mcp.tool()
+def set_track_arm(ctx: Context, track_index: int, arm: bool = True) -> str:
+    """
+    Arm or disarm a track for recording.
+
+    Parameters:
+    - track_index: The index of the track
+    - arm: True to arm, False to disarm
+    """
+    try:
+        _send("set_track_arm", {"track_index": track_index, "arm": arm})
+        return f"{'Armed' if arm else 'Disarmed'} track {track_index}"
+    except Exception as e:
+        logger.error(f"Error setting track arm: {str(e)}")
+        return f"Error setting track arm: {str(e)}"
+
+
+@mcp.tool()
+def set_track_color(ctx: Context, track_index: int, color: int) -> str:
+    """
+    Set a track's color.
+
+    Parameters:
+    - track_index: The index of the track
+    - color: Color as a packed 0xRRGGBB integer (e.g. 0xFF0000 = red)
+    """
+    try:
+        _send("set_track_color", {"track_index": track_index, "color": color})
+        return f"Set track {track_index} color to #{color & 0xFFFFFF:06X}"
+    except Exception as e:
+        logger.error(f"Error setting track color: {str(e)}")
+        return f"Error setting track color: {str(e)}"
+
+
+# ── Device parameter tools ────────────────────────────────────────────────────
+
+
+@mcp.tool()
+def get_device_parameters(ctx: Context, track_index: int, device_index: int) -> str:
+    """
+    List all automatable parameters (knobs) of a device, with current/min/max values.
+
+    Use this to discover parameter indices and names before calling
+    set_device_parameter / set_device_parameter_by_name.
+
+    Parameters:
+    - track_index: The index of the track containing the device
+    - device_index: The index of the device on that track (see get_track_info)
+    """
+    try:
+        result = _send(
+            "get_device_parameters", {"track_index": track_index, "device_index": device_index}
+        )
+        return json.dumps(result, indent=2)
+    except Exception as e:
+        logger.error(f"Error getting device parameters: {str(e)}")
+        return f"Error getting device parameters: {str(e)}"
+
+
+@mcp.tool()
+def set_device_parameter(
+    ctx: Context, track_index: int, device_index: int, parameter_index: int, value: float
+) -> str:
+    """
+    Set a device parameter (knob) by its index.
+
+    Values must be within the parameter's own min..max range (see
+    get_device_parameters). For on/off style params, parameter index 0 is
+    usually the device on/off switch (0 or 1).
+
+    Parameters:
+    - track_index: The index of the track containing the device
+    - device_index: The index of the device on that track
+    - parameter_index: The index of the parameter (see get_device_parameters)
+    - value: The new value, within the parameter's min..max range
+    """
+    try:
+        result = _send(
+            "set_device_parameter",
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                "parameter_index": parameter_index,
+                "value": value,
+            },
+        )
+        return (
+            f"Set '{result.get('name', 'parameter')}' to {result.get('value', value)} "
+            f"({result.get('display_value', '')})"
+        )
+    except Exception as e:
+        logger.error(f"Error setting device parameter: {str(e)}")
+        return f"Error setting device parameter: {str(e)}"
+
+
+@mcp.tool()
+def set_device_parameter_by_name(
+    ctx: Context, track_index: int, device_index: int, parameter_name: str, value: float
+) -> str:
+    """
+    Set a device parameter (knob) by its name (e.g. 'Filter Freq', 'Dry/Wet').
+
+    Parameters:
+    - track_index: The index of the track containing the device
+    - device_index: The index of the device on that track
+    - parameter_name: The exact parameter name (see get_device_parameters)
+    - value: The new value, within the parameter's min..max range
+    """
+    try:
+        result = _send(
+            "set_device_parameter_by_name",
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                "parameter_name": parameter_name,
+                "value": value,
+            },
+        )
+        return (
+            f"Set '{result.get('name', parameter_name)}' to {result.get('value', value)} "
+            f"({result.get('display_value', '')})"
+        )
+    except Exception as e:
+        logger.error(f"Error setting device parameter by name: {str(e)}")
+        return f"Error setting device parameter by name: {str(e)}"
+
+
+@mcp.tool()
+def delete_device(ctx: Context, track_index: int, device_index: int) -> str:
+    """
+    Delete a device from a track.
+
+    Parameters:
+    - track_index: The index of the track containing the device
+    - device_index: The index of the device to delete
+    """
+    try:
+        result = _send("delete_device", {"track_index": track_index, "device_index": device_index})
+        return f"Deleted device '{result.get('deleted_device', '')}' from track {track_index}"
+    except Exception as e:
+        logger.error(f"Error deleting device: {str(e)}")
+        return f"Error deleting device: {str(e)}"
+
+
+# ── Track management tools ─────────────────────────────────────────────────────
+
+
+@mcp.tool()
+def create_audio_track(ctx: Context, index: int = -1) -> str:
+    """
+    Create a new audio track.
+
+    Parameters:
+    - index: The index to insert the track at (-1 = end of list)
+    """
+    try:
+        result = _send("create_audio_track", {"index": index})
+        return f"Created audio track: {result.get('name', 'unknown')}"
+    except Exception as e:
+        logger.error(f"Error creating audio track: {str(e)}")
+        return f"Error creating audio track: {str(e)}"
+
+
+@mcp.tool()
+def create_return_track(ctx: Context) -> str:
+    """Create a new return track."""
+    try:
+        result = _send("create_return_track")
+        return f"Created return track: {result.get('name', 'unknown')}"
+    except Exception as e:
+        logger.error(f"Error creating return track: {str(e)}")
+        return f"Error creating return track: {str(e)}"
+
+
+@mcp.tool()
+def delete_track(ctx: Context, track_index: int) -> str:
+    """
+    Delete a track.
+
+    Parameters:
+    - track_index: The index of the track to delete
+    """
+    try:
+        result = _send("delete_track", {"track_index": track_index})
+        return f"Deleted track '{result.get('deleted_track', '')}'"
+    except Exception as e:
+        logger.error(f"Error deleting track: {str(e)}")
+        return f"Error deleting track: {str(e)}"
+
+
+@mcp.tool()
+def duplicate_track(ctx: Context, track_index: int) -> str:
+    """
+    Duplicate a track (including its clips and devices).
+
+    Parameters:
+    - track_index: The index of the track to duplicate
+    """
+    try:
+        result = _send("duplicate_track", {"track_index": track_index})
+        return f"Duplicated track {track_index} -> '{result.get('name', '')}' at index {result.get('new_index')}"
+    except Exception as e:
+        logger.error(f"Error duplicating track: {str(e)}")
+        return f"Error duplicating track: {str(e)}"
+
+
+# ── Clip editing tools ─────────────────────────────────────────────────────────
+
+
+@mcp.tool()
+def get_clip_notes(ctx: Context, track_index: int, clip_index: int) -> str:
+    """
+    Read the MIDI notes in a clip (pitch, start_time, duration, velocity, mute).
+
+    Parameters:
+    - track_index: The index of the track containing the clip
+    - clip_index: The index of the clip slot
+    """
+    try:
+        result = _send("get_clip_notes", {"track_index": track_index, "clip_index": clip_index})
+        return json.dumps(result, indent=2)
+    except Exception as e:
+        logger.error(f"Error getting clip notes: {str(e)}")
+        return f"Error getting clip notes: {str(e)}"
+
+
+@mcp.tool()
+def remove_clip_notes(ctx: Context, track_index: int, clip_index: int) -> str:
+    """
+    Remove all MIDI notes from a clip (leaving the clip in place).
+
+    Parameters:
+    - track_index: The index of the track containing the clip
+    - clip_index: The index of the clip slot
+    """
+    try:
+        _send("remove_clip_notes", {"track_index": track_index, "clip_index": clip_index})
+        return f"Cleared notes in clip at track {track_index}, slot {clip_index}"
+    except Exception as e:
+        logger.error(f"Error removing clip notes: {str(e)}")
+        return f"Error removing clip notes: {str(e)}"
+
+
+@mcp.tool()
+def set_clip_loop(
+    ctx: Context,
+    track_index: int,
+    clip_index: int,
+    loop_start: float = 0.0,
+    loop_end: float = 4.0,
+    looping: bool = True,
+) -> str:
+    """
+    Set a clip's loop region and enable/disable looping.
+
+    Parameters:
+    - track_index: The index of the track containing the clip
+    - clip_index: The index of the clip slot
+    - loop_start: Loop start in beats
+    - loop_end: Loop end in beats
+    - looping: Whether the clip loops
+    """
+    try:
+        result = _send(
+            "set_clip_loop",
+            {
+                "track_index": track_index,
+                "clip_index": clip_index,
+                "loop_start": loop_start,
+                "loop_end": loop_end,
+                "looping": looping,
+            },
+        )
+        return (
+            f"Clip loop: {result.get('loop_start')}..{result.get('loop_end')} beats, "
+            f"looping={result.get('looping')}"
+        )
+    except Exception as e:
+        logger.error(f"Error setting clip loop: {str(e)}")
+        return f"Error setting clip loop: {str(e)}"
+
+
+@mcp.tool()
+def duplicate_clip(ctx: Context, track_index: int, clip_index: int, target_clip_index: int) -> str:
+    """
+    Duplicate a Session clip into another clip slot on the same track.
+
+    Parameters:
+    - track_index: The index of the track
+    - clip_index: The source clip slot index
+    - target_clip_index: The destination clip slot index (will be overwritten)
+    """
+    try:
+        _send(
+            "duplicate_clip",
+            {
+                "track_index": track_index,
+                "clip_index": clip_index,
+                "target_clip_index": target_clip_index,
+            },
+        )
+        return f"Duplicated clip {clip_index} -> {target_clip_index} on track {track_index}"
+    except Exception as e:
+        logger.error(f"Error duplicating clip: {str(e)}")
+        return f"Error duplicating clip: {str(e)}"
+
+
+@mcp.tool()
+def delete_clip(ctx: Context, track_index: int, clip_index: int) -> str:
+    """
+    Delete the clip in a clip slot.
+
+    Parameters:
+    - track_index: The index of the track containing the clip
+    - clip_index: The index of the clip slot
+    """
+    try:
+        _send("delete_clip", {"track_index": track_index, "clip_index": clip_index})
+        return f"Deleted clip at track {track_index}, slot {clip_index}"
+    except Exception as e:
+        logger.error(f"Error deleting clip: {str(e)}")
+        return f"Error deleting clip: {str(e)}"
+
+
+@mcp.tool()
+def quantize_clip(
+    ctx: Context, track_index: int, clip_index: int, quantization: int = 5, amount: float = 1.0
+) -> str:
+    """
+    Quantize the notes in a clip to a grid.
+
+    Parameters:
+    - track_index: The index of the track containing the clip
+    - clip_index: The index of the clip slot
+    - quantization: Live GridQuantization value (e.g. 3=1/8, 4=1/8T, 5=1/16, 7=1/32)
+    - amount: Quantize strength 0.0-1.0 (1.0 = full snap)
+    """
+    try:
+        _send(
+            "quantize_clip",
+            {
+                "track_index": track_index,
+                "clip_index": clip_index,
+                "quantization": quantization,
+                "amount": amount,
+            },
+        )
+        return f"Quantized clip at track {track_index}, slot {clip_index}"
+    except Exception as e:
+        logger.error(f"Error quantizing clip: {str(e)}")
+        return f"Error quantizing clip: {str(e)}"
+
+
+@mcp.tool()
+def set_clip_gain(ctx: Context, track_index: int, clip_index: int, gain: float) -> str:
+    """
+    Set an audio clip's gain.
+
+    Parameters:
+    - track_index: The index of the track containing the clip
+    - clip_index: The index of the clip slot
+    - gain: Normalized gain 0.0-1.0
+    """
+    try:
+        result = _send(
+            "set_clip_gain",
+            {"track_index": track_index, "clip_index": clip_index, "gain": gain},
+        )
+        return f"Set clip gain to {result.get('gain', gain):.3f}"
+    except Exception as e:
+        logger.error(f"Error setting clip gain: {str(e)}")
+        return f"Error setting clip gain: {str(e)}"
+
+
+# ── Scene tools ────────────────────────────────────────────────────────────────
+
+
+@mcp.tool()
+def get_scenes(ctx: Context) -> str:
+    """List all scenes with their name, tempo, and whether they're empty."""
+    try:
+        result = _send("get_scenes")
+        return json.dumps(result, indent=2)
+    except Exception as e:
+        logger.error(f"Error getting scenes: {str(e)}")
+        return f"Error getting scenes: {str(e)}"
+
+
+@mcp.tool()
+def create_scene(ctx: Context, index: int = -1) -> str:
+    """
+    Create a new scene.
+
+    Parameters:
+    - index: The index to insert the scene at (-1 = end of list)
+    """
+    try:
+        result = _send("create_scene", {"index": index})
+        return f"Created scene at index {result.get('index')}"
+    except Exception as e:
+        logger.error(f"Error creating scene: {str(e)}")
+        return f"Error creating scene: {str(e)}"
+
+
+@mcp.tool()
+def delete_scene(ctx: Context, scene_index: int) -> str:
+    """
+    Delete a scene.
+
+    Parameters:
+    - scene_index: The index of the scene to delete
+    """
+    try:
+        _send("delete_scene", {"scene_index": scene_index})
+        return f"Deleted scene {scene_index}"
+    except Exception as e:
+        logger.error(f"Error deleting scene: {str(e)}")
+        return f"Error deleting scene: {str(e)}"
+
+
+@mcp.tool()
+def fire_scene(ctx: Context, scene_index: int) -> str:
+    """
+    Launch a scene (fires every clip in that scene row).
+
+    Parameters:
+    - scene_index: The index of the scene to fire
+    """
+    try:
+        _send("fire_scene", {"scene_index": scene_index})
+        return f"Fired scene {scene_index}"
+    except Exception as e:
+        logger.error(f"Error firing scene: {str(e)}")
+        return f"Error firing scene: {str(e)}"
+
+
+@mcp.tool()
+def set_scene_name(ctx: Context, scene_index: int, name: str) -> str:
+    """
+    Rename a scene.
+
+    Parameters:
+    - scene_index: The index of the scene
+    - name: The new scene name
+    """
+    try:
+        _send("set_scene_name", {"scene_index": scene_index, "name": name})
+        return f"Renamed scene {scene_index} to '{name}'"
+    except Exception as e:
+        logger.error(f"Error setting scene name: {str(e)}")
+        return f"Error setting scene name: {str(e)}"
+
+
+@mcp.tool()
+def set_scene_tempo(ctx: Context, scene_index: int, tempo: float) -> str:
+    """
+    Set a scene's tempo (enables per-scene tempo so firing it changes the BPM).
+
+    Parameters:
+    - scene_index: The index of the scene
+    - tempo: The tempo in BPM to apply when the scene is fired
+    """
+    try:
+        _send("set_scene_tempo", {"scene_index": scene_index, "tempo": tempo})
+        return f"Set scene {scene_index} tempo to {tempo} BPM"
+    except Exception as e:
+        logger.error(f"Error setting scene tempo: {str(e)}")
+        return f"Error setting scene tempo: {str(e)}"
+
+
+# ── Transport / global tools ───────────────────────────────────────────────────
+
+
+@mcp.tool()
+def undo(ctx: Context) -> str:
+    """Undo the last action in Live."""
+    try:
+        _send("undo")
+        return "Undid last action"
+    except Exception as e:
+        logger.error(f"Error undoing: {str(e)}")
+        return f"Error undoing: {str(e)}"
+
+
+@mcp.tool()
+def redo(ctx: Context) -> str:
+    """Redo the last undone action in Live."""
+    try:
+        _send("redo")
+        return "Redid last action"
+    except Exception as e:
+        logger.error(f"Error redoing: {str(e)}")
+        return f"Error redoing: {str(e)}"
+
+
+@mcp.tool()
+def set_metronome(ctx: Context, on: bool = True) -> str:
+    """
+    Turn Live's metronome on or off.
+
+    Parameters:
+    - on: True to enable the metronome, False to disable
+    """
+    try:
+        result = _send("set_metronome", {"on": on})
+        return f"Metronome {'on' if result.get('metronome') else 'off'}"
+    except Exception as e:
+        logger.error(f"Error setting metronome: {str(e)}")
+        return f"Error setting metronome: {str(e)}"
+
+
+@mcp.tool()
+def set_loop(
+    ctx: Context, loop_start: float = 0.0, loop_length: float = 4.0, enabled: bool = True
+) -> str:
+    """
+    Set the arrangement loop region and enable/disable loop playback.
+
+    Parameters:
+    - loop_start: Loop start in beats from the arrangement start
+    - loop_length: Loop length in beats
+    - enabled: Whether arrangement looping is on
+    """
+    try:
+        result = _send(
+            "set_loop",
+            {"loop_start": loop_start, "loop_length": loop_length, "enabled": enabled},
+        )
+        return (
+            f"Loop {result.get('loop_start')}..+{result.get('loop_length')} beats, "
+            f"enabled={result.get('loop')}"
+        )
+    except Exception as e:
+        logger.error(f"Error setting loop: {str(e)}")
+        return f"Error setting loop: {str(e)}"
+
+
+@mcp.tool()
+def stop_all_clips(ctx: Context) -> str:
+    """Stop all currently playing Session clips."""
+    try:
+        _send("stop_all_clips")
+        return "Stopped all clips"
+    except Exception as e:
+        logger.error(f"Error stopping all clips: {str(e)}")
+        return f"Error stopping all clips: {str(e)}"
+
+
+@mcp.tool()
+def capture_midi(ctx: Context) -> str:
+    """Capture recently played MIDI into a clip (Live's Capture MIDI feature)."""
+    try:
+        _send("capture_midi")
+        return "Captured MIDI"
+    except Exception as e:
+        logger.error(f"Error capturing MIDI: {str(e)}")
+        return f"Error capturing MIDI: {str(e)}"
+
+
+@mcp.tool()
+def set_time_signature(ctx: Context, numerator: int = 4, denominator: int = 4) -> str:
+    """
+    Set the song's time signature.
+
+    Parameters:
+    - numerator: Beats per bar (e.g. 4, 3, 6)
+    - denominator: Beat unit (e.g. 4 = quarter, 8 = eighth)
+    """
+    try:
+        _send("set_time_signature", {"numerator": numerator, "denominator": denominator})
+        return f"Set time signature to {numerator}/{denominator}"
+    except Exception as e:
+        logger.error(f"Error setting time signature: {str(e)}")
+        return f"Error setting time signature: {str(e)}"
+
+
+# ── Simpler / sample tools ─────────────────────────────────────────────────────
+
+
+@mcp.tool()
+def get_simpler_info(ctx: Context, track_index: int, device_index: int) -> str:
+    """
+    Get info about a Simpler device: sample path/length, playback mode, and slices.
+
+    Parameters:
+    - track_index: The index of the track containing the Simpler
+    - device_index: The index of the Simpler device on that track
+    """
+    try:
+        result = _send(
+            "get_simpler_info", {"track_index": track_index, "device_index": device_index}
+        )
+        return json.dumps(result, indent=2)
+    except Exception as e:
+        logger.error(f"Error getting Simpler info: {str(e)}")
+        return f"Error getting Simpler info: {str(e)}"
+
+
+@mcp.tool()
+def set_simpler_playback_mode(ctx: Context, track_index: int, device_index: int, mode: int) -> str:
+    """
+    Set a Simpler's playback mode.
+
+    Parameters:
+    - track_index: The index of the track containing the Simpler
+    - device_index: The index of the Simpler device
+    - mode: 0 = Classic, 1 = One-Shot, 2 = Slicing
+    """
+    try:
+        result = _send(
+            "set_simpler_playback_mode",
+            {"track_index": track_index, "device_index": device_index, "mode": mode},
+        )
+        modes = {0: "Classic", 1: "One-Shot", 2: "Slicing"}
+        return f"Set Simpler playback mode to {modes.get(result.get('playback_mode', mode), mode)}"
+    except Exception as e:
+        logger.error(f"Error setting Simpler playback mode: {str(e)}")
+        return f"Error setting Simpler playback mode: {str(e)}"
+
+
+@mcp.tool()
+def slice_sample(
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    style: int = 0,
+    region_count: int | None = None,
+    sensitivity: float | None = None,
+) -> str:
+    """
+    Put a Simpler into Slicing mode and configure how its sample is sliced.
+
+    Parameters:
+    - track_index: The index of the track containing the Simpler
+    - device_index: The index of the Simpler device
+    - style: Slicing style — 0 = Transient, 1 = Beat, 2 = Region, 3 = Manual
+    - region_count: Number of regions (for Region style)
+    - sensitivity: Transient sensitivity 0.0-1.0 (for Transient style)
+    """
+    try:
+        result = _send(
+            "slice_sample",
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                "style": style,
+                "region_count": region_count,
+                "sensitivity": sensitivity,
+            },
+        )
+        return f"Sliced sample into {result.get('slice_count', '?')} slices"
+    except Exception as e:
+        logger.error(f"Error slicing sample: {str(e)}")
+        return f"Error slicing sample: {str(e)}"
+
+
+@mcp.tool()
+def add_slice(ctx: Context, track_index: int, device_index: int, slice_time: int) -> str:
+    """
+    Add a manual slice marker to a Simpler's sample.
+
+    Parameters:
+    - track_index: The index of the track containing the Simpler
+    - device_index: The index of the Simpler device
+    - slice_time: Slice position in sample time (samples from the start)
+    """
+    try:
+        result = _send(
+            "add_slice",
+            {"track_index": track_index, "device_index": device_index, "slice_time": slice_time},
+        )
+        return f"Added slice; now {result.get('slice_count', '?')} slices"
+    except Exception as e:
+        logger.error(f"Error adding slice: {str(e)}")
+        return f"Error adding slice: {str(e)}"
+
+
+@mcp.tool()
+def remove_slice(ctx: Context, track_index: int, device_index: int, slice_time: int) -> str:
+    """
+    Remove a slice marker from a Simpler's sample.
+
+    Parameters:
+    - track_index: The index of the track containing the Simpler
+    - device_index: The index of the Simpler device
+    - slice_time: The sample-time position of the slice to remove
+    """
+    try:
+        result = _send(
+            "remove_slice",
+            {"track_index": track_index, "device_index": device_index, "slice_time": slice_time},
+        )
+        return f"Removed slice; now {result.get('slice_count', '?')} slices"
+    except Exception as e:
+        logger.error(f"Error removing slice: {str(e)}")
+        return f"Error removing slice: {str(e)}"
+
+
+@mcp.tool()
+def clear_slices(ctx: Context, track_index: int, device_index: int) -> str:
+    """
+    Clear all slice markers from a Simpler's sample.
+
+    Parameters:
+    - track_index: The index of the track containing the Simpler
+    - device_index: The index of the Simpler device
+    """
+    try:
+        _send("clear_slices", {"track_index": track_index, "device_index": device_index})
+        return "Cleared all slices"
+    except Exception as e:
+        logger.error(f"Error clearing slices: {str(e)}")
+        return f"Error clearing slices: {str(e)}"
+
+
+@mcp.tool()
+def set_sample_gain(ctx: Context, track_index: int, device_index: int, gain: float) -> str:
+    """
+    Set the gain of a Simpler's sample.
+
+    Parameters:
+    - track_index: The index of the track containing the Simpler
+    - device_index: The index of the Simpler device
+    - gain: Normalized gain 0.0-1.0
+    """
+    try:
+        result = _send(
+            "set_sample_gain",
+            {"track_index": track_index, "device_index": device_index, "gain": gain},
+        )
+        return f"Set sample gain to {result.get('gain', gain):.3f}"
+    except Exception as e:
+        logger.error(f"Error setting sample gain: {str(e)}")
+        return f"Error setting sample gain: {str(e)}"
 
 
 # Main execution
