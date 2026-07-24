@@ -143,6 +143,22 @@ MODIFYING_COMMANDS: frozenset[str] = frozenset(
         "set_clip_legato",
         "set_clip_envelope",
         "clear_clip_envelope",
+        # Cue points / groove / scale / master & returns
+        "jump_to_next_cue",
+        "jump_to_prev_cue",
+        "set_or_delete_cue",
+        "set_groove_amount",
+        "set_swing_amount",
+        "set_scale",
+        "set_master_volume",
+        "set_master_pan",
+        "set_return_volume",
+        "set_return_pan",
+        # Track routing / grouping
+        "set_track_input_routing",
+        "set_track_output_routing",
+        "set_track_monitoring",
+        "set_group_fold",
     }
 )
 
@@ -2727,6 +2743,270 @@ def clear_clip_envelope(
     except Exception as e:
         logger.error(f"Error clearing clip envelope: {str(e)}")
         return f"Error clearing clip envelope: {str(e)}"
+
+
+# ── Cue points / groove / scale / master & return tools ────────────────────────
+
+
+@mcp.tool()
+def get_cue_points(ctx: Context) -> str:
+    """List the arrangement's cue points (locators) with their name and beat time."""
+    try:
+        result = _send("get_cue_points")
+        return json.dumps(result, indent=2)
+    except Exception as e:
+        logger.error(f"Error getting cue points: {str(e)}")
+        return f"Error getting cue points: {str(e)}"
+
+
+@mcp.tool()
+def jump_to_next_cue(ctx: Context) -> str:
+    """Move the playhead to the next cue point (locator)."""
+    try:
+        result = _send("jump_to_next_cue")
+        return f"Jumped to beat {result.get('current_song_time', '?')}"
+    except Exception as e:
+        logger.error(f"Error jumping to next cue: {str(e)}")
+        return f"Error jumping to next cue: {str(e)}"
+
+
+@mcp.tool()
+def jump_to_prev_cue(ctx: Context) -> str:
+    """Move the playhead to the previous cue point (locator)."""
+    try:
+        result = _send("jump_to_prev_cue")
+        return f"Jumped to beat {result.get('current_song_time', '?')}"
+    except Exception as e:
+        logger.error(f"Error jumping to previous cue: {str(e)}")
+        return f"Error jumping to previous cue: {str(e)}"
+
+
+@mcp.tool()
+def set_or_delete_cue(ctx: Context) -> str:
+    """Add a cue point at the current playhead position, or delete the one there."""
+    try:
+        result = _send("set_or_delete_cue")
+        return f"Toggled cue; now {result.get('cue_count', '?')} cue points"
+    except Exception as e:
+        logger.error(f"Error setting/deleting cue: {str(e)}")
+        return f"Error setting/deleting cue: {str(e)}"
+
+
+@mcp.tool()
+def set_groove_amount(ctx: Context, amount: float) -> str:
+    """
+    Set the global groove amount (how strongly grooves affect timing/velocity).
+
+    Parameters:
+    - amount: Groove amount 0.0-1.0 (mapped to Live's 0-130% internally)
+    """
+    try:
+        result = _send("set_groove_amount", {"amount": amount})
+        return f"Set groove amount to {result.get('groove_amount', amount)}"
+    except Exception as e:
+        logger.error(f"Error setting groove amount: {str(e)}")
+        return f"Error setting groove amount: {str(e)}"
+
+
+@mcp.tool()
+def set_swing_amount(ctx: Context, amount: float) -> str:
+    """
+    Set the global swing amount used when quantizing/recording.
+
+    Parameters:
+    - amount: Swing amount 0.0-1.0
+    """
+    try:
+        result = _send("set_swing_amount", {"amount": amount})
+        return f"Set swing amount to {result.get('swing_amount', amount)}"
+    except Exception as e:
+        logger.error(f"Error setting swing amount: {str(e)}")
+        return f"Error setting swing amount: {str(e)}"
+
+
+@mcp.tool()
+def set_scale(
+    ctx: Context,
+    scale_name: str | None = None,
+    root_note: int | None = None,
+    scale_mode: bool | None = None,
+) -> str:
+    """
+    Set the song's global key/scale (Live 12). Any omitted field is left unchanged.
+
+    Parameters:
+    - scale_name: Scale name, e.g. 'Major', 'Minor', 'Dorian', 'Phrygian'
+    - root_note: Root pitch class 0-11 (0=C, 1=C#, ... 11=B)
+    - scale_mode: True to enable scale highlighting/snap
+    """
+    try:
+        result = _send(
+            "set_scale",
+            {"scale_name": scale_name, "root_note": root_note, "scale_mode": scale_mode},
+        )
+        return f"Scale: {result.get('scale_name')} root={result.get('root_note')} on={result.get('scale_mode')}"
+    except Exception as e:
+        logger.error(f"Error setting scale: {str(e)}")
+        return f"Error setting scale: {str(e)}"
+
+
+@mcp.tool()
+def set_master_volume(ctx: Context, value: float) -> str:
+    """
+    Set the master track volume.
+
+    Parameters:
+    - value: Normalized volume 0.0-1.0 (0.85 ~= 0 dB)
+    """
+    try:
+        result = _send("set_master_volume", {"value": value})
+        return f"Set master volume to {result.get('volume', value):.3f}"
+    except Exception as e:
+        logger.error(f"Error setting master volume: {str(e)}")
+        return f"Error setting master volume: {str(e)}"
+
+
+@mcp.tool()
+def set_master_pan(ctx: Context, pan: float) -> str:
+    """
+    Set the master track pan.
+
+    Parameters:
+    - pan: Pan from -1.0 (left) to 1.0 (right)
+    """
+    try:
+        result = _send("set_master_pan", {"pan": pan})
+        return f"Set master pan to {result.get('panning', pan):.3f}"
+    except Exception as e:
+        logger.error(f"Error setting master pan: {str(e)}")
+        return f"Error setting master pan: {str(e)}"
+
+
+@mcp.tool()
+def set_return_volume(ctx: Context, return_index: int, value: float) -> str:
+    """
+    Set a return track's volume.
+
+    Parameters:
+    - return_index: The index of the return track (0 = Return A, ...)
+    - value: Normalized volume 0.0-1.0
+    """
+    try:
+        result = _send("set_return_volume", {"return_index": return_index, "value": value})
+        return f"Set return {return_index} volume to {result.get('volume', value):.3f}"
+    except Exception as e:
+        logger.error(f"Error setting return volume: {str(e)}")
+        return f"Error setting return volume: {str(e)}"
+
+
+@mcp.tool()
+def set_return_pan(ctx: Context, return_index: int, pan: float) -> str:
+    """
+    Set a return track's pan.
+
+    Parameters:
+    - return_index: The index of the return track (0 = Return A, ...)
+    - pan: Pan from -1.0 (left) to 1.0 (right)
+    """
+    try:
+        result = _send("set_return_pan", {"return_index": return_index, "pan": pan})
+        return f"Set return {return_index} pan to {result.get('panning', pan):.3f}"
+    except Exception as e:
+        logger.error(f"Error setting return pan: {str(e)}")
+        return f"Error setting return pan: {str(e)}"
+
+
+# ── Track routing / grouping tools ─────────────────────────────────────────────
+
+
+@mcp.tool()
+def get_track_routing(ctx: Context, track_index: int) -> str:
+    """
+    Get a track's current input/output routing, the available options, and its
+    monitoring state.
+
+    Parameters:
+    - track_index: The index of the track
+    """
+    try:
+        result = _send("get_track_routing", {"track_index": track_index})
+        return json.dumps(result, indent=2)
+    except Exception as e:
+        logger.error(f"Error getting track routing: {str(e)}")
+        return f"Error getting track routing: {str(e)}"
+
+
+@mcp.tool()
+def set_track_input_routing(ctx: Context, track_index: int, routing_name: str) -> str:
+    """
+    Set a track's input routing by its display name (see get_track_routing).
+
+    Parameters:
+    - track_index: The index of the track
+    - routing_name: The exact input routing display name (e.g. 'Ext. In', 'Resampling')
+    """
+    try:
+        result = _send(
+            "set_track_input_routing", {"track_index": track_index, "routing_name": routing_name}
+        )
+        return f"Set track {track_index} input to '{result.get('input_routing', routing_name)}'"
+    except Exception as e:
+        logger.error(f"Error setting track input routing: {str(e)}")
+        return f"Error setting track input routing: {str(e)}"
+
+
+@mcp.tool()
+def set_track_output_routing(ctx: Context, track_index: int, routing_name: str) -> str:
+    """
+    Set a track's output routing by its display name (see get_track_routing).
+
+    Parameters:
+    - track_index: The index of the track
+    - routing_name: The exact output routing display name (e.g. 'Master', 'Send Only')
+    """
+    try:
+        result = _send(
+            "set_track_output_routing", {"track_index": track_index, "routing_name": routing_name}
+        )
+        return f"Set track {track_index} output to '{result.get('output_routing', routing_name)}'"
+    except Exception as e:
+        logger.error(f"Error setting track output routing: {str(e)}")
+        return f"Error setting track output routing: {str(e)}"
+
+
+@mcp.tool()
+def set_track_monitoring(ctx: Context, track_index: int, state: int = 1) -> str:
+    """
+    Set a track's input monitoring state.
+
+    Parameters:
+    - track_index: The index of the track
+    - state: 0 = In, 1 = Auto, 2 = Off
+    """
+    try:
+        _send("set_track_monitoring", {"track_index": track_index, "state": state})
+        names = {0: "In", 1: "Auto", 2: "Off"}
+        return f"Set track {track_index} monitoring to {names.get(state, state)}"
+    except Exception as e:
+        logger.error(f"Error setting track monitoring: {str(e)}")
+        return f"Error setting track monitoring: {str(e)}"
+
+
+@mcp.tool()
+def set_group_fold(ctx: Context, track_index: int, folded: bool = True) -> str:
+    """
+    Fold or unfold a group track.
+
+    Parameters:
+    - track_index: The index of the group track
+    - folded: True to collapse the group, False to expand it
+    """
+    try:
+        _send("set_group_fold", {"track_index": track_index, "folded": folded})
+        return f"{'Folded' if folded else 'Unfolded'} group track {track_index}"
+    except Exception as e:
+        logger.error(f"Error setting group fold: {str(e)}")
+        return f"Error setting group fold: {str(e)}"
 
 
 # Main execution

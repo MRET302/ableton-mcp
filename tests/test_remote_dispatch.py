@@ -168,6 +168,11 @@ class _ClipSlot:
         self.stopped = True
 
 
+class _RoutingType:
+    def __init__(self, name):
+        self.display_name = name
+
+
 class _Track:
     def __init__(self, name, clip_slot_count=4):
         self.name = name
@@ -179,6 +184,14 @@ class _Track:
         self.arm = False
         self.color = 0
         self.can_be_armed = True
+        # Routing / grouping
+        self.input_routing_type = _RoutingType("Ext. In")
+        self.output_routing_type = _RoutingType("Master")
+        self.available_input_routing_types = [_RoutingType("Ext. In"), _RoutingType("Resampling")]
+        self.available_output_routing_types = [_RoutingType("Master"), _RoutingType("Send Only")]
+        self.current_monitoring_state = 1
+        self.is_foldable = False
+        self.fold_state = False
 
     def delete_device(self, index):
         del self.devices[index]
@@ -240,7 +253,7 @@ class FakeSong:
         self.signature_numerator = 4
         self.signature_denominator = 4
         self.tracks = [_Track(f"Track {i}") for i in range(track_count)]
-        self.return_tracks = []
+        self.return_tracks = [_Track("A Return"), _Track("B Return")]
         self.scenes = [_Scene(f"Scene {i}") for i in range(scene_count)]
         self.master_track = _MasterTrack()
         self.is_playing = False
@@ -267,12 +280,29 @@ class FakeSong:
         self.midi_recording_quantization = 0
         self.session_triggered = False
         self.automation_reenabled = False
+        # Cue points / groove / scale
+        self.cue_points = []
+        self.groove_amount = 0.0
+        self.swing_amount = 0.0
+        self.scale_name = "Major"
+        self.root_note = 0
+        self.scale_mode = False
+        self.jumped = None
 
     def trigger_session_record(self, length=None):
         self.session_triggered = True
 
     def re_enable_automation(self):
         self.automation_reenabled = True
+
+    def jump_to_next_cue(self):
+        self.jumped = "next"
+
+    def jump_to_prev_cue(self):
+        self.jumped = "prev"
+
+    def set_or_delete_cue(self):
+        self.cue_points.append(object())
 
     # Track management
     def create_audio_track(self, index):
@@ -767,3 +797,82 @@ def test_create_arrangement_midi_clip(surface):
     )
     assert resp["status"] == "success"
     assert resp["result"]["length"] == 4.0
+
+
+# ── Cue / groove / scale / master & returns ───────────────────────────────────
+
+
+def test_cue_points(surface):
+    surface._process_command({"type": "set_or_delete_cue", "params": {}})
+    assert len(surface._song.cue_points) == 1
+    surface._process_command({"type": "jump_to_next_cue", "params": {}})
+    assert surface._song.jumped == "next"
+
+
+def test_scale_and_groove(surface):
+    surface._process_command(
+        {
+            "type": "set_scale",
+            "params": {"scale_name": "Dorian", "root_note": 2, "scale_mode": True},
+        }
+    )
+    surface._process_command({"type": "set_groove_amount", "params": {"amount": 0.5}})
+    song = surface._song
+    assert (song.scale_name, song.root_note, song.scale_mode) == ("Dorian", 2, True)
+    assert song.groove_amount == 0.5
+
+
+def test_master_and_return_mixer(surface):
+    surface._process_command({"type": "set_master_volume", "params": {"value": 0.7}})
+    assert surface._song.master_track.mixer_device.volume.value == 0.7
+    surface._process_command(
+        {"type": "set_return_volume", "params": {"return_index": 1, "value": 0.4}}
+    )
+    assert surface._song.return_tracks[1].mixer_device.volume.value == 0.4
+    bad = surface._process_command(
+        {"type": "set_return_volume", "params": {"return_index": 9, "value": 0.4}}
+    )
+    assert bad["status"] == "error"
+
+
+# ── Routing / grouping ────────────────────────────────────────────────────────
+
+
+def test_track_routing(surface):
+    info = surface._process_command({"type": "get_track_routing", "params": {"track_index": 0}})
+    assert info["status"] == "success"
+    assert "Resampling" in info["result"]["available_inputs"]
+
+    surface._process_command(
+        {
+            "type": "set_track_input_routing",
+            "params": {"track_index": 0, "routing_name": "Resampling"},
+        }
+    )
+    assert surface._song.tracks[0].input_routing_type.display_name == "Resampling"
+
+    surface._process_command(
+        {"type": "set_track_monitoring", "params": {"track_index": 0, "state": 0}}
+    )
+    assert surface._song.tracks[0].current_monitoring_state == 0
+
+    bad = surface._process_command(
+        {
+            "type": "set_track_input_routing",
+            "params": {"track_index": 0, "routing_name": "Nonexistent"},
+        }
+    )
+    assert bad["status"] == "error"
+
+
+def test_group_fold_requires_group(surface):
+    resp = surface._process_command(
+        {"type": "set_group_fold", "params": {"track_index": 0, "folded": True}}
+    )
+    assert resp["status"] == "error"
+    surface._song.tracks[0].is_foldable = True
+    ok = surface._process_command(
+        {"type": "set_group_fold", "params": {"track_index": 0, "folded": True}}
+    )
+    assert ok["status"] == "success"
+    assert surface._song.tracks[0].fold_state is True

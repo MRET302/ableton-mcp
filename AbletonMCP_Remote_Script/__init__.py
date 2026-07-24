@@ -748,6 +748,59 @@ class AbletonMCP(ControlSurface):
                 ),
                 main_thread=True,
             ),
+            # ── Cue points / groove / scale / master & returns ────────────────
+            "get_cue_points": cmd(lambda p: self._get_cue_points()),
+            "jump_to_next_cue": cmd(lambda p: self._jump_to_next_cue(), main_thread=True),
+            "jump_to_prev_cue": cmd(lambda p: self._jump_to_prev_cue(), main_thread=True),
+            "set_or_delete_cue": cmd(lambda p: self._set_or_delete_cue(), main_thread=True),
+            "set_groove_amount": cmd(
+                lambda p: self._set_groove_amount(p.get("amount", 0.0)), main_thread=True
+            ),
+            "set_swing_amount": cmd(
+                lambda p: self._set_swing_amount(p.get("amount", 0.0)), main_thread=True
+            ),
+            "set_scale": cmd(
+                lambda p: self._set_scale(
+                    p.get("scale_name"), p.get("root_note"), p.get("scale_mode")
+                ),
+                main_thread=True,
+            ),
+            "set_master_volume": cmd(
+                lambda p: self._set_master_volume(p.get("value", 0.85)), main_thread=True
+            ),
+            "set_master_pan": cmd(
+                lambda p: self._set_master_pan(p.get("pan", 0.0)), main_thread=True
+            ),
+            "set_return_volume": cmd(
+                lambda p: self._set_return_volume(p.get("return_index", 0), p.get("value", 0.85)),
+                main_thread=True,
+            ),
+            "set_return_pan": cmd(
+                lambda p: self._set_return_pan(p.get("return_index", 0), p.get("pan", 0.0)),
+                main_thread=True,
+            ),
+            # ── Track routing / grouping ──────────────────────────────────────
+            "get_track_routing": cmd(lambda p: self._get_track_routing(p.get("track_index", 0))),
+            "set_track_input_routing": cmd(
+                lambda p: self._set_track_input_routing(
+                    p.get("track_index", 0), p.get("routing_name", "")
+                ),
+                main_thread=True,
+            ),
+            "set_track_output_routing": cmd(
+                lambda p: self._set_track_output_routing(
+                    p.get("track_index", 0), p.get("routing_name", "")
+                ),
+                main_thread=True,
+            ),
+            "set_track_monitoring": cmd(
+                lambda p: self._set_track_monitoring(p.get("track_index", 0), p.get("state", 1)),
+                main_thread=True,
+            ),
+            "set_group_fold": cmd(
+                lambda p: self._set_group_fold(p.get("track_index", 0), p.get("folded", True)),
+                main_thread=True,
+            ),
         }
         self._command_handlers = handlers
         return handlers
@@ -1977,6 +2030,112 @@ class AbletonMCP(ControlSurface):
         param = device.parameters[parameter_index]
         clip.clear_envelope(param)
         return {"track_index": track_index, "clip_index": clip_index, "parameter": param.name}
+
+    # ── Cue points / groove / scale / master & returns implementations ────────
+
+    def _get_cue_points(self):
+        cues = []
+        for i, cue in enumerate(self._song.cue_points):
+            cues.append({"index": i, "name": cue.name, "time": cue.time})
+        return {"cue_count": len(cues), "cue_points": cues}
+
+    def _jump_to_next_cue(self):
+        self._song.jump_to_next_cue()
+        return {"current_song_time": self._song.current_song_time}
+
+    def _jump_to_prev_cue(self):
+        self._song.jump_to_prev_cue()
+        return {"current_song_time": self._song.current_song_time}
+
+    def _set_or_delete_cue(self):
+        self._song.set_or_delete_cue()
+        return {"cue_count": len(self._song.cue_points)}
+
+    def _set_groove_amount(self, amount):
+        self._song.groove_amount = float(amount)
+        return {"groove_amount": self._song.groove_amount}
+
+    def _set_swing_amount(self, amount):
+        self._song.swing_amount = float(amount)
+        return {"swing_amount": self._song.swing_amount}
+
+    def _set_scale(self, scale_name, root_note, scale_mode):
+        if scale_name is not None:
+            self._song.scale_name = scale_name
+        if root_note is not None:
+            self._song.root_note = int(root_note)
+        if scale_mode is not None:
+            self._song.scale_mode = bool(scale_mode)
+        return {
+            "scale_name": self._song.scale_name,
+            "root_note": self._song.root_note,
+            "scale_mode": self._song.scale_mode,
+        }
+
+    def _set_master_volume(self, value):
+        self._song.master_track.mixer_device.volume.value = float(value)
+        return {"volume": self._song.master_track.mixer_device.volume.value}
+
+    def _set_master_pan(self, pan):
+        self._song.master_track.mixer_device.panning.value = float(pan)
+        return {"panning": self._song.master_track.mixer_device.panning.value}
+
+    def _get_return_track(self, return_index):
+        returns = self._song.return_tracks
+        if return_index < 0 or return_index >= len(returns):
+            raise IndexError("Return track index out of range")
+        return returns[return_index]
+
+    def _set_return_volume(self, return_index, value):
+        track = self._get_return_track(return_index)
+        track.mixer_device.volume.value = float(value)
+        return {"return_index": return_index, "volume": track.mixer_device.volume.value}
+
+    def _set_return_pan(self, return_index, pan):
+        track = self._get_return_track(return_index)
+        track.mixer_device.panning.value = float(pan)
+        return {"return_index": return_index, "panning": track.mixer_device.panning.value}
+
+    # ── Track routing / grouping implementations ──────────────────────────────
+
+    def _get_track_routing(self, track_index):
+        track = self._get_track(track_index)
+        return {
+            "track_index": track_index,
+            "current_input": track.input_routing_type.display_name,
+            "current_output": track.output_routing_type.display_name,
+            "available_inputs": [rt.display_name for rt in track.available_input_routing_types],
+            "available_outputs": [rt.display_name for rt in track.available_output_routing_types],
+            "monitoring_state": track.current_monitoring_state,
+        }
+
+    def _set_track_input_routing(self, track_index, routing_name):
+        track = self._get_track(track_index)
+        for routing in track.available_input_routing_types:
+            if routing.display_name == routing_name:
+                track.input_routing_type = routing
+                return {"track_index": track_index, "input_routing": routing.display_name}
+        raise Exception("Input routing '%s' not found" % routing_name)
+
+    def _set_track_output_routing(self, track_index, routing_name):
+        track = self._get_track(track_index)
+        for routing in track.available_output_routing_types:
+            if routing.display_name == routing_name:
+                track.output_routing_type = routing
+                return {"track_index": track_index, "output_routing": routing.display_name}
+        raise Exception("Output routing '%s' not found" % routing_name)
+
+    def _set_track_monitoring(self, track_index, state):
+        track = self._get_track(track_index)
+        track.current_monitoring_state = int(state)
+        return {"track_index": track_index, "monitoring_state": track.current_monitoring_state}
+
+    def _set_group_fold(self, track_index, folded):
+        track = self._get_track(track_index)
+        if not track.is_foldable:
+            raise Exception("Track %d is not a group track" % track_index)
+        track.fold_state = bool(folded)
+        return {"track_index": track_index, "fold_state": track.fold_state}
 
     # ── Browser implementations ───────────────────────────────────────────────
 
