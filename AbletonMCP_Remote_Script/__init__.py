@@ -24,7 +24,7 @@ _Command = namedtuple("_Command", ["func", "main_thread", "timeout"])
 # Bumped whenever the command set changes. Exposed via get_capabilities so a
 # client can detect when the installed Remote Script is older than the MCP
 # server's tool list (reinstall the Remote Script after updating).
-REMOTE_SCRIPT_VERSION = "2.3.0"
+REMOTE_SCRIPT_VERSION = "2.4.0"
 
 # Constants for socket communication
 DEFAULT_PORT = 9877
@@ -2282,9 +2282,6 @@ class AbletonMCP(ControlSurface):
         if resampling is None:
             raise Exception("'Resampling' input routing not available on track %d" % track_index)
 
-        if not track.can_be_armed:
-            raise Exception("Track %d cannot be armed" % track_index)
-
         # Snapshot everything we're about to change so stop_resample can put the
         # track (and transport) back exactly as we found it. We hold BOTH the
         # routing-type object and its display name: Live validates an assignment
@@ -2301,7 +2298,18 @@ class AbletonMCP(ControlSurface):
             "clip_trigger_quantization": self._song.clip_trigger_quantization,
         }
 
+        # Route to Resampling FIRST. A track set to "No Input" reports
+        # can_be_armed == False until it has an input routing, so the arm-capable
+        # check must come *after* this assignment or such tracks are wrongly
+        # rejected. If it still can't be armed, put the routing back before bailing.
         track.input_routing_type = resampling
+        if not track.can_be_armed:
+            try:
+                track.input_routing_type = self._resample_state["input_routing_type"]
+            except Exception:
+                pass
+            self._resample_state = None
+            raise Exception("Track %d cannot be armed" % track_index)
 
         # Monitor Off (0=In, 1=Auto, 2=Off) avoids a resampling feedback loop.
         try:
@@ -2443,6 +2451,10 @@ class AbletonMCP(ControlSurface):
             "clip_trigger_quantization": int(
                 self._safe_song_property("clip_trigger_quantization", int, 0)
             ),
+            # Exposed so groove/swing can be snapshotted and restored — both are
+            # global song properties (swing_amount 0..1, groove_amount 0..1).
+            "swing_amount": self._safe_song_property("swing_amount", float, 0.0),
+            "groove_amount": self._safe_song_property("groove_amount", float, 0.0),
             "tracks": tracks,
         }
 
@@ -2715,14 +2727,32 @@ class AbletonMCP(ControlSurface):
             # Select the track
             self._song.view.selected_track = track
 
+            # Snapshot devices so the caller can echo what actually landed. The
+            # server reads new_devices/devices_after off this reply; without them
+            # it always echoed an empty device list even on success.
+            devices_before = [d.name for d in track.devices]
+
             # Load the item
             app.browser.load_item(item)
+
+            devices_after = [d.name for d in track.devices]
+            # Diff positionally-agnostic but count-aware, so loading a second
+            # copy of an existing device still reports the new one.
+            leftover = list(devices_before)
+            new_devices = []
+            for name in devices_after:
+                if name in leftover:
+                    leftover.remove(name)
+                else:
+                    new_devices.append(name)
 
             result = {
                 "loaded": True,
                 "item_name": item.name,
                 "track_name": track.name,
                 "uri": item_uri,
+                "devices_after": devices_after,
+                "new_devices": new_devices,
             }
             return result
         except Exception as e:

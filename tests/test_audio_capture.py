@@ -46,6 +46,28 @@ def test_analyze_flags_clipping(tmp_path):
     assert result["peak_dbfs"] >= -0.1
 
 
+def test_analyze_basic_reports_crest_factor(tmp_path):
+    path = tmp_path / "tone.wav"
+    _write_wav(path, 8000, [12000, -12000] * 4000)  # square-ish -> low crest
+
+    result = audio.analyze_basic(str(path))
+
+    assert "crest_factor_db" in result
+    # A full-amplitude alternating signal has peak ~= rms, so crest ~ 0 dB.
+    assert result["crest_factor_db"] == pytest.approx(result["peak_dbfs"] - result["rms_dbfs"])
+
+
+def test_analyze_basic_trims_to_max_seconds(tmp_path):
+    path = tmp_path / "twosec.wav"
+    _write_wav(path, 8000, [1000] * 16000)  # 2.0 s at 8 kHz
+
+    full = audio.analyze_basic(str(path))
+    trimmed = audio.analyze_basic(str(path), max_seconds=1.0)
+
+    assert full["duration_s"] == pytest.approx(2.0)
+    assert trimmed["duration_s"] == pytest.approx(1.0)
+
+
 class _FakeSend:
     """Records commands and replays canned responses for ResamplingSource."""
 
@@ -97,6 +119,9 @@ def test_resampling_source_exposes_stop_result(monkeypatch, tmp_path):
 
     assert src.last_stop is not None
     assert src.last_stop["routing_restored"] is True
+    # Intended window is exposed so the server can trim analysis to it.
+    # 4 beats at the fake 240 BPM tempo = 1.0 s.
+    assert src.last_duration_s == pytest.approx(1.0)
 
 
 def test_resampling_source_raises_without_file(monkeypatch):

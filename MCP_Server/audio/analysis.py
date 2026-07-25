@@ -43,11 +43,16 @@ def _dbfs(x: float) -> float:
     return 20.0 * math.log10(x) if x > 1e-12 else -120.0
 
 
-def analyze_basic(path: str) -> dict[str, Any]:
+def analyze_basic(path: str, *, max_seconds: float | None = None) -> dict[str, Any]:
     """Measure a WAV file with the standard library (streaming, no numpy).
 
     Returns peak/RMS in linear and dBFS, DC offset, duration, and leading/
     trailing silence. Supports 8/16/24/32-bit PCM WAV.
+
+    ``max_seconds`` caps analysis to the first N seconds — used to trim a
+    capture's realtime-recording overshoot so measurements reflect exactly the
+    requested window (a captured clip runs slightly long, and that variable tail
+    otherwise adds noise between otherwise-identical captures).
     """
     with wave.open(path, "rb") as wf:
         nch = wf.getnchannels()
@@ -56,6 +61,8 @@ def analyze_basic(path: str) -> dict[str, Any]:
         nframes = wf.getnframes()
         if fr <= 0 or nframes <= 0:
             return {"error": "Empty or invalid WAV", "path": path}
+        if max_seconds is not None and max_seconds > 0:
+            nframes = min(nframes, int(max_seconds * fr))
         full_scale = float(1 << (8 * sw - 1))
 
         def to_floats(raw: bytes) -> list[float]:
@@ -128,6 +135,10 @@ def analyze_basic(path: str) -> dict[str, Any]:
         "peak_dbfs": _dbfs(peak),
         "rms": rms,
         "rms_dbfs": _dbfs(rms),
+        # Peak-to-RMS in dB: high = spiky/transient-heavy, low = dense/limited.
+        # Catches the "cut lows -> RMS drops but transients now clip" failure
+        # that neither peak nor RMS shows on its own.
+        "crest_factor_db": _dbfs(peak) - _dbfs(rms),
         "dc_offset": sum_val / count,
         "silent": peak < _SILENCE_THRESH,
         # A mix-listening tool should shout about clipping: peak within ~0.01 dB
@@ -138,11 +149,12 @@ def analyze_basic(path: str) -> dict[str, Any]:
     }
 
 
-def analyze_rich(path: str) -> dict[str, Any]:
+def analyze_rich(path: str, *, max_seconds: float | None = None) -> dict[str, Any]:
     """Spectral + rhythmic features via numpy/librosa.
 
     Returns ``{"rich_available": False}`` if the optional deps are missing so
-    the caller can merge it in unconditionally.
+    the caller can merge it in unconditionally. ``max_seconds`` trims analysis
+    to the first N seconds (see :func:`analyze_basic`).
     """
     if not RICH_AVAILABLE:
         return {"rich_available": False}
@@ -151,7 +163,8 @@ def analyze_rich(path: str) -> dict[str, Any]:
     import numpy as np
 
     # mono for analysis; keep native sample rate.
-    y, sr = librosa.load(path, sr=None, mono=True)
+    load_duration = max_seconds if (max_seconds and max_seconds > 0) else None
+    y, sr = librosa.load(path, sr=None, mono=True, duration=load_duration)
     if y.size == 0:
         return {"rich_available": True, "error": "empty audio"}
 
@@ -176,9 +189,9 @@ def analyze_rich(path: str) -> dict[str, Any]:
     tempo = librosa.beat.beat_track(y=y, sr=sr)[0]
     tempo_bpm = float(np.asarray(tempo).item()) if np.size(tempo) else 0.0
 
-    onset_frames = librosa.onset.onset_detect(y=y, sr=sr, units="frames")
+    onset_times = librosa.onset.onset_detect(y=y, sr=sr, units="time")
     duration = len(y) / float(sr)
-    onset_rate = (len(onset_frames) / duration) if duration > 0 else 0.0
+    onset_rate = (len(onset_times) / duration) if duration > 0 else 0.0
 
     return {
         "rich_available": True,
@@ -189,18 +202,25 @@ def analyze_rich(path: str) -> dict[str, Any]:
         "zero_crossing_rate": zcr,
         "band_energy": {"low": low, "mid": mid, "high": high},
         "estimated_tempo_bpm": tempo_bpm,
-        "onset_count": int(len(onset_frames)),
+        "onset_count": int(len(onset_times)),
         "onset_rate_per_s": onset_rate,
+        # Actual onset positions (seconds), so an agent can place slices/chops
+        # directly instead of re-guessing with Live's transient sensitivity.
+        "onset_times_s": [round(float(t), 4) for t in onset_times],
     }
 
 
-def analyze(path: str, *, rich: bool = True) -> dict[str, Any]:
-    """Full analysis: always the basic tier, plus the rich tier when available."""
-    result = analyze_basic(path)
+def analyze(path: str, *, rich: bool = True, max_seconds: float | None = None) -> dict[str, Any]:
+    """Full analysis: always the basic tier, plus the rich tier when available.
+
+    ``max_seconds`` trims both tiers to the first N seconds so a capture's
+    realtime-recording overshoot doesn't skew the measurements.
+    """
+    result = analyze_basic(path, max_seconds=max_seconds)
     if "error" in result:
         return result
     if rich:
-        result.update(analyze_rich(path))
+        result.update(analyze_rich(path, max_seconds=max_seconds))
     return result
 
 

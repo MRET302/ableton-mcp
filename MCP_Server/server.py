@@ -3364,7 +3364,10 @@ def capture_and_analyze(
             clip_index=clip_index,
             start_playback=start_playback,
         )
-        result = audio.analyze(str(path), rich=rich)
+        # Trim analysis to exactly the requested window — a realtime capture runs
+        # slightly long, and that variable tail otherwise adds noise between
+        # otherwise-identical captures (a 6 dB fader move can hide under it).
+        result = audio.analyze(str(path), rich=rich, max_seconds=source.last_duration_s)
         # Surface track-state restoration so a silent routing failure (e.g. an
         # "Ext. In" input that Live won't let us re-select) is visible to the
         # agent, which can then warn the user to fix the routing by hand.

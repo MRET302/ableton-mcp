@@ -87,6 +87,10 @@ class ResamplingSource:
         # so callers can inspect whether track state (notably input routing) was
         # actually restored. None until the first capture.
         self.last_stop: dict[str, Any] | None = None
+        # The intended recording length in seconds (duration_beats at the live
+        # tempo), so callers can trim analysis to exactly the requested window
+        # and ignore the realtime-recording overshoot. None until first capture.
+        self.last_duration_s: float | None = None
 
     def capture(
         self,
@@ -110,6 +114,7 @@ class ResamplingSource:
         # Prefer the live tempo the Remote Script reports; fall back to 120.
         tempo = float(started.get("tempo") or 120.0)
         record_seconds = duration_beats / tempo * 60.0
+        self.last_duration_s = record_seconds
 
         time.sleep(record_seconds + settle_s)
         stopped = self._send(
