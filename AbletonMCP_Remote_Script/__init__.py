@@ -24,7 +24,7 @@ _Command = namedtuple("_Command", ["func", "main_thread", "timeout"])
 # Bumped whenever the command set changes. Exposed via get_capabilities so a
 # client can detect when the installed Remote Script is older than the MCP
 # server's tool list (reinstall the Remote Script after updating).
-REMOTE_SCRIPT_VERSION = "2.4.0"
+REMOTE_SCRIPT_VERSION = "2.5.0"
 
 # Constants for socket communication
 DEFAULT_PORT = 9877
@@ -817,6 +817,8 @@ class AbletonMCP(ControlSurface):
                     p.get("track_index", 0),
                     p.get("clip_index", 0),
                     p.get("start_playback", True),
+                    p.get("record_length_beats", None),
+                    p.get("quantize_start", True),
                 ),
                 main_thread=True,
             ),
@@ -2255,18 +2257,32 @@ class AbletonMCP(ControlSurface):
             tracks.append(meter)
         return {"tracks": tracks, "master": track_meter(self._song.master_track)}
 
-    def _record_resample(self, track_index, clip_index, start_playback=True):
+    def _record_resample(
+        self,
+        track_index,
+        clip_index,
+        start_playback=True,
+        record_length_beats=None,
+        quantize_start=True,
+    ):
         """Start recording Live's master output ("Resampling") into a session slot.
 
-        Routes the target audio track's input to Resampling, disables monitoring
-        (so the captured signal isn't fed back into the master), arms the track,
-        optionally starts the transport, and fires the *empty* clip slot to begin
-        recording. Returns immediately with the current tempo so the client can
-        wait the desired length in wall-clock time, then call ``stop_resample``
-        (which also restores the track/transport state changed here).
+        Two mechanisms, chosen by ``record_length_beats``:
 
-        Recording is realtime, so this must NOT block Live's main thread for the
-        record duration — the waiting happens on the client side.
+        * **Phase-locked (when a length is given)** — the accurate path. The
+          start is quantized to the bar grid (``quantize_start``) so repeated
+          captures of the same loop begin at the same phase, and Live records an
+          *exact* ``record_length_beats`` via ``trigger_session_record`` — the
+          recorded region is defined by Live's timeline, not the client's
+          wall-clock, so it's deterministic and jitter-free. Only the target
+          track is armed (others are temporarily disarmed and restored), so
+          session record captures nothing else.
+        * **Free-run fallback (length omitted)** — routes, arms, and fires the
+          empty slot immediately with quantization disabled; the client stops it
+          by wall-clock. Kept for callers that don't specify a length.
+
+        Either way the wait happens on the client side; this must not block
+        Live's main thread for the record duration.
         """
         track = self._get_track(track_index)
 
@@ -2282,6 +2298,8 @@ class AbletonMCP(ControlSurface):
         if resampling is None:
             raise Exception("'Resampling' input routing not available on track %d" % track_index)
 
+        phase_locked = record_length_beats is not None
+
         # Snapshot everything we're about to change so stop_resample can put the
         # track (and transport) back exactly as we found it. We hold BOTH the
         # routing-type object and its display name: Live validates an assignment
@@ -2296,6 +2314,8 @@ class AbletonMCP(ControlSurface):
             "monitoring_state": track.current_monitoring_state,
             "arm": track.arm,
             "clip_trigger_quantization": self._song.clip_trigger_quantization,
+            "other_armed": [],
+            "highlighted_clip_slot": None,
         }
 
         # Route to Resampling FIRST. A track set to "No Input" reports
@@ -2317,26 +2337,67 @@ class AbletonMCP(ControlSurface):
         except Exception as e:
             self.log_message("Could not set monitoring off: " + str(e))
 
-        # Fire/stop are subject to clip_trigger_quantization, which would snap the
-        # captured region out to bar boundaries (asking for 8 beats yields 12).
-        # Disable it for the capture; stop_resample restores it.
-        try:
-            from Live.Song import Quantization
+        from Live.Song import Quantization
 
+        if phase_locked:
+            # Quantize the start so recording begins on a bar boundary (same
+            # phase every capture). trigger_session_record's record_length gives
+            # the exact length, so quantization here no longer bloats it.
+            try:
+                q = Quantization.q_bar if quantize_start else Quantization.q_no_q
+                self._song.clip_trigger_quantization = q  # type: ignore
+            except Exception as e:
+                self.log_message("Could not set trigger quantization: " + str(e))
+
+            # trigger_session_record records into EVERY armed track's slot in the
+            # highlighted scene. Disarm all others so only our resample lands.
+            for i, other in enumerate(self._song.tracks):
+                if i != track_index and getattr(other, "arm", False):
+                    self._resample_state["other_armed"].append(i)
+                    try:
+                        other.arm = False
+                    except Exception:
+                        pass
+            track.arm = True
+
+            # Point session record at our slot (sets the highlighted scene/track).
+            try:
+                view = self._song.view
+                self._resample_state["highlighted_clip_slot"] = view.highlighted_clip_slot
+                view.highlighted_clip_slot = clip_slot
+            except Exception as e:
+                self.log_message("Could not set highlighted clip slot: " + str(e))
+
+            if start_playback and not self._song.is_playing:
+                self._song.start_playing()
+
+            # Live records exactly this many beats, then auto-stops.
+            self._song.trigger_session_record(float(record_length_beats))
+            return {
+                "recording": True,
+                "phase_locked": True,
+                "record_length_beats": float(record_length_beats),
+                "quantized": bool(quantize_start),
+                "tempo": self._song.tempo,
+                "track_index": track_index,
+                "clip_index": clip_index,
+            }
+
+        # --- Free-run fallback: fire the slot, client stops by wall-clock. ---
+        # Disable quantization so the fired region isn't snapped out to bars.
+        try:
             # Stub bug: q_no_q is typed as int, not Quantization (an int subclass).
             self._song.clip_trigger_quantization = Quantization.q_no_q  # type: ignore
         except Exception as e:
             self.log_message("Could not disable trigger quantization: " + str(e))
 
         track.arm = True
-
         if start_playback and not self._song.is_playing:
             self._song.start_playing()
-
-        # Firing an empty slot on an armed track starts recording into it.
         clip_slot.fire()
         return {
             "recording": True,
+            "phase_locked": False,
             "tempo": self._song.tempo,
             "track_index": track_index,
             "clip_index": clip_index,
@@ -2345,12 +2406,22 @@ class AbletonMCP(ControlSurface):
     def _stop_resample(self, track_index, clip_index):
         """Stop a resampling recording and restore the state record_resample changed.
 
-        Finalizes the clip, then puts input routing, monitoring, arm, and the
-        global trigger quantization back to their pre-capture values. Restoring
-        arm to its original (usually off) state is what prevents a later
-        set_session_record from silently recording into this track.
+        In phase-locked mode Live has usually auto-stopped the recording after
+        the exact ``record_length`` already; this call finalizes and restores.
+        Puts input routing, monitoring, arm (of the target AND any tracks we
+        temporarily disarmed), the highlighted clip slot, and the global trigger
+        quantization back to their pre-capture values. Restoring arm to its
+        original (usually off) state is what prevents a later set_session_record
+        from silently recording into this track.
         """
         clip_slot = self._get_clip_slot(track_index, clip_index)
+        # Defensively end any still-running session record before finalizing, so
+        # the clip closes cleanly even if the client called stop early.
+        try:
+            if self._song.session_record_status != 0:
+                self._song.session_record = False
+        except Exception:
+            pass
         clip_slot.stop()
         result = {"stopped": True, "track_index": track_index, "clip_index": clip_index}
 
@@ -2394,6 +2465,22 @@ class AbletonMCP(ControlSurface):
                     setattr(target, attr, state[key])
                 except Exception as e:
                     self.log_message("Could not restore %s: %s" % (attr, str(e)))
+
+            # Re-arm any tracks phase-locked mode temporarily disarmed.
+            for i in state.get("other_armed", []):
+                try:
+                    self._song.tracks[i].arm = True
+                except Exception:
+                    pass
+
+            # Restore the previously-highlighted clip slot (selection).
+            prev_slot = state.get("highlighted_clip_slot")
+            if prev_slot is not None:
+                try:
+                    self._song.view.highlighted_clip_slot = prev_slot
+                except Exception:
+                    pass
+
             result["routing_restored"] = routing_restored
             self._resample_state = None
 
@@ -2408,9 +2495,21 @@ class AbletonMCP(ControlSurface):
         disk and analyze it. ``file_path`` is empty while a clip is still
         recording or for MIDI clips.
         """
+        # session_record_status (0=off, 1=on, 2=transition) lets a client poll a
+        # phase-locked capture: it goes 2 -> 1 -> 0 as the recording waits for
+        # the quantized start, records, then auto-stops.
+        try:
+            srs = int(self._song.session_record_status)
+        except Exception:
+            srs = 0
         clip_slot = self._get_clip_slot(track_index, clip_index)
         if not clip_slot.has_clip:
-            return {"track_index": track_index, "clip_index": clip_index, "file_path": ""}
+            return {
+                "track_index": track_index,
+                "clip_index": clip_index,
+                "file_path": "",
+                "session_record_status": srs,
+            }
         clip = clip_slot.clip
         is_audio = getattr(clip, "is_audio_clip", False)
         return {
@@ -2420,6 +2519,7 @@ class AbletonMCP(ControlSurface):
             "is_audio_clip": is_audio,
             "is_recording": getattr(clip, "is_recording", False),
             "length": clip.length,
+            "session_record_status": srs,
         }
 
     def _get_transport_state(self):

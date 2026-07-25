@@ -3337,14 +3337,20 @@ def capture_and_analyze(
     duration_beats: float = 8.0,
     start_playback: bool = True,
     rich: bool = True,
+    quantize_start: bool = True,
 ) -> str:
     """
     Close the loop: record Live's own output and analyze what it sounds like.
 
     Records the master bus via Resampling into an EMPTY session clip slot on the
-    given audio track for duration_beats (realtime), then reads the recorded WAV
-    off disk and analyzes it — so the agent can "listen" to the current set and
+    given audio track for exactly duration_beats, then reads the recorded WAV off
+    disk and analyzes it — so the agent can "listen" to the current set and
     react. Make sure something is playing on the master and the slot is empty.
+
+    The capture is phase-locked: Live quantizes the start to the bar grid and
+    records the exact length itself, so repeated captures of the same loop are
+    directly comparable — reliable for A/B-ing mix moves. For A/B decisions
+    prefer duration_beats >= 32 (a few loop passes).
 
     Requirements: an audio track that supports the "Resampling" input routing,
     and (for rich analysis) the 'audio' extra installed.
@@ -3352,9 +3358,11 @@ def capture_and_analyze(
     Parameters:
     - track_index: Index of the audio track to record into
     - clip_index: Index of an EMPTY clip slot on that track to record into
-    - duration_beats: How long to record, in beats (realtime wall-clock)
+    - duration_beats: Exact number of beats to record (Live-timed, not wall-clock)
     - start_playback: Start the transport before recording if not already playing
     - rich: Include spectral/rhythmic features when the audio extra is available
+    - quantize_start: Align the recording start to the bar grid (recommended for
+      comparable captures); set False to start as soon as possible
     """
     try:
         source = audio.ResamplingSource(_send)
@@ -3363,6 +3371,7 @@ def capture_and_analyze(
             track_index=track_index,
             clip_index=clip_index,
             start_playback=start_playback,
+            quantize_start=quantize_start,
         )
         # Trim analysis to exactly the requested window — a realtime capture runs
         # slightly long, and that variable tail otherwise adds noise between

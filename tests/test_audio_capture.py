@@ -69,20 +69,35 @@ def test_analyze_basic_trims_to_max_seconds(tmp_path):
 
 
 class _FakeSend:
-    """Records commands and replays canned responses for ResamplingSource."""
+    """Records commands and replays canned responses for ResamplingSource.
+
+    Simulates a phase-locked capture: get_clip_file_path reports the recording
+    as in-progress on the first poll (session_record_status 1) and finished on
+    the next (status 0, file_path populated), so _wait_for_completion returns
+    promptly in tests.
+    """
 
     def __init__(self, file_path=""):
         self.calls = []
         self._file_path = file_path
+        self._poll_count = 0
 
     def __call__(self, command, params=None):
         self.calls.append((command, params or {}))
         if command == "record_resample":
-            return {"recording": True, "tempo": 240.0}  # fast tempo -> short sleep
+            # fast tempo -> short computed windows
+            return {"recording": True, "phase_locked": True, "tempo": 240.0}
         if command == "stop_resample":
             return {"stopped": True, "file_path": self._file_path, "routing_restored": True}
         if command == "get_clip_file_path":
-            return {"file_path": self._file_path}
+            self._poll_count += 1
+            if self._poll_count == 1:
+                return {"session_record_status": 1, "is_recording": True, "file_path": ""}
+            return {
+                "session_record_status": 0,
+                "is_recording": False,
+                "file_path": self._file_path,
+            }
         return {}
 
 
@@ -98,11 +113,31 @@ def test_resampling_source_orchestration(monkeypatch, tmp_path):
 
     assert path == wav
     commands = [c for c, _ in send.calls]
-    # Full loop: start recording, then stop_resample (which restores state).
+    # Full loop: start recording, poll for completion, then stop_resample.
     assert commands[0] == "record_resample"
     assert "stop_resample" in commands
-    # stop_resample already returned the path, so no extra polling was needed.
-    assert "get_clip_file_path" not in commands
+    # Phase-locked capture polls session_record_status via get_clip_file_path.
+    assert "get_clip_file_path" in commands
+    # record_resample carries the exact length so Live times the recording.
+    assert send.calls[0][1]["record_length_beats"] == 4.0
+
+
+def test_phase_locked_capture_waits_for_completion(monkeypatch, tmp_path):
+    """Phase-locked capture polls until session_record_status returns to 0
+    (recording started, then Live auto-stopped) before finalizing."""
+    monkeypatch.setattr("MCP_Server.audio.sources.time.sleep", lambda *_: None)
+    wav = tmp_path / "recorded.wav"
+    _write_wav(wav, 8000, [1000] * 8000)
+    send = _FakeSend(file_path=str(wav))
+    src = audio.ResamplingSource(send)
+
+    src.capture(duration_beats=8.0, track_index=1, clip_index=0, quantize_start=True)
+
+    # quantize_start is forwarded to the Remote Script.
+    assert send.calls[0][1]["quantize_start"] is True
+    # It polled at least twice: saw "recording" (status 1) then "done" (status 0).
+    polls = [c for c, _ in send.calls if c == "get_clip_file_path"]
+    assert len(polls) >= 2
 
 
 def test_resampling_source_exposes_stop_result(monkeypatch, tmp_path):

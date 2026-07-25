@@ -66,12 +66,17 @@ class ResamplingSource:
     The flow, driven entirely over the existing command socket:
 
     1. ``record_resample`` — snapshot the track/transport state, route the input
-       to "Resampling", disable monitoring (avoids a feedback loop) and trigger
-       quantization (avoids bar-snapping the length), arm it, optionally start
-       the transport, and fire the (empty) clip slot to begin recording.
-    2. Wait ``duration_beats`` of wall-clock time (recording is realtime).
-    3. ``stop_resample`` — finalize the recording AND restore the snapshotted
-       state (routing, monitoring, arm, quantization). Returns the file path.
+       to "Resampling", disable monitoring (avoids a feedback loop), arm the
+       track, and start a **phase-locked** recording: ``record_length_beats`` is
+       passed to Live, which quantizes the start to the bar grid and records that
+       *exact* length via ``trigger_session_record`` before auto-stopping. The
+       recorded region is defined by Live's timeline, not wall-clock, so repeated
+       captures of the same loop are directly comparable.
+    2. Poll ``session_record_status`` until the recording has started and then
+       finished (rather than sleeping a precise wall-clock time).
+    3. ``stop_resample`` — finalize and restore the snapshotted state (routing,
+       monitoring, arm, quantization, other tracks' arm, selection). Returns the
+       file path.
     4. Wait until the WAV is actually *readable* — Live populates the clip's
        ``file_path`` promptly but flushes the bytes a beat later, so the path
        existing is not enough; we poll until the file has a stable size and a
@@ -87,10 +92,45 @@ class ResamplingSource:
         # so callers can inspect whether track state (notably input routing) was
         # actually restored. None until the first capture.
         self.last_stop: dict[str, Any] | None = None
-        # The intended recording length in seconds (duration_beats at the live
-        # tempo), so callers can trim analysis to exactly the requested window
-        # and ignore the realtime-recording overshoot. None until first capture.
+        # The exact recording length in seconds (duration_beats at the live
+        # tempo), so callers can trim analysis to exactly the requested window.
+        # None until first capture.
         self.last_duration_s: float | None = None
+
+    def _wait_for_completion(
+        self,
+        *,
+        track_index: int,
+        clip_index: int,
+        record_seconds: float,
+        bar_seconds: float,
+        poll_s: float,
+    ) -> None:
+        """Poll until a phase-locked recording has started and then finished.
+
+        session_record_status goes 0 -> (2 transition) -> 1 on -> 0 off. We wait
+        to observe it leave 0 (recording began, possibly after a quantized start
+        delay of up to one bar) and then return to 0 (Live auto-stopped after the
+        exact record_length). The deadline is only a safety cap so a missed
+        transition can't hang the call.
+        """
+        started_recording = False
+        # Upper bound: quantized-start wait (<= ~1 bar) + record + generous slack.
+        deadline = time.time() + bar_seconds + record_seconds + 3.0
+        while time.time() < deadline:
+            info = self._send(
+                "get_clip_file_path",
+                {"track_index": track_index, "clip_index": clip_index},
+            )
+            srs = info.get("session_record_status", 0)
+            if srs and srs != 0:
+                started_recording = True
+            elif started_recording:
+                # Was recording, now back to off -> finished.
+                return
+            if started_recording and not info.get("is_recording", False) and info.get("file_path"):
+                return
+            time.sleep(poll_s)
 
     def capture(
         self,
@@ -99,7 +139,9 @@ class ResamplingSource:
         track_index: int,
         clip_index: int,
         start_playback: bool = True,
+        quantize_start: bool = True,
         settle_s: float = 0.4,
+        poll_s: float = 0.2,
         path_timeout_s: float = 5.0,
         file_ready_timeout_s: float = 10.0,
     ) -> Path:
@@ -109,6 +151,8 @@ class ResamplingSource:
                 "track_index": track_index,
                 "clip_index": clip_index,
                 "start_playback": start_playback,
+                "record_length_beats": duration_beats,
+                "quantize_start": quantize_start,
             },
         )
         # Prefer the live tempo the Remote Script reports; fall back to 120.
@@ -116,7 +160,21 @@ class ResamplingSource:
         record_seconds = duration_beats / tempo * 60.0
         self.last_duration_s = record_seconds
 
-        time.sleep(record_seconds + settle_s)
+        if started.get("phase_locked"):
+            # Assume 4/4 for the quantized-start upper bound; it's only a safety
+            # cap — the poll returns as soon as Live actually finishes.
+            bar_seconds = 4.0 / tempo * 60.0
+            self._wait_for_completion(
+                track_index=track_index,
+                clip_index=clip_index,
+                record_seconds=record_seconds,
+                bar_seconds=bar_seconds,
+                poll_s=poll_s,
+            )
+        else:
+            # Free-run fallback: wall-clock wait, then stop.
+            time.sleep(record_seconds + settle_s)
+
         stopped = self._send(
             "stop_resample", {"track_index": track_index, "clip_index": clip_index}
         )
