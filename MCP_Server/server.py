@@ -9,8 +9,9 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any
 
-from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.fastmcp import Context, FastMCP, Image
 
+from . import audio
 from .schemas import Command, EnvelopePoint, ExtendedNoteDict, NoteDict
 
 ABLETON_HOST = os.environ.get("ABLETON_HOST", "localhost")
@@ -43,6 +44,7 @@ MODIFYING_COMMANDS: frozenset[str] = frozenset(
         "stop_clip",
         "start_playback",
         "stop_playback",
+        "record_resample",
         "load_browser_item",
         # Arrangement view commands
         "switch_to_arrangement_view",
@@ -2807,8 +2809,8 @@ def get_cue_points(ctx: Context) -> str:
 def jump_to_next_cue(ctx: Context) -> str:
     """Move the playhead to the next cue point (locator)."""
     try:
-        result = _send("jump_to_next_cue")
-        return f"Jumped to beat {result.get('current_song_time', '?')}"
+        _send("jump_to_next_cue")
+        return "Jumped to next cue point"
     except Exception as e:
         logger.error(f"Error jumping to next cue: {str(e)}")
         return f"Error jumping to next cue: {str(e)}"
@@ -2818,8 +2820,8 @@ def jump_to_next_cue(ctx: Context) -> str:
 def jump_to_prev_cue(ctx: Context) -> str:
     """Move the playhead to the previous cue point (locator)."""
     try:
-        result = _send("jump_to_prev_cue")
-        return f"Jumped to beat {result.get('current_song_time', '?')}"
+        _send("jump_to_prev_cue")
+        return "Jumped to previous cue point"
     except Exception as e:
         logger.error(f"Error jumping to previous cue: {str(e)}")
         return f"Error jumping to previous cue: {str(e)}"
@@ -3292,128 +3294,100 @@ def transpose_clip_notes(
         return f"Error transposing clip notes: {str(e)}"
 
 
-# ── Audio analysis (server-side, no Ableton needed) ────────────────────────────
+# ── Audio capture + analysis (the "listening" loop) ────────────────────────────
 
-
-def _analyze_wav(path: str) -> dict[str, Any]:
-    """Measure a WAV file with the standard library (streaming, no numpy).
-
-    Returns peak/RMS in linear and dBFS, DC offset, duration, and leading/
-    trailing silence. Supports 8/16/24/32-bit PCM WAV.
-    """
-    import array
-    import math
-    import wave
-
-    with wave.open(path, "rb") as wf:
-        nch = wf.getnchannels()
-        sw = wf.getsampwidth()
-        fr = wf.getframerate()
-        nframes = wf.getnframes()
-        if fr <= 0 or nframes <= 0:
-            return {"error": "Empty or invalid WAV", "path": path}
-        full_scale = float(1 << (8 * sw - 1))
-        thresh = 10 ** (-60.0 / 20.0)  # -60 dBFS silence threshold
-
-        def to_floats(raw: bytes) -> list[float]:
-            if sw == 2:
-                a = array.array("h")
-                a.frombytes(raw)
-                return [v / full_scale for v in a]
-            if sw == 4:
-                a = array.array("i")
-                a.frombytes(raw)
-                return [v / full_scale for v in a]
-            if sw == 1:
-                a = array.array("B")
-                a.frombytes(raw)
-                return [(v - 128) / full_scale for v in a]
-            if sw == 3:
-                return [
-                    int.from_bytes(raw[k : k + 3], "little", signed=True) / full_scale
-                    for k in range(0, len(raw) - 2, 3)
-                ]
-            raise ValueError(f"Unsupported sample width: {sw} bytes")
-
-        peak = 0.0
-        sum_sq = 0.0
-        sum_val = 0.0
-        count = 0
-        leading = 0
-        trailing = 0
-        seen_sound = False
-        remaining = nframes
-        while remaining > 0:
-            n = min(8192, remaining)
-            raw = wf.readframes(n)
-            if not raw:
-                break
-            vals = to_floats(raw)
-            for v in vals:
-                av = -v if v < 0 else v
-                if av > peak:
-                    peak = av
-                sum_sq += v * v
-                sum_val += v
-                count += 1
-            for f in range(0, len(vals), nch):
-                env = 0.0
-                for s in vals[f : f + nch]:
-                    a2 = -s if s < 0 else s
-                    if a2 > env:
-                        env = a2
-                if env < thresh:
-                    if not seen_sound:
-                        leading += 1
-                    trailing += 1
-                else:
-                    seen_sound = True
-                    trailing = 0
-            remaining -= n
-
-    if count == 0:
-        return {"error": "No samples read", "path": path}
-    rms = math.sqrt(sum_sq / count)
-
-    def dbfs(x: float) -> float:
-        return 20.0 * math.log10(x) if x > 1e-12 else -120.0
-
-    return {
-        "path": path,
-        "sample_rate": fr,
-        "channels": nch,
-        "bit_depth": sw * 8,
-        "duration_s": nframes / float(fr),
-        "peak": peak,
-        "peak_dbfs": dbfs(peak),
-        "rms": rms,
-        "rms_dbfs": dbfs(rms),
-        "dc_offset": sum_val / count,
-        "silent": peak < thresh,
-        "leading_silence_s": leading / float(fr),
-        "trailing_silence_s": trailing / float(fr),
-    }
+# Kept as a module-level alias so existing imports/tests (test_analyze_audio)
+# keep working after the implementation moved into the audio package.
+_analyze_wav = audio.analyze_basic
 
 
 @mcp.tool()
-def analyze_audio(ctx: Context, path: str) -> str:
+def analyze_audio(ctx: Context, path: str, rich: bool = True) -> str:
     """
-    Measure a WAV file on disk: peak/RMS (linear + dBFS), DC offset, duration,
-    and leading/trailing silence. Runs in the MCP server (no Ableton needed);
-    useful for checking a sample before loading it or a bounce after exporting.
+    Measure a WAV file on disk. Runs in the MCP server (no Ableton needed);
+    useful for checking a sample before loading it or a bounce after recording.
+
+    Always returns the basic tier: peak/RMS (linear + dBFS), DC offset, duration,
+    and leading/trailing silence. When rich=True and the optional 'audio' extra
+    is installed (numpy/librosa), also returns spectral balance (centroid,
+    rolloff, bandwidth, flatness), low/mid/high band energy, an estimated tempo,
+    and onset density.
 
     Parameters:
     - path: Absolute path to a WAV file (8/16/24/32-bit PCM)
+    - rich: Include spectral/rhythmic features when the audio extra is available
     """
     try:
         if not os.path.isabs(path):
             return f"Error: path must be absolute (got: {path})"
         if not os.path.exists(path):
             return f"Error: file not found: {path}"
-        return json.dumps(_analyze_wav(path), indent=2)
+        return json.dumps(audio.analyze(path, rich=rich), indent=2)
     except Exception as e:
         logger.error(f"Error analyzing audio: {str(e)}")
         return f"Error analyzing audio: {str(e)}"
+
+
+@mcp.tool()
+def capture_and_analyze(
+    ctx: Context,
+    track_index: int,
+    clip_index: int,
+    duration_beats: float = 8.0,
+    start_playback: bool = True,
+    rich: bool = True,
+) -> str:
+    """
+    Close the loop: record Live's own output and analyze what it sounds like.
+
+    Records the master bus via Resampling into an EMPTY session clip slot on the
+    given audio track for duration_beats (realtime), then reads the recorded WAV
+    off disk and analyzes it — so the agent can "listen" to the current set and
+    react. Make sure something is playing on the master and the slot is empty.
+
+    Requirements: an audio track that supports the "Resampling" input routing,
+    and (for rich analysis) the 'audio' extra installed.
+
+    Parameters:
+    - track_index: Index of the audio track to record into
+    - clip_index: Index of an EMPTY clip slot on that track to record into
+    - duration_beats: How long to record, in beats (realtime wall-clock)
+    - start_playback: Start the transport before recording if not already playing
+    - rich: Include spectral/rhythmic features when the audio extra is available
+    """
+    try:
+        source = audio.ResamplingSource(_send)
+        path = source.capture(
+            duration_beats=duration_beats,
+            track_index=track_index,
+            clip_index=clip_index,
+            start_playback=start_playback,
+        )
+        result = audio.analyze(str(path), rich=rich)
+        return json.dumps(result, indent=2)
+    except Exception as e:
+        logger.error(f"Error in capture_and_analyze: {str(e)}")
+        return f"Error in capture_and_analyze: {str(e)}"
+
+
+@mcp.tool()
+def get_spectrogram(ctx: Context, path: str, mel: bool = True) -> Image:
+    """
+    Render a spectrogram of a WAV file as an image the model can view.
+
+    Since Claude can't hear audio but can see images, this turns a recording
+    into a picture of its frequency content over time (energy piling up in the
+    low end, a sparse high end, rhythmic transients, etc.). Pair with a
+    capture_and_analyze recording to visually inspect a mix.
+
+    Requires the 'audio' extra (numpy/librosa/matplotlib).
+
+    Parameters:
+    - path: Absolute path to a WAV file
+    - mel: Use a mel-frequency scale (True) or a log-frequency STFT (False)
+    """
+    png = audio.spectrogram_png(path, mel=mel)
+    return Image(data=png, format="png")
 
 
 # Main execution

@@ -38,6 +38,24 @@ class _Param:
         return f"{value:.2f}"
 
 
+class _QuantizedParam(_Param):
+    """A quantized param whose ``default_value`` raises, as Live does for on/off
+    switches and list enums."""
+
+    def __init__(self, name, value=1.0):
+        super().__init__(name, value=value)
+        self.is_quantized = True
+
+    @property
+    def default_value(self):
+        raise RuntimeError("There is no default value available for this type of parameter")
+
+    @default_value.setter
+    def default_value(self, _value):
+        # _Param.__init__ assigns default_value; swallow it so the property wins.
+        pass
+
+
 class _Device:
     """Mirrors Live.Device.Device."""
 
@@ -612,6 +630,27 @@ def test_set_device_parameter_unknown_name_errors(surface):
     assert "not found" in resp["message"]
 
 
+def test_get_device_parameters_tolerates_quantized_default_value(surface):
+    # A quantized param raises on ``default_value`` (as Live does); serialization
+    # must not blow up the whole call — it falls back to None.
+    surface._song.tracks[0].devices = [
+        _Device(
+            name="Auto Filter", parameters=[_QuantizedParam("Device On"), _Param("Frequency", 0.5)]
+        )
+    ]
+    info = surface._process_command(
+        {"type": "get_device_parameters", "params": {"track_index": 0, "device_index": 0}}
+    )
+    assert info["status"] == "success"
+    params = info["result"]["parameters"]
+    on = next(p for p in params if p["name"] == "Device On")
+    assert on["default_value"] is None
+    assert on["is_quantized"] is True
+    # Non-quantized params still report their real default.
+    freq = next(p for p in params if p["name"] == "Frequency")
+    assert freq["default_value"] == 0.0
+
+
 # ── Track management ──────────────────────────────────────────────────────────
 
 
@@ -775,6 +814,51 @@ def test_recording_toggles(surface):
     assert song.session_triggered is True
     assert song.automation_reenabled is True
     assert song.clip_trigger_quantization == 4
+
+
+class _DeferredSong(FakeSong):
+    """Simulates Live deferring writes: reads always return the pre-change value,
+    so a handler that reads a property back in the same call sees stale state."""
+
+    @property
+    def record_mode(self):
+        return False
+
+    @record_mode.setter
+    def record_mode(self, value):
+        self._record_mode_written = value
+
+    @property
+    def session_record(self):
+        return False
+
+    @session_record.setter
+    def session_record(self, value):
+        self._session_record_written = value
+
+    @property
+    def current_song_time(self):
+        return 999.0
+
+    @current_song_time.setter
+    def current_song_time(self, value):
+        self._current_song_time_written = value
+
+
+def test_setters_echo_intent_not_deferred_readback(surface):
+    surface._song = _DeferredSong()
+
+    rec = surface._process_command({"type": "set_record_mode", "params": {"on": True}})
+    assert rec["result"]["record_mode"] is True  # echoes intent, not stale False
+    assert surface._song._record_mode_written is True  # the write still happened
+
+    sess = surface._process_command({"type": "set_session_record", "params": {"on": True}})
+    assert sess["result"]["session_record"] is True
+    assert surface._song._session_record_written is True
+
+    seek = surface._process_command({"type": "set_current_song_time", "params": {"time": 16.0}})
+    assert seek["result"]["current_song_time"] == 16.0  # not the stale 999.0
+    assert surface._song._current_song_time_written == 16.0
 
 
 # ── Deep clip editing ─────────────────────────────────────────────────────────

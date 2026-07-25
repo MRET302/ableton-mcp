@@ -24,7 +24,7 @@ _Command = namedtuple("_Command", ["func", "main_thread", "timeout"])
 # Bumped whenever the command set changes. Exposed via get_capabilities so a
 # client can detect when the installed Remote Script is older than the MCP
 # server's tool list (reinstall the Remote Script after updating).
-REMOTE_SCRIPT_VERSION = "2.0.0"
+REMOTE_SCRIPT_VERSION = "2.1.0"
 
 # Constants for socket communication
 DEFAULT_PORT = 9877
@@ -809,6 +809,17 @@ class AbletonMCP(ControlSurface):
             # ── Capability discovery / observability ──────────────────────────
             "get_capabilities": cmd(lambda p: self._get_capabilities()),
             "get_meters": cmd(lambda p: self._get_meters()),
+            "get_clip_file_path": cmd(
+                lambda p: self._get_clip_file_path(p.get("track_index", 0), p.get("clip_index", 0))
+            ),
+            "record_resample": cmd(
+                lambda p: self._record_resample(
+                    p.get("track_index", 0),
+                    p.get("clip_index", 0),
+                    p.get("start_playback", True),
+                ),
+                main_thread=True,
+            ),
             "get_transport_state": cmd(lambda p: self._get_transport_state()),
             "get_scale": cmd(lambda p: self._get_scale()),
             "get_selection": cmd(lambda p: self._get_selection()),
@@ -1232,7 +1243,9 @@ class AbletonMCP(ControlSurface):
         """Move the arrangement playhead to a position in beats"""
         try:
             self._song.current_song_time = float(time_val)
-            return {"current_song_time": self._song.current_song_time}
+            # Live applies the write on the next tick; echo the intended value
+            # rather than reading back the (still-moving / pre-change) playhead.
+            return {"current_song_time": float(time_val)}
         except Exception as e:
             self.log_message("Error setting current song time: " + str(e))
             raise
@@ -1332,13 +1345,20 @@ class AbletonMCP(ControlSurface):
     @staticmethod
     def _serialize_parameter(index, param):
         """Serialize a Live DeviceParameter into a plain dict."""
+        # ``default_value`` raises RuntimeError for quantized params (on/off
+        # switches, list enums), which almost every device has — guard it so a
+        # single un-defaultable param doesn't fail the whole serialization.
+        try:
+            default_value = param.default_value
+        except (RuntimeError, AttributeError):
+            default_value = None
         return {
             "index": index,
             "name": param.name,
             "value": param.value,
             "min": param.min,
             "max": param.max,
-            "default_value": param.default_value,
+            "default_value": default_value,
             "is_quantized": param.is_quantized,
             "is_enabled": param.is_enabled,
             "display_value": param.str_for_value(param.value),
@@ -1596,17 +1616,18 @@ class AbletonMCP(ControlSurface):
         return {"redone": True}
 
     def _set_metronome(self, on):
+        # Echo the intended value; Live applies boolean writes on the next tick.
         self._song.metronome = bool(on)
-        return {"metronome": self._song.metronome}
+        return {"metronome": bool(on)}
 
     def _set_loop(self, loop_start, loop_length, enabled):
         self._song.loop_start = float(loop_start)
         self._song.loop_length = float(loop_length)
         self._song.loop = bool(enabled)
         return {
-            "loop_start": self._song.loop_start,
-            "loop_length": self._song.loop_length,
-            "loop": self._song.loop,
+            "loop_start": float(loop_start),
+            "loop_length": float(loop_length),
+            "loop": bool(enabled),
         }
 
     def _stop_all_clips(self):
@@ -1920,13 +1941,15 @@ class AbletonMCP(ControlSurface):
 
     def _set_follow_song(self, on):
         self._song.view.follow_song = bool(on)
-        return {"follow_song": self._song.view.follow_song}
+        return {"follow_song": bool(on)}
 
     # ── Recording / performance implementations ───────────────────────────────
 
     def _set_session_record(self, on):
+        # Echo the intended value; Live applies boolean writes on the next tick,
+        # so reading the property back here returns the pre-change state.
         self._song.session_record = bool(on)
-        return {"session_record": self._song.session_record}
+        return {"session_record": bool(on)}
 
     def _trigger_session_record(self, record_length):
         if record_length and float(record_length) > 0:
@@ -1937,20 +1960,22 @@ class AbletonMCP(ControlSurface):
 
     def _set_arrangement_overdub(self, on):
         self._song.arrangement_overdub = bool(on)
-        return {"arrangement_overdub": self._song.arrangement_overdub}
+        return {"arrangement_overdub": bool(on)}
 
     def _set_overdub(self, on):
         self._song.overdub = bool(on)
-        return {"overdub": self._song.overdub}
+        return {"overdub": bool(on)}
 
     def _set_punch(self, punch_in, punch_out):
         self._song.punch_in = bool(punch_in)
         self._song.punch_out = bool(punch_out)
-        return {"punch_in": self._song.punch_in, "punch_out": self._song.punch_out}
+        return {"punch_in": bool(punch_in), "punch_out": bool(punch_out)}
 
     def _set_record_mode(self, on):
+        # Echo the intended value; the record_mode write is applied on the next
+        # tick, so a same-call read-back reports the old ("off") state.
         self._song.record_mode = bool(on)
-        return {"record_mode": self._song.record_mode}
+        return {"record_mode": bool(on)}
 
     def _re_enable_automation(self):
         self._song.re_enable_automation()
@@ -1958,7 +1983,7 @@ class AbletonMCP(ControlSurface):
 
     def _set_session_automation_record(self, on):
         self._song.session_automation_record = bool(on)
-        return {"session_automation_record": self._song.session_automation_record}
+        return {"session_automation_record": bool(on)}
 
     def _set_clip_trigger_quantization(self, value):
         current = self._song.clip_trigger_quantization
@@ -2225,6 +2250,76 @@ class AbletonMCP(ControlSurface):
             meter["name"] = track.name
             tracks.append(meter)
         return {"tracks": tracks, "master": track_meter(self._song.master_track)}
+
+    def _record_resample(self, track_index, clip_index, start_playback=True):
+        """Start recording Live's master output ("Resampling") into a session slot.
+
+        Routes the target audio track's input to Resampling, disables monitoring
+        (so the captured signal isn't fed back into the master), arms the track,
+        optionally starts the transport, and fires the *empty* clip slot to begin
+        recording. Returns immediately with the current tempo so the client can
+        wait the desired length in wall-clock time, then call ``stop_clip``.
+
+        Recording is realtime, so this must NOT block Live's main thread for the
+        record duration — the waiting happens on the client side.
+        """
+        track = self._get_track(track_index)
+
+        resampling = None
+        for routing in track.available_input_routing_types:
+            if routing.display_name == "Resampling":
+                resampling = routing
+                break
+        if resampling is None:
+            raise Exception("'Resampling' input routing not available on track %d" % track_index)
+        track.input_routing_type = resampling
+
+        # Monitor Off (0=In, 1=Auto, 2=Off) avoids a resampling feedback loop.
+        try:
+            track.current_monitoring_state = 2
+        except Exception as e:
+            self.log_message("Could not set monitoring off: " + str(e))
+
+        if not track.can_be_armed:
+            raise Exception("Track %d cannot be armed" % track_index)
+        track.arm = True
+
+        clip_slot = self._get_clip_slot(track_index, clip_index)
+        if clip_slot.has_clip:
+            raise Exception("Clip slot already has a clip; pick an empty slot to record into")
+
+        if start_playback and not self._song.is_playing:
+            self._song.start_playing()
+
+        # Firing an empty slot on an armed track starts recording into it.
+        clip_slot.fire()
+        return {
+            "recording": True,
+            "tempo": self._song.tempo,
+            "track_index": track_index,
+            "clip_index": clip_index,
+        }
+
+    def _get_clip_file_path(self, track_index, clip_index):
+        """Return the on-disk sample path of an audio clip (e.g. a resampling).
+
+        This is the bridge that lets the MCP server pick a recorded clip up off
+        disk and analyze it. ``file_path`` is empty while a clip is still
+        recording or for MIDI clips.
+        """
+        clip_slot = self._get_clip_slot(track_index, clip_index)
+        if not clip_slot.has_clip:
+            return {"track_index": track_index, "clip_index": clip_index, "file_path": ""}
+        clip = clip_slot.clip
+        is_audio = getattr(clip, "is_audio_clip", False)
+        return {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "file_path": getattr(clip, "file_path", "") if is_audio else "",
+            "is_audio_clip": is_audio,
+            "is_recording": getattr(clip, "is_recording", False),
+            "length": clip.length,
+        }
 
     def _get_transport_state(self):
         song = self._song
