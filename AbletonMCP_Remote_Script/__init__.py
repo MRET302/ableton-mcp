@@ -24,7 +24,7 @@ _Command = namedtuple("_Command", ["func", "main_thread", "timeout"])
 # Bumped whenever the command set changes. Exposed via get_capabilities so a
 # client can detect when the installed Remote Script is older than the MCP
 # server's tool list (reinstall the Remote Script after updating).
-REMOTE_SCRIPT_VERSION = "2.2.0"
+REMOTE_SCRIPT_VERSION = "2.3.0"
 
 # Constants for socket communication
 DEFAULT_PORT = 9877
@@ -2286,13 +2286,16 @@ class AbletonMCP(ControlSurface):
             raise Exception("Track %d cannot be armed" % track_index)
 
         # Snapshot everything we're about to change so stop_resample can put the
-        # track (and transport) back exactly as we found it. We hold the actual
-        # routing-type *object*, not its name — the original routing may not be
-        # in available_input_routing_types (e.g. Ext. In with no enabled input),
-        # so it can only be restored by reference.
+        # track (and transport) back exactly as we found it. We hold BOTH the
+        # routing-type object and its display name: Live validates an assignment
+        # to input_routing_type against the *current* available_input_routing_types
+        # list, so a held object may be rejected even when the same routing is
+        # still available — restoring by re-resolving the name from that list is
+        # more robust. The object is kept only as a fallback.
         self._resample_state = {
             "track_index": track_index,
             "input_routing_type": track.input_routing_type,
+            "input_routing_name": track.input_routing_type.display_name,
             "monitoring_state": track.current_monitoring_state,
             "arm": track.arm,
             "clip_trigger_quantization": self._song.clip_trigger_quantization,
@@ -2346,12 +2349,34 @@ class AbletonMCP(ControlSurface):
         state = getattr(self, "_resample_state", None)
         if state and state.get("track_index") == track_index:
             track = self._get_track(track_index)
-            routing_restored = True
-            try:
-                track.input_routing_type = state["input_routing_type"]
-            except Exception as e:
-                routing_restored = False
-                self.log_message("Could not restore input routing: " + str(e))
+            # Restore input routing: prefer a fresh object re-resolved by name
+            # from the CURRENT available list (Live rejects stale/foreign
+            # objects), then fall back to the held object. Some routings (e.g.
+            # "Ext. In" with no enabled audio input) simply aren't in the list
+            # and cannot be restored via the API — report that instead of
+            # failing silently.
+            wanted_name = state.get("input_routing_name")
+            result["input_routing_intended"] = wanted_name
+            routing_restored = False
+            fresh = None
+            for routing in track.available_input_routing_types:
+                if routing.display_name == wanted_name:
+                    fresh = routing
+                    break
+            for candidate in (fresh, state.get("input_routing_type")):
+                if candidate is None:
+                    continue
+                try:
+                    track.input_routing_type = candidate
+                    routing_restored = True
+                    break
+                except Exception as e:
+                    self.log_message("Could not restore input routing: " + str(e))
+            if not routing_restored:
+                self.log_message(
+                    "Input routing '%s' could not be restored (not selectable); "
+                    "left on Resampling" % wanted_name
+                )
             for target, attr, key in (
                 (track, "current_monitoring_state", "monitoring_state"),
                 (track, "arm", "arm"),

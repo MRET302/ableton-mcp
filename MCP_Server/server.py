@@ -3365,6 +3365,18 @@ def capture_and_analyze(
             start_playback=start_playback,
         )
         result = audio.analyze(str(path), rich=rich)
+        # Surface track-state restoration so a silent routing failure (e.g. an
+        # "Ext. In" input that Live won't let us re-select) is visible to the
+        # agent, which can then warn the user to fix the routing by hand.
+        stop = source.last_stop or {}
+        if stop.get("routing_restored") is False:
+            intended = stop.get("input_routing_intended") or "its original value"
+            result["warning"] = (
+                f"Track {track_index} input routing was left on 'Resampling'; could "
+                f"not restore it to '{intended}' (Live does not offer it as a "
+                "selectable input). Restore it manually in Live if needed."
+            )
+            result["routing_restored"] = False
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error in capture_and_analyze: {str(e)}")

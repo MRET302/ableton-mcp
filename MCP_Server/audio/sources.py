@@ -83,6 +83,10 @@ class ResamplingSource:
 
     def __init__(self, send: SendFn):
         self._send = send
+        # Populated by the most recent capture(): the raw stop_resample result,
+        # so callers can inspect whether track state (notably input routing) was
+        # actually restored. None until the first capture.
+        self.last_stop: dict[str, Any] | None = None
 
     def capture(
         self,
@@ -111,6 +115,7 @@ class ResamplingSource:
         stopped = self._send(
             "stop_resample", {"track_index": track_index, "clip_index": clip_index}
         )
+        self.last_stop = stopped
 
         file_path = stopped.get("file_path") or ""
         # If the path wasn't ready at stop time, poll the clip for it.

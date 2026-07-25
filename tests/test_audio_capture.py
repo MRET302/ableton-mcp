@@ -83,6 +83,22 @@ def test_resampling_source_orchestration(monkeypatch, tmp_path):
     assert "get_clip_file_path" not in commands
 
 
+def test_resampling_source_exposes_stop_result(monkeypatch, tmp_path):
+    """capture() stashes the stop_resample result so callers can see if state
+    (notably input routing) was restored."""
+    monkeypatch.setattr("MCP_Server.audio.sources.time.sleep", lambda *_: None)
+    wav = tmp_path / "recorded.wav"
+    _write_wav(wav, 8000, [1000] * 8000)
+    send = _FakeSend(file_path=str(wav))
+    src = audio.ResamplingSource(send)
+    assert src.last_stop is None
+
+    src.capture(duration_beats=4.0, track_index=1, clip_index=0)
+
+    assert src.last_stop is not None
+    assert src.last_stop["routing_restored"] is True
+
+
 def test_resampling_source_raises_without_file(monkeypatch):
     monkeypatch.setattr("MCP_Server.audio.sources.time.sleep", lambda *_: None)
     # file_path never becomes available -> should raise after the poll timeout.
