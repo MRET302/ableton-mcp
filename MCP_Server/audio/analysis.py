@@ -130,6 +130,9 @@ def analyze_basic(path: str) -> dict[str, Any]:
         "rms_dbfs": _dbfs(rms),
         "dc_offset": sum_val / count,
         "silent": peak < _SILENCE_THRESH,
+        # A mix-listening tool should shout about clipping: peak within ~0.01 dB
+        # of full scale means the signal hit the ceiling.
+        "clipped": peak >= 0.999,
         "leading_silence_s": leading / float(fr),
         "trailing_silence_s": trailing / float(fr),
     }

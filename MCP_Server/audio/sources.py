@@ -24,6 +24,34 @@ from typing import Any, Protocol
 SendFn = Any  # Callable[[str, dict | None], dict]; kept loose to avoid import cycle.
 
 
+def _wait_for_readable_wav(path: Path, timeout_s: float, poll_s: float = 0.25) -> bool:
+    """Block until ``path`` is a fully-written WAV, or ``timeout_s`` elapses.
+
+    Live reports a recorded clip's ``file_path`` before it finishes flushing the
+    bytes, so a freshly-recorded file can be 0 bytes (or mid-write) at the moment
+    the path appears. We consider the file ready once its size is non-trivial,
+    unchanged across two polls, and it starts with a RIFF header.
+    """
+    deadline = time.time() + timeout_s
+    last_size = -1
+    while time.time() < deadline:
+        try:
+            size = path.stat().st_size
+        except OSError:
+            size = -1
+        # 44 bytes is the minimum canonical WAV header; require more + stable.
+        if size > 44 and size == last_size:
+            try:
+                with open(path, "rb") as f:
+                    if f.read(4) == b"RIFF":
+                        return True
+            except OSError:
+                pass
+        last_size = size
+        time.sleep(poll_s)
+    return False
+
+
 class AudioSource(Protocol):
     """Something that can capture audio and hand back a WAV path on disk."""
 
@@ -37,13 +65,17 @@ class ResamplingSource:
 
     The flow, driven entirely over the existing command socket:
 
-    1. ``record_resample`` — route the target track's input to "Resampling",
-       disable monitoring (avoids a feedback loop), arm it, optionally start
+    1. ``record_resample`` — snapshot the track/transport state, route the input
+       to "Resampling", disable monitoring (avoids a feedback loop) and trigger
+       quantization (avoids bar-snapping the length), arm it, optionally start
        the transport, and fire the (empty) clip slot to begin recording.
     2. Wait ``duration_beats`` of wall-clock time (recording is realtime).
-    3. ``stop_clip`` — finalize the recording so Live flushes the WAV.
-    4. ``get_clip_file_path`` — read back the recorded file's absolute path,
-       polling briefly until Live has written it.
+    3. ``stop_resample`` — finalize the recording AND restore the snapshotted
+       state (routing, monitoring, arm, quantization). Returns the file path.
+    4. Wait until the WAV is actually *readable* — Live populates the clip's
+       ``file_path`` promptly but flushes the bytes a beat later, so the path
+       existing is not enough; we poll until the file has a stable size and a
+       RIFF header before handing it to the analyzer.
 
     The caller is responsible for choosing an *empty* clip slot and for making
     sure something is actually producing sound on the master bus.
@@ -61,6 +93,7 @@ class ResamplingSource:
         start_playback: bool = True,
         settle_s: float = 0.4,
         path_timeout_s: float = 5.0,
+        file_ready_timeout_s: float = 10.0,
     ) -> Path:
         started = self._send(
             "record_resample",
@@ -75,27 +108,36 @@ class ResamplingSource:
         record_seconds = duration_beats / tempo * 60.0
 
         time.sleep(record_seconds + settle_s)
-        self._send("stop_clip", {"track_index": track_index, "clip_index": clip_index})
+        stopped = self._send(
+            "stop_resample", {"track_index": track_index, "clip_index": clip_index}
+        )
 
-        # Live writes/flushes the sample slightly after the clip stops; poll.
-        deadline = time.time() + path_timeout_s
-        file_path = ""
-        while time.time() < deadline:
-            info = self._send(
-                "get_clip_file_path",
-                {"track_index": track_index, "clip_index": clip_index},
-            )
-            file_path = info.get("file_path") or ""
-            if file_path:
-                break
-            time.sleep(0.2)
+        file_path = stopped.get("file_path") or ""
+        # If the path wasn't ready at stop time, poll the clip for it.
+        if not file_path:
+            deadline = time.time() + path_timeout_s
+            while time.time() < deadline:
+                info = self._send(
+                    "get_clip_file_path",
+                    {"track_index": track_index, "clip_index": clip_index},
+                )
+                file_path = info.get("file_path") or ""
+                if file_path:
+                    break
+                time.sleep(0.2)
 
         if not file_path:
             raise RuntimeError(
                 "Resampling recording produced no file path — is the slot empty and "
                 "is audio playing on the master bus?"
             )
-        return Path(file_path)
+
+        path = Path(file_path)
+        if not _wait_for_readable_wav(path, file_ready_timeout_s):
+            raise RuntimeError(
+                f"Recorded file never became a readable WAV within {file_ready_timeout_s}s: {path}"
+            )
+        return path
 
 
 class LoopbackSource:

@@ -45,6 +45,7 @@ MODIFYING_COMMANDS: frozenset[str] = frozenset(
         "start_playback",
         "stop_playback",
         "record_resample",
+        "stop_resample",
         "load_browser_item",
         # Arrangement view commands
         "switch_to_arrangement_view",
@@ -3368,6 +3369,28 @@ def capture_and_analyze(
     except Exception as e:
         logger.error(f"Error in capture_and_analyze: {str(e)}")
         return f"Error in capture_and_analyze: {str(e)}"
+
+
+@mcp.tool()
+def get_clip_file_path(ctx: Context, track_index: int, clip_index: int) -> str:
+    """
+    Get the on-disk sample path of an audio clip (e.g. a recorded/resampled clip).
+
+    Returns the absolute WAV path plus is_audio_clip / is_recording / length.
+    file_path is empty for MIDI clips, empty slots, or clips still recording.
+    Useful for locating a recording to analyze, or inspecting any audio clip's
+    source file.
+
+    Parameters:
+    - track_index: The index of the track containing the clip
+    - clip_index: The index of the clip slot containing the clip
+    """
+    try:
+        result = _send("get_clip_file_path", {"track_index": track_index, "clip_index": clip_index})
+        return json.dumps(result, indent=2)
+    except Exception as e:
+        logger.error(f"Error getting clip file path: {str(e)}")
+        return f"Error getting clip file path: {str(e)}"
 
 
 @mcp.tool()

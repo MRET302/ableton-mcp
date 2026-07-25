@@ -24,7 +24,7 @@ _Command = namedtuple("_Command", ["func", "main_thread", "timeout"])
 # Bumped whenever the command set changes. Exposed via get_capabilities so a
 # client can detect when the installed Remote Script is older than the MCP
 # server's tool list (reinstall the Remote Script after updating).
-REMOTE_SCRIPT_VERSION = "2.1.0"
+REMOTE_SCRIPT_VERSION = "2.2.0"
 
 # Constants for socket communication
 DEFAULT_PORT = 9877
@@ -818,6 +818,10 @@ class AbletonMCP(ControlSurface):
                     p.get("clip_index", 0),
                     p.get("start_playback", True),
                 ),
+                main_thread=True,
+            ),
+            "stop_resample": cmd(
+                lambda p: self._stop_resample(p.get("track_index", 0), p.get("clip_index", 0)),
                 main_thread=True,
             ),
             "get_transport_state": cmd(lambda p: self._get_transport_state()),
@@ -2258,12 +2262,17 @@ class AbletonMCP(ControlSurface):
         (so the captured signal isn't fed back into the master), arms the track,
         optionally starts the transport, and fires the *empty* clip slot to begin
         recording. Returns immediately with the current tempo so the client can
-        wait the desired length in wall-clock time, then call ``stop_clip``.
+        wait the desired length in wall-clock time, then call ``stop_resample``
+        (which also restores the track/transport state changed here).
 
         Recording is realtime, so this must NOT block Live's main thread for the
         record duration — the waiting happens on the client side.
         """
         track = self._get_track(track_index)
+
+        clip_slot = self._get_clip_slot(track_index, clip_index)
+        if clip_slot.has_clip:
+            raise Exception("Clip slot already has a clip; pick an empty slot to record into")
 
         resampling = None
         for routing in track.available_input_routing_types:
@@ -2272,6 +2281,23 @@ class AbletonMCP(ControlSurface):
                 break
         if resampling is None:
             raise Exception("'Resampling' input routing not available on track %d" % track_index)
+
+        if not track.can_be_armed:
+            raise Exception("Track %d cannot be armed" % track_index)
+
+        # Snapshot everything we're about to change so stop_resample can put the
+        # track (and transport) back exactly as we found it. We hold the actual
+        # routing-type *object*, not its name — the original routing may not be
+        # in available_input_routing_types (e.g. Ext. In with no enabled input),
+        # so it can only be restored by reference.
+        self._resample_state = {
+            "track_index": track_index,
+            "input_routing_type": track.input_routing_type,
+            "monitoring_state": track.current_monitoring_state,
+            "arm": track.arm,
+            "clip_trigger_quantization": self._song.clip_trigger_quantization,
+        }
+
         track.input_routing_type = resampling
 
         # Monitor Off (0=In, 1=Auto, 2=Off) avoids a resampling feedback loop.
@@ -2280,13 +2306,18 @@ class AbletonMCP(ControlSurface):
         except Exception as e:
             self.log_message("Could not set monitoring off: " + str(e))
 
-        if not track.can_be_armed:
-            raise Exception("Track %d cannot be armed" % track_index)
-        track.arm = True
+        # Fire/stop are subject to clip_trigger_quantization, which would snap the
+        # captured region out to bar boundaries (asking for 8 beats yields 12).
+        # Disable it for the capture; stop_resample restores it.
+        try:
+            from Live.Song import Quantization
 
-        clip_slot = self._get_clip_slot(track_index, clip_index)
-        if clip_slot.has_clip:
-            raise Exception("Clip slot already has a clip; pick an empty slot to record into")
+            # Stub bug: q_no_q is typed as int, not Quantization (an int subclass).
+            self._song.clip_trigger_quantization = Quantization.q_no_q  # type: ignore
+        except Exception as e:
+            self.log_message("Could not disable trigger quantization: " + str(e))
+
+        track.arm = True
 
         if start_playback and not self._song.is_playing:
             self._song.start_playing()
@@ -2299,6 +2330,43 @@ class AbletonMCP(ControlSurface):
             "track_index": track_index,
             "clip_index": clip_index,
         }
+
+    def _stop_resample(self, track_index, clip_index):
+        """Stop a resampling recording and restore the state record_resample changed.
+
+        Finalizes the clip, then puts input routing, monitoring, arm, and the
+        global trigger quantization back to their pre-capture values. Restoring
+        arm to its original (usually off) state is what prevents a later
+        set_session_record from silently recording into this track.
+        """
+        clip_slot = self._get_clip_slot(track_index, clip_index)
+        clip_slot.stop()
+        result = {"stopped": True, "track_index": track_index, "clip_index": clip_index}
+
+        state = getattr(self, "_resample_state", None)
+        if state and state.get("track_index") == track_index:
+            track = self._get_track(track_index)
+            routing_restored = True
+            try:
+                track.input_routing_type = state["input_routing_type"]
+            except Exception as e:
+                routing_restored = False
+                self.log_message("Could not restore input routing: " + str(e))
+            for target, attr, key in (
+                (track, "current_monitoring_state", "monitoring_state"),
+                (track, "arm", "arm"),
+                (self._song, "clip_trigger_quantization", "clip_trigger_quantization"),
+            ):
+                try:
+                    setattr(target, attr, state[key])
+                except Exception as e:
+                    self.log_message("Could not restore %s: %s" % (attr, str(e)))
+            result["routing_restored"] = routing_restored
+            self._resample_state = None
+
+        if clip_slot.has_clip and getattr(clip_slot.clip, "is_audio_clip", False):
+            result["file_path"] = getattr(clip_slot.clip, "file_path", "")
+        return result
 
     def _get_clip_file_path(self, track_index, clip_index):
         """Return the on-disk sample path of an audio clip (e.g. a resampling).
