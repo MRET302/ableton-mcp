@@ -12,6 +12,20 @@ from typing import Any
 from mcp.server.fastmcp import Context, FastMCP, Image
 
 from . import audio
+from .live_enums import (
+    HIDEABLE_VIEWS,
+    BrowserCategory,
+    ClipLaunchQuantization,
+    GridQuantization,
+    LaunchMode,
+    MonitoringState,
+    Quantization,
+    RecordingQuantization,
+    SimplerPlaybackMode,
+    SlicingStyle,
+    ViewName,
+    WarpMode,
+)
 from .schemas import Command, EnvelopePoint, ExtendedNoteDict, NoteDict
 
 ABLETON_HOST = os.environ.get("ABLETON_HOST", "localhost")
@@ -703,15 +717,15 @@ def stop_playback(ctx: Context) -> str:
 
 
 @mcp.tool()
-def get_browser_tree(ctx: Context, category_type: str = "all") -> str:
+def get_browser_tree(ctx: Context, category_type: BrowserCategory = BrowserCategory.ALL) -> str:
     """
     Get a hierarchical tree of browser categories from Ableton.
 
     Parameters:
-    - category_type: Type of categories to get ('all', 'instruments', 'sounds', 'drums', 'audio_effects', 'midi_effects')
+    - category_type: Which browser section to walk ('all' for every section)
     """
     try:
-        result = _send("get_browser_tree", {"category_type": category_type})
+        result = _send("get_browser_tree", {"category_type": category_type.value})
 
         # Check if we got any categories
         if "available_categories" in result and len(result.get("categories", [])) == 0:
@@ -1359,7 +1373,11 @@ def delete_clip(ctx: Context, track_index: int, clip_index: int) -> str:
 
 @mcp.tool()
 def quantize_clip(
-    ctx: Context, track_index: int, clip_index: int, quantization: int = 5, amount: float = 1.0
+    ctx: Context,
+    track_index: int,
+    clip_index: int,
+    quantization: GridQuantization = GridQuantization.SIXTEENTH,
+    amount: float = 1.0,
 ) -> str:
     """
     Quantize the notes in a clip to a grid.
@@ -1367,7 +1385,8 @@ def quantize_clip(
     Parameters:
     - track_index: The index of the track containing the clip
     - clip_index: The index of the clip slot
-    - quantization: Live GridQuantization value (e.g. 3=1/8, 4=1/8T, 5=1/16, 7=1/32)
+    - quantization: Grid to snap to — '1/16', '1/8', '1 bar', ... (no triplets;
+      Live's note grid has none)
     - amount: Quantize strength 0.0-1.0 (1.0 = full snap)
     """
     try:
@@ -1376,11 +1395,11 @@ def quantize_clip(
             {
                 "track_index": track_index,
                 "clip_index": clip_index,
-                "quantization": quantization,
+                "quantization": quantization.live_value,
                 "amount": amount,
             },
         )
-        return f"Quantized clip at track {track_index}, slot {clip_index}"
+        return f"Quantized clip at track {track_index}, slot {clip_index} to {quantization}"
     except Exception as e:
         logger.error(f"Error quantizing clip: {str(e)}")
         return f"Error quantizing clip: {str(e)}"
@@ -1632,22 +1651,23 @@ def get_simpler_info(ctx: Context, track_index: int, device_index: int) -> str:
 
 
 @mcp.tool()
-def set_simpler_playback_mode(ctx: Context, track_index: int, device_index: int, mode: int) -> str:
+def set_simpler_playback_mode(
+    ctx: Context, track_index: int, device_index: int, mode: SimplerPlaybackMode
+) -> str:
     """
     Set a Simpler's playback mode.
 
     Parameters:
     - track_index: The index of the track containing the Simpler
     - device_index: The index of the Simpler device
-    - mode: 0 = Classic, 1 = One-Shot, 2 = Slicing
+    - mode: 'classic' (sustain/loop), 'one-shot' (play to end), or 'slicing'
     """
     try:
-        result = _send(
+        _send(
             "set_simpler_playback_mode",
-            {"track_index": track_index, "device_index": device_index, "mode": mode},
+            {"track_index": track_index, "device_index": device_index, "mode": mode.live_value},
         )
-        modes = {0: "Classic", 1: "One-Shot", 2: "Slicing"}
-        return f"Set Simpler playback mode to {modes.get(result.get('playback_mode', mode), mode)}"
+        return f"Set Simpler playback mode to {mode}"
     except Exception as e:
         logger.error(f"Error setting Simpler playback mode: {str(e)}")
         return f"Error setting Simpler playback mode: {str(e)}"
@@ -1658,7 +1678,7 @@ def slice_sample(
     ctx: Context,
     track_index: int,
     device_index: int,
-    style: int = 0,
+    style: SlicingStyle = SlicingStyle.TRANSIENT,
     region_count: int | None = None,
     sensitivity: float | None = None,
 ) -> str:
@@ -1668,9 +1688,10 @@ def slice_sample(
     Parameters:
     - track_index: The index of the track containing the Simpler
     - device_index: The index of the Simpler device
-    - style: Slicing style — 0 = Transient, 1 = Beat, 2 = Region, 3 = Manual
-    - region_count: Number of regions (for Region style)
-    - sensitivity: Transient sensitivity 0.0-1.0 (for Transient style)
+    - style: 'transient' (at detected onsets), 'beat' (on the grid),
+      'region' (equal divisions), or 'manual' (only slices you add)
+    - region_count: Number of regions (for 'region' style)
+    - sensitivity: Transient sensitivity 0.0-1.0 (for 'transient' style)
     """
     try:
         result = _send(
@@ -1678,7 +1699,7 @@ def slice_sample(
             {
                 "track_index": track_index,
                 "device_index": device_index,
-                "style": style,
+                "style": style.live_value,
                 "region_count": region_count,
                 "sensitivity": sensitivity,
             },
@@ -2272,16 +2293,15 @@ def select_device(ctx: Context, track_index: int, device_index: int) -> str:
 
 
 @mcp.tool()
-def show_view(ctx: Context, view_name: str) -> str:
+def show_view(ctx: Context, view_name: ViewName) -> str:
     """
     Show a Live view.
 
     Parameters:
-    - view_name: One of 'Session', 'Arranger', 'Browser', 'Detail',
-      'Detail/Clip', 'Detail/DeviceChain'
+    - view_name: The view to bring up
     """
     try:
-        _send("show_view", {"view_name": view_name})
+        _send("show_view", {"view_name": view_name.value})
         return f"Showed view '{view_name}'"
     except Exception as e:
         logger.error(f"Error showing view: {str(e)}")
@@ -2289,15 +2309,21 @@ def show_view(ctx: Context, view_name: str) -> str:
 
 
 @mcp.tool()
-def hide_view(ctx: Context, view_name: str) -> str:
+def hide_view(ctx: Context, view_name: ViewName) -> str:
     """
     Hide a Live view.
 
     Parameters:
-    - view_name: One of 'Browser', 'Detail', 'Detail/Clip', 'Detail/DeviceChain'
+    - view_name: The view to hide. Session and Arranger cannot be hidden —
+      one of them is always showing — so those are rejected up front.
     """
     try:
-        _send("hide_view", {"view_name": view_name})
+        if view_name not in HIDEABLE_VIEWS:
+            return (
+                f"Error: '{view_name}' cannot be hidden. Hideable views: "
+                f"{', '.join(sorted(v.value for v in HIDEABLE_VIEWS))}"
+            )
+        _send("hide_view", {"view_name": view_name.value})
         return f"Hid view '{view_name}'"
     except Exception as e:
         logger.error(f"Error hiding view: {str(e)}")
@@ -2449,15 +2475,15 @@ def set_session_automation_record(ctx: Context, on: bool = True) -> str:
 
 
 @mcp.tool()
-def set_clip_trigger_quantization(ctx: Context, value: int) -> str:
+def set_clip_trigger_quantization(ctx: Context, value: Quantization) -> str:
     """
-    Set the global clip launch quantization (Quantization enum).
+    Set the global clip launch quantization — the grid clips wait for when fired.
 
     Parameters:
-    - value: Live Quantization enum value (0 = None, e.g. 4 = 1 bar, 5 = 1/2, ...)
+    - value: Grid to snap launches to, e.g. '1 bar', '1/4', '1/8T', or 'none'
     """
     try:
-        _send("set_clip_trigger_quantization", {"value": value})
+        _send("set_clip_trigger_quantization", {"value": value.live_value})
         return f"Set clip trigger quantization to {value}"
     except Exception as e:
         logger.error(f"Error setting clip trigger quantization: {str(e)}")
@@ -2465,15 +2491,15 @@ def set_clip_trigger_quantization(ctx: Context, value: int) -> str:
 
 
 @mcp.tool()
-def set_midi_recording_quantization(ctx: Context, value: int) -> str:
+def set_midi_recording_quantization(ctx: Context, value: RecordingQuantization) -> str:
     """
-    Set the global MIDI recording quantization (RecordingQuantization enum).
+    Set the global MIDI recording quantization — notes snap to this as recorded.
 
     Parameters:
-    - value: Live RecordingQuantization enum value (0 = None)
+    - value: Grid to record onto, e.g. '1/16', '1/8T', '1/16 + 1/16T', or 'none'
     """
     try:
-        _send("set_midi_recording_quantization", {"value": value})
+        _send("set_midi_recording_quantization", {"value": value.live_value})
         return f"Set MIDI recording quantization to {value}"
     except Exception as e:
         logger.error(f"Error setting MIDI recording quantization: {str(e)}")
@@ -2661,20 +2687,25 @@ def set_clip_color(ctx: Context, track_index: int, clip_index: int, color: int) 
 
 @mcp.tool()
 def set_clip_launch_quantization(
-    ctx: Context, track_index: int, clip_index: int, value: int
+    ctx: Context,
+    track_index: int,
+    clip_index: int,
+    value: ClipLaunchQuantization = ClipLaunchQuantization.GLOBAL,
 ) -> str:
     """
-    Set a clip's launch quantization (ClipLaunchQuantization enum; 0 = Global).
+    Set one clip's launch quantization, overriding the global setting.
 
     Parameters:
     - track_index: The index of the track containing the clip
     - clip_index: The index of the clip slot
-    - value: Live ClipLaunchQuantization enum value
+    - value: Grid for this clip, or 'global' to follow the song setting.
+      Note this scale is NOT interchangeable with set_clip_trigger_quantization's
+      — use the names and the difference is handled for you.
     """
     try:
         _send(
             "set_clip_launch_quantization",
-            {"track_index": track_index, "clip_index": clip_index, "value": value},
+            {"track_index": track_index, "clip_index": clip_index, "value": value.live_value},
         )
         return f"Set clip launch quantization to {value}"
     except Exception as e:
@@ -2683,19 +2714,20 @@ def set_clip_launch_quantization(
 
 
 @mcp.tool()
-def set_clip_launch_mode(ctx: Context, track_index: int, clip_index: int, value: int) -> str:
+def set_clip_launch_mode(ctx: Context, track_index: int, clip_index: int, value: LaunchMode) -> str:
     """
-    Set a clip's launch mode (LaunchMode enum: 0=Trigger, 1=Gate, 2=Toggle, 3=Repeat).
+    Set how a clip responds to being launched.
 
     Parameters:
     - track_index: The index of the track containing the clip
     - clip_index: The index of the clip slot
-    - value: Live LaunchMode enum value
+    - value: 'trigger' (play on press), 'gate' (play while held),
+      'toggle' (press to start/stop), or 'repeat' (retrigger while held)
     """
     try:
         _send(
             "set_clip_launch_mode",
-            {"track_index": track_index, "clip_index": clip_index, "value": value},
+            {"track_index": track_index, "clip_index": clip_index, "value": value.live_value},
         )
         return f"Set clip launch mode to {value}"
     except Exception as e:
@@ -3022,18 +3054,20 @@ def set_track_output_routing(ctx: Context, track_index: int, routing_name: str) 
 
 
 @mcp.tool()
-def set_track_monitoring(ctx: Context, track_index: int, state: int = 1) -> str:
+def set_track_monitoring(
+    ctx: Context, track_index: int, state: MonitoringState = MonitoringState.AUTO
+) -> str:
     """
     Set a track's input monitoring state.
 
     Parameters:
     - track_index: The index of the track
-    - state: 0 = In, 1 = Auto, 2 = Off
+    - state: 'in' (always monitor input), 'auto' (monitor when armed),
+      or 'off' (never monitor input)
     """
     try:
-        _send("set_track_monitoring", {"track_index": track_index, "state": state})
-        names = {0: "In", 1: "Auto", 2: "Off"}
-        return f"Set track {track_index} monitoring to {names.get(state, state)}"
+        _send("set_track_monitoring", {"track_index": track_index, "state": state.live_value})
+        return f"Set track {track_index} monitoring to {state}"
     except Exception as e:
         logger.error(f"Error setting track monitoring: {str(e)}")
         return f"Error setting track monitoring: {str(e)}"
@@ -3129,20 +3163,25 @@ def get_selection(ctx: Context) -> str:
 
 
 @mcp.tool()
-def search_browser(ctx: Context, query: str, category: str = "all", limit: int = 50) -> str:
+def search_browser(
+    ctx: Context,
+    query: str,
+    category: BrowserCategory = BrowserCategory.ALL,
+    limit: int = 50,
+) -> str:
     """
     Search the browser for loadable items by name — returns only matches + URIs
     (avoids the huge dumps from listing a whole category).
 
     Parameters:
     - query: Case-insensitive substring to match against item names
-    - category: Browser category to search ('all', 'instruments', 'sounds',
-      'drums', 'audio_effects', 'midi_effects', 'samples', 'plugins',
-      'max_for_live', 'packs', 'user_library')
+    - category: Browser section to search ('all' searches every section)
     - limit: Maximum number of results
     """
     try:
-        result = _send("search_browser", {"query": query, "category": category, "limit": limit})
+        result = _send(
+            "search_browser", {"query": query, "category": category.value, "limit": limit}
+        )
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error searching browser: {str(e)}")
@@ -3183,7 +3222,7 @@ def set_simpler_warp(
     track_index: int,
     device_index: int,
     warping: bool = True,
-    warp_mode: int | None = None,
+    warp_mode: WarpMode | None = None,
 ) -> str:
     """
     Enable/disable warping on a Simpler's sample (and optionally set warp mode).
@@ -3192,7 +3231,9 @@ def set_simpler_warp(
     - track_index: The index of the track containing the Simpler
     - device_index: The index of the Simpler device
     - warping: True to warp, False for un-warped playback
-    - warp_mode: Optional Live WarpMode enum value
+    - warp_mode: Stretching algorithm — 'beats' for drums/rhythmic, 'tones' for
+      monophonic pitched, 'texture' for pads, 'repitch' for tape-style pitch
+      change, 'complex'/'complex pro' for full mixes. Omit to leave unchanged.
     """
     try:
         result = _send(
@@ -3201,7 +3242,7 @@ def set_simpler_warp(
                 "track_index": track_index,
                 "device_index": device_index,
                 "warping": warping,
-                "warp_mode": warp_mode,
+                "warp_mode": None if warp_mode is None else warp_mode.live_value,
             },
         )
         return f"Set Simpler warping to {result.get('warping', warping)}"
