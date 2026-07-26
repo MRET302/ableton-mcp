@@ -1,0 +1,296 @@
+"""Every command name the Remote Script understands.
+
+The MCP server and the Remote Script are separate processes and cannot share
+code, so the set of command names is a contract maintained by hand on both
+sides. Spelling it as an enum here means a typo is a NameError at import
+time rather than an 'Unknown command' at runtime, and gives the parity test
+an exact list to check against the Remote Script's dispatch table instead of
+regex-scraping call sites (which silently missed commands sent from outside
+``server.py`` — the resample capture path went uncovered that way).
+
+Members are grouped by how the Remote Script dispatches them: read-only
+handlers run on the client thread, modifying handlers are marshalled onto
+Live's main thread and get a wider socket timeout.
+"""
+
+from __future__ import annotations
+
+from enum import Enum
+
+
+class CommandName(str, Enum):
+    """A command in the AbletonMCP socket protocol."""
+
+    # ── Read-only queries (run on the client thread) ──────────────────────
+    GET_SESSION_INFO = "get_session_info"
+    GET_TRACK_INFO = "get_track_info"
+    GET_BROWSER_ITEM = "get_browser_item"
+    GET_BROWSER_TREE = "get_browser_tree"
+    GET_BROWSER_ITEMS_AT_PATH = "get_browser_items_at_path"
+    GET_ARRANGEMENT_CLIPS = "get_arrangement_clips"
+    GET_DEVICE_PARAMETERS = "get_device_parameters"
+    GET_CLIP_NOTES = "get_clip_notes"
+    GET_SCENES = "get_scenes"
+    GET_SIMPLER_INFO = "get_simpler_info"
+    GET_RACK_CHAINS = "get_rack_chains"
+    GET_DRUM_PADS = "get_drum_pads"
+    GET_VARIATIONS = "get_variations"
+    GET_CUE_POINTS = "get_cue_points"
+    GET_TRACK_ROUTING = "get_track_routing"
+    GET_CAPABILITIES = "get_capabilities"
+    GET_METERS = "get_meters"
+    GET_CLIP_FILE_PATH = "get_clip_file_path"
+    GET_TRANSPORT_STATE = "get_transport_state"
+    GET_SCALE = "get_scale"
+    GET_SELECTION = "get_selection"
+    SEARCH_BROWSER = "search_browser"
+
+    # ── State-modifying commands (marshalled onto Live's main thread) ─────
+    CREATE_MIDI_TRACK = "create_midi_track"
+    SET_TRACK_NAME = "set_track_name"
+    CREATE_CLIP = "create_clip"
+    CREATE_AUDIO_CLIP = "create_audio_clip"
+    ADD_NOTES_TO_CLIP = "add_notes_to_clip"
+    SET_CLIP_NAME = "set_clip_name"
+    SET_TEMPO = "set_tempo"
+    FIRE_CLIP = "fire_clip"
+    STOP_CLIP = "stop_clip"
+    START_PLAYBACK = "start_playback"
+    STOP_PLAYBACK = "stop_playback"
+    LOAD_BROWSER_ITEM = "load_browser_item"
+    SWITCH_TO_ARRANGEMENT_VIEW = "switch_to_arrangement_view"
+    SET_CURRENT_SONG_TIME = "set_current_song_time"
+    DUPLICATE_SESSION_CLIP_TO_ARRANGEMENT = "duplicate_session_clip_to_arrangement"
+    SET_TRACK_VOLUME = "set_track_volume"
+    SET_TRACK_PAN = "set_track_pan"
+    SET_TRACK_SEND = "set_track_send"
+    SET_TRACK_MUTE = "set_track_mute"
+    SET_TRACK_SOLO = "set_track_solo"
+    SET_TRACK_ARM = "set_track_arm"
+    SET_TRACK_COLOR = "set_track_color"
+    SET_DEVICE_PARAMETER = "set_device_parameter"
+    SET_DEVICE_PARAMETER_BY_NAME = "set_device_parameter_by_name"
+    DELETE_DEVICE = "delete_device"
+    CREATE_AUDIO_TRACK = "create_audio_track"
+    CREATE_RETURN_TRACK = "create_return_track"
+    DELETE_TRACK = "delete_track"
+    DUPLICATE_TRACK = "duplicate_track"
+    REMOVE_CLIP_NOTES = "remove_clip_notes"
+    SET_CLIP_LOOP = "set_clip_loop"
+    DUPLICATE_CLIP = "duplicate_clip"
+    DELETE_CLIP = "delete_clip"
+    QUANTIZE_CLIP = "quantize_clip"
+    SET_CLIP_GAIN = "set_clip_gain"
+    CREATE_SCENE = "create_scene"
+    DELETE_SCENE = "delete_scene"
+    FIRE_SCENE = "fire_scene"
+    SET_SCENE_NAME = "set_scene_name"
+    SET_SCENE_TEMPO = "set_scene_tempo"
+    UNDO = "undo"
+    REDO = "redo"
+    SET_METRONOME = "set_metronome"
+    SET_LOOP = "set_loop"
+    STOP_ALL_CLIPS = "stop_all_clips"
+    CAPTURE_MIDI = "capture_midi"
+    SET_TIME_SIGNATURE = "set_time_signature"
+    SET_SIMPLER_PLAYBACK_MODE = "set_simpler_playback_mode"
+    SLICE_SAMPLE = "slice_sample"
+    ADD_SLICE = "add_slice"
+    REMOVE_SLICE = "remove_slice"
+    CLEAR_SLICES = "clear_slices"
+    SET_SAMPLE_GAIN = "set_sample_gain"
+    SET_CHAIN_MUTE = "set_chain_mute"
+    SET_CHAIN_SOLO = "set_chain_solo"
+    SET_CHAIN_NAME = "set_chain_name"
+    SET_CHAIN_COLOR = "set_chain_color"
+    SET_CHAIN_VOLUME = "set_chain_volume"
+    SET_CHAIN_PAN = "set_chain_pan"
+    SET_DRUM_PAD_MUTE = "set_drum_pad_mute"
+    SET_DRUM_PAD_SOLO = "set_drum_pad_solo"
+    RANDOMIZE_MACROS = "randomize_macros"
+    STORE_VARIATION = "store_variation"
+    RECALL_VARIATION = "recall_variation"
+    DELETE_VARIATION = "delete_variation"
+    LOAD_SAMPLE_TO_DEVICE = "load_sample_to_device"
+    PREVIEW_BROWSER_ITEM = "preview_browser_item"
+    STOP_PREVIEW = "stop_preview"
+    SELECT_TRACK = "select_track"
+    SELECT_SCENE = "select_scene"
+    SELECT_CLIP = "select_clip"
+    SELECT_DEVICE = "select_device"
+    SHOW_VIEW = "show_view"
+    HIDE_VIEW = "hide_view"
+    SET_FOLLOW_SONG = "set_follow_song"
+    SET_SESSION_RECORD = "set_session_record"
+    TRIGGER_SESSION_RECORD = "trigger_session_record"
+    SET_ARRANGEMENT_OVERDUB = "set_arrangement_overdub"
+    SET_OVERDUB = "set_overdub"
+    SET_PUNCH = "set_punch"
+    SET_RECORD_MODE = "set_record_mode"
+    RE_ENABLE_AUTOMATION = "re_enable_automation"
+    SET_SESSION_AUTOMATION_RECORD = "set_session_automation_record"
+    SET_CLIP_TRIGGER_QUANTIZATION = "set_clip_trigger_quantization"
+    SET_MIDI_RECORDING_QUANTIZATION = "set_midi_recording_quantization"
+    CREATE_ARRANGEMENT_MIDI_CLIP = "create_arrangement_midi_clip"
+    CREATE_ARRANGEMENT_AUDIO_CLIP = "create_arrangement_audio_clip"
+    ADD_NOTES_EXTENDED = "add_notes_extended"
+    SET_CLIP_PITCH = "set_clip_pitch"
+    SET_CLIP_WARPING = "set_clip_warping"
+    CROP_CLIP = "crop_clip"
+    DUPLICATE_CLIP_LOOP = "duplicate_clip_loop"
+    SET_CLIP_COLOR = "set_clip_color"
+    SET_CLIP_LAUNCH_QUANTIZATION = "set_clip_launch_quantization"
+    SET_CLIP_LAUNCH_MODE = "set_clip_launch_mode"
+    SET_CLIP_LEGATO = "set_clip_legato"
+    SET_CLIP_ENVELOPE = "set_clip_envelope"
+    CLEAR_CLIP_ENVELOPE = "clear_clip_envelope"
+    JUMP_TO_NEXT_CUE = "jump_to_next_cue"
+    JUMP_TO_PREV_CUE = "jump_to_prev_cue"
+    SET_OR_DELETE_CUE = "set_or_delete_cue"
+    SET_GROOVE_AMOUNT = "set_groove_amount"
+    SET_SWING_AMOUNT = "set_swing_amount"
+    SET_SCALE = "set_scale"
+    SET_MASTER_VOLUME = "set_master_volume"
+    SET_MASTER_PAN = "set_master_pan"
+    SET_RETURN_VOLUME = "set_return_volume"
+    SET_RETURN_PAN = "set_return_pan"
+    SET_TRACK_INPUT_ROUTING = "set_track_input_routing"
+    SET_TRACK_OUTPUT_ROUTING = "set_track_output_routing"
+    SET_TRACK_MONITORING = "set_track_monitoring"
+    SET_GROUP_FOLD = "set_group_fold"
+    RECORD_RESAMPLE = "record_resample"
+    STOP_RESAMPLE = "stop_resample"
+    SET_SIMPLER_SAMPLE_RANGE = "set_simpler_sample_range"
+    SET_SIMPLER_WARP = "set_simpler_warp"
+    REMOVE_NOTES_RANGE = "remove_notes_range"
+    TRANSPOSE_CLIP_NOTES = "transpose_clip_notes"
+
+    def __str__(self) -> str:
+        return self.value
+
+
+# Commands that change Live's state, so the send side can widen its timeout.
+# Kept in agreement with the Remote Script's ``main_thread`` flags by
+# test_command_parity.
+MODIFYING_COMMANDS: frozenset[CommandName] = frozenset(
+    {
+        CommandName.CREATE_MIDI_TRACK,
+        CommandName.SET_TRACK_NAME,
+        CommandName.CREATE_CLIP,
+        CommandName.CREATE_AUDIO_CLIP,
+        CommandName.ADD_NOTES_TO_CLIP,
+        CommandName.SET_CLIP_NAME,
+        CommandName.SET_TEMPO,
+        CommandName.FIRE_CLIP,
+        CommandName.STOP_CLIP,
+        CommandName.START_PLAYBACK,
+        CommandName.STOP_PLAYBACK,
+        CommandName.LOAD_BROWSER_ITEM,
+        CommandName.SWITCH_TO_ARRANGEMENT_VIEW,
+        CommandName.SET_CURRENT_SONG_TIME,
+        CommandName.DUPLICATE_SESSION_CLIP_TO_ARRANGEMENT,
+        CommandName.SET_TRACK_VOLUME,
+        CommandName.SET_TRACK_PAN,
+        CommandName.SET_TRACK_SEND,
+        CommandName.SET_TRACK_MUTE,
+        CommandName.SET_TRACK_SOLO,
+        CommandName.SET_TRACK_ARM,
+        CommandName.SET_TRACK_COLOR,
+        CommandName.SET_DEVICE_PARAMETER,
+        CommandName.SET_DEVICE_PARAMETER_BY_NAME,
+        CommandName.DELETE_DEVICE,
+        CommandName.CREATE_AUDIO_TRACK,
+        CommandName.CREATE_RETURN_TRACK,
+        CommandName.DELETE_TRACK,
+        CommandName.DUPLICATE_TRACK,
+        CommandName.REMOVE_CLIP_NOTES,
+        CommandName.SET_CLIP_LOOP,
+        CommandName.DUPLICATE_CLIP,
+        CommandName.DELETE_CLIP,
+        CommandName.QUANTIZE_CLIP,
+        CommandName.SET_CLIP_GAIN,
+        CommandName.CREATE_SCENE,
+        CommandName.DELETE_SCENE,
+        CommandName.FIRE_SCENE,
+        CommandName.SET_SCENE_NAME,
+        CommandName.SET_SCENE_TEMPO,
+        CommandName.UNDO,
+        CommandName.REDO,
+        CommandName.SET_METRONOME,
+        CommandName.SET_LOOP,
+        CommandName.STOP_ALL_CLIPS,
+        CommandName.CAPTURE_MIDI,
+        CommandName.SET_TIME_SIGNATURE,
+        CommandName.SET_SIMPLER_PLAYBACK_MODE,
+        CommandName.SLICE_SAMPLE,
+        CommandName.ADD_SLICE,
+        CommandName.REMOVE_SLICE,
+        CommandName.CLEAR_SLICES,
+        CommandName.SET_SAMPLE_GAIN,
+        CommandName.SET_CHAIN_MUTE,
+        CommandName.SET_CHAIN_SOLO,
+        CommandName.SET_CHAIN_NAME,
+        CommandName.SET_CHAIN_COLOR,
+        CommandName.SET_CHAIN_VOLUME,
+        CommandName.SET_CHAIN_PAN,
+        CommandName.SET_DRUM_PAD_MUTE,
+        CommandName.SET_DRUM_PAD_SOLO,
+        CommandName.RANDOMIZE_MACROS,
+        CommandName.STORE_VARIATION,
+        CommandName.RECALL_VARIATION,
+        CommandName.DELETE_VARIATION,
+        CommandName.LOAD_SAMPLE_TO_DEVICE,
+        CommandName.PREVIEW_BROWSER_ITEM,
+        CommandName.STOP_PREVIEW,
+        CommandName.SELECT_TRACK,
+        CommandName.SELECT_SCENE,
+        CommandName.SELECT_CLIP,
+        CommandName.SELECT_DEVICE,
+        CommandName.SHOW_VIEW,
+        CommandName.HIDE_VIEW,
+        CommandName.SET_FOLLOW_SONG,
+        CommandName.SET_SESSION_RECORD,
+        CommandName.TRIGGER_SESSION_RECORD,
+        CommandName.SET_ARRANGEMENT_OVERDUB,
+        CommandName.SET_OVERDUB,
+        CommandName.SET_PUNCH,
+        CommandName.SET_RECORD_MODE,
+        CommandName.RE_ENABLE_AUTOMATION,
+        CommandName.SET_SESSION_AUTOMATION_RECORD,
+        CommandName.SET_CLIP_TRIGGER_QUANTIZATION,
+        CommandName.SET_MIDI_RECORDING_QUANTIZATION,
+        CommandName.CREATE_ARRANGEMENT_MIDI_CLIP,
+        CommandName.CREATE_ARRANGEMENT_AUDIO_CLIP,
+        CommandName.ADD_NOTES_EXTENDED,
+        CommandName.SET_CLIP_PITCH,
+        CommandName.SET_CLIP_WARPING,
+        CommandName.CROP_CLIP,
+        CommandName.DUPLICATE_CLIP_LOOP,
+        CommandName.SET_CLIP_COLOR,
+        CommandName.SET_CLIP_LAUNCH_QUANTIZATION,
+        CommandName.SET_CLIP_LAUNCH_MODE,
+        CommandName.SET_CLIP_LEGATO,
+        CommandName.SET_CLIP_ENVELOPE,
+        CommandName.CLEAR_CLIP_ENVELOPE,
+        CommandName.JUMP_TO_NEXT_CUE,
+        CommandName.JUMP_TO_PREV_CUE,
+        CommandName.SET_OR_DELETE_CUE,
+        CommandName.SET_GROOVE_AMOUNT,
+        CommandName.SET_SWING_AMOUNT,
+        CommandName.SET_SCALE,
+        CommandName.SET_MASTER_VOLUME,
+        CommandName.SET_MASTER_PAN,
+        CommandName.SET_RETURN_VOLUME,
+        CommandName.SET_RETURN_PAN,
+        CommandName.SET_TRACK_INPUT_ROUTING,
+        CommandName.SET_TRACK_OUTPUT_ROUTING,
+        CommandName.SET_TRACK_MONITORING,
+        CommandName.SET_GROUP_FOLD,
+        CommandName.RECORD_RESAMPLE,
+        CommandName.STOP_RESAMPLE,
+        CommandName.SET_SIMPLER_SAMPLE_RANGE,
+        CommandName.SET_SIMPLER_WARP,
+        CommandName.REMOVE_NOTES_RANGE,
+        CommandName.TRANSPOSE_CLIP_NOTES,
+    }
+)

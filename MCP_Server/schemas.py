@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
+from .commands import CommandName
+
 # Pydantic (pulled in via mcp) requires typing_extensions.TypedDict on
 # Python < 3.12 to build schemas from these types, so prefer it when available.
 try:
@@ -28,9 +30,14 @@ Status = Literal["success", "error"]
 
 
 class Command(TypedDict):
-    """A request sent from the MCP server to the Remote Script."""
+    """A request sent from the MCP server to the Remote Script.
 
-    type: str
+    ``type`` is a :class:`~MCP_Server.commands.CommandName`; because that is a
+    ``str`` enum it serializes to its plain name over the wire, so the Remote
+    Script sees exactly the string it always did.
+    """
+
+    type: CommandName
     params: dict[str, Any]
 
 

@@ -20,8 +20,20 @@ import time
 from pathlib import Path
 from typing import Any, Protocol
 
-# The server's socket call: command name + params -> parsed JSON result dict.
-SendFn = Any  # Callable[[str, dict | None], dict]; kept loose to avoid import cycle.
+from ..commands import CommandName
+
+
+class SendFn(Protocol):
+    """The server's socket call: command name + params -> parsed result dict.
+
+    A Protocol rather than a concrete import so this module stays independent of
+    ``server`` (which imports it); ``commands`` is a leaf, so naming the command
+    type here costs nothing.
+    """
+
+    def __call__(
+        self, command_type: CommandName, params: dict[str, Any] | None = None
+    ) -> dict[str, Any]: ...
 
 
 def _wait_for_readable_wav(path: Path, timeout_s: float, poll_s: float = 0.25) -> bool:
@@ -119,7 +131,7 @@ class ResamplingSource:
         deadline = time.time() + quantum_seconds + record_seconds + 3.0
         while time.time() < deadline:
             info = self._send(
-                "get_clip_file_path",
+                CommandName.GET_CLIP_FILE_PATH,
                 {"track_index": track_index, "clip_index": clip_index},
             )
             srs = info.get("session_record_status", 0)
@@ -147,7 +159,7 @@ class ResamplingSource:
         file_ready_timeout_s: float = 10.0,
     ) -> Path:
         started = self._send(
-            "record_resample",
+            CommandName.RECORD_RESAMPLE,
             {
                 "track_index": track_index,
                 "clip_index": clip_index,
@@ -181,7 +193,7 @@ class ResamplingSource:
             time.sleep(record_seconds + settle_s)
 
         stopped = self._send(
-            "stop_resample", {"track_index": track_index, "clip_index": clip_index}
+            CommandName.STOP_RESAMPLE, {"track_index": track_index, "clip_index": clip_index}
         )
         self.last_stop = stopped
 
@@ -191,7 +203,7 @@ class ResamplingSource:
             deadline = time.time() + path_timeout_s
             while time.time() < deadline:
                 info = self._send(
-                    "get_clip_file_path",
+                    CommandName.GET_CLIP_FILE_PATH,
                     {"track_index": track_index, "clip_index": clip_index},
                 )
                 file_path = info.get("file_path") or ""

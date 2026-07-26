@@ -12,6 +12,7 @@ from typing import Any
 from mcp.server.fastmcp import Context, FastMCP, Image
 
 from . import audio
+from .commands import MODIFYING_COMMANDS, CommandName
 from .live_enums import (
     HIDEABLE_VIEWS,
     BrowserCategory,
@@ -43,154 +44,11 @@ logger = logging.getLogger("AbletonMCPServer")
 DEFAULT_TIMEOUT = 10.0
 MODIFYING_TIMEOUT = 15.0
 
-# Commands that change Live's state. Kept in one place so the send-side timeout
-# logic and the Remote Script's main-thread routing stay in agreement.
-MODIFYING_COMMANDS: frozenset[str] = frozenset(
-    {
-        "create_midi_track",
-        "set_track_name",
-        "create_clip",
-        "create_audio_clip",
-        "add_notes_to_clip",
-        "set_clip_name",
-        "set_tempo",
-        "fire_clip",
-        "stop_clip",
-        "start_playback",
-        "stop_playback",
-        "record_resample",
-        "stop_resample",
-        "load_browser_item",
-        # Arrangement view commands
-        "switch_to_arrangement_view",
-        "set_current_song_time",
-        "duplicate_session_clip_to_arrangement",
-        # Mixer
-        "set_track_volume",
-        "set_track_pan",
-        "set_track_send",
-        "set_track_mute",
-        "set_track_solo",
-        "set_track_arm",
-        "set_track_color",
-        # Device parameters
-        "set_device_parameter",
-        "set_device_parameter_by_name",
-        "delete_device",
-        # Track management
-        "create_audio_track",
-        "create_return_track",
-        "delete_track",
-        "duplicate_track",
-        # Clip editing
-        "remove_clip_notes",
-        "set_clip_loop",
-        "duplicate_clip",
-        "delete_clip",
-        "quantize_clip",
-        "set_clip_gain",
-        # Scenes
-        "create_scene",
-        "delete_scene",
-        "fire_scene",
-        "set_scene_name",
-        "set_scene_tempo",
-        # Transport / global
-        "undo",
-        "redo",
-        "set_metronome",
-        "set_loop",
-        "stop_all_clips",
-        "capture_midi",
-        "set_time_signature",
-        # Simpler / sample
-        "set_simpler_playback_mode",
-        "slice_sample",
-        "add_slice",
-        "remove_slice",
-        "clear_slices",
-        "set_sample_gain",
-        # Racks / drum racks
-        "set_chain_mute",
-        "set_chain_solo",
-        "set_chain_name",
-        "set_chain_color",
-        "set_chain_volume",
-        "set_chain_pan",
-        "set_drum_pad_mute",
-        "set_drum_pad_solo",
-        "randomize_macros",
-        "store_variation",
-        "recall_variation",
-        "delete_variation",
-        # Browser sample loading
-        "load_sample_to_device",
-        "preview_browser_item",
-        "stop_preview",
-        # Selection / navigation
-        "select_track",
-        "select_scene",
-        "select_clip",
-        "select_device",
-        "show_view",
-        "hide_view",
-        "set_follow_song",
-        # Recording / performance
-        "set_session_record",
-        "trigger_session_record",
-        "set_arrangement_overdub",
-        "set_overdub",
-        "set_punch",
-        "set_record_mode",
-        "re_enable_automation",
-        "set_session_automation_record",
-        "set_clip_trigger_quantization",
-        "set_midi_recording_quantization",
-        # Deep clip editing
-        "create_arrangement_midi_clip",
-        "create_arrangement_audio_clip",
-        "add_notes_extended",
-        "set_clip_pitch",
-        "set_clip_warping",
-        "crop_clip",
-        "duplicate_clip_loop",
-        "set_clip_color",
-        "set_clip_launch_quantization",
-        "set_clip_launch_mode",
-        "set_clip_legato",
-        "set_clip_envelope",
-        "clear_clip_envelope",
-        # Cue points / groove / scale / master & returns
-        "jump_to_next_cue",
-        "jump_to_prev_cue",
-        "set_or_delete_cue",
-        "set_groove_amount",
-        "set_swing_amount",
-        "set_scale",
-        "set_master_volume",
-        "set_master_pan",
-        "set_return_volume",
-        "set_return_pan",
-        # Track routing / grouping
-        "set_track_input_routing",
-        "set_track_output_routing",
-        "set_track_monitoring",
-        "set_group_fold",
-        # Simpler sample range / warp + selective note editing
-        "set_simpler_sample_range",
-        "set_simpler_warp",
-        "remove_notes_range",
-        "transpose_clip_notes",
-    }
-)
-
-# Commands whose work on Live's main thread can take noticeably longer than the
-# default modifying-command budget (e.g. importing/decoding a large audio file).
-# They get a wider socket timeout so we don't give up before the Remote Script's
-# own queue does.
-LONG_RUNNING_COMMAND_TIMEOUTS: dict[str, float] = {
-    "create_audio_clip": 65.0,
-    "create_arrangement_audio_clip": 65.0,
+# Commands whose Remote Script handler is unusually slow (file I/O, decoding),
+# so they need more than the standard modifying budget.
+LONG_RUNNING_COMMAND_TIMEOUTS: dict[CommandName, float] = {
+    CommandName.CREATE_AUDIO_CLIP: 65.0,
+    CommandName.CREATE_ARRANGEMENT_AUDIO_CLIP: 65.0,
 }
 
 
@@ -227,10 +85,21 @@ class AbletonConnection:
             finally:
                 self.sock = None
 
-    def receive_full_response(self, sock: socket.socket, buffer_size: int = 8192) -> bytes:
-        """Receive the complete response, potentially in multiple chunks"""
+    def receive_full_response(
+        self, sock: socket.socket, buffer_size: int = 8192, timeout: float | None = None
+    ) -> bytes:
+        """Receive the complete response, potentially in multiple chunks.
+
+        ``timeout`` is the read budget in seconds. It must be threaded through
+        from the caller: this used to hardcode 15s, which silently overwrote the
+        per-command budget :meth:`send_command` had just set — so the 65s
+        allowance for slow file-decoding commands never applied and a large
+        audio import could be abandoned while Live was still working on it.
+        None leaves whatever the caller already set on the socket.
+        """
         chunks = []
-        sock.settimeout(15.0)  # Increased timeout for operations that might take longer
+        if timeout is not None:
+            sock.settimeout(timeout)
 
         try:
             while True:
@@ -275,7 +144,7 @@ class AbletonConnection:
             raise Exception("No data received")
 
     def send_command(
-        self, command_type: str, params: dict[str, Any] | None = None
+        self, command_type: CommandName, params: dict[str, Any] | None = None
     ) -> dict[str, Any]:
         """Send a command to Ableton and return the response"""
         if not self.sock and not self.connect():
@@ -298,10 +167,10 @@ class AbletonConnection:
                 timeout = MODIFYING_TIMEOUT
             else:
                 timeout = DEFAULT_TIMEOUT
-            self.sock.settimeout(timeout)
 
-            # Receive the response
-            response_data = self.receive_full_response(self.sock)
+            # Receive the response under that budget (see receive_full_response:
+            # passing it through is what makes the budget take effect).
+            response_data = self.receive_full_response(self.sock, timeout=timeout)
             logger.info(f"Received {len(response_data)} bytes of data")
 
             # Parse the response
@@ -422,7 +291,7 @@ def get_ableton_connection() -> AbletonConnection:
     return _ableton_connection
 
 
-def _send(command_type: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+def _send(command_type: CommandName, params: dict[str, Any] | None = None) -> dict[str, Any]:
     """Send a command over the shared persistent Ableton connection.
 
     Thin wrapper so tools don't each repeat the get-connection/send-command
@@ -439,7 +308,7 @@ def _log_capability_handshake() -> None:
     shows up as "Unknown command" mid-session.
     """
     try:
-        caps = _send("get_capabilities")
+        caps = _send(CommandName.GET_CAPABILITIES)
     except Exception as e:
         logger.debug(f"Capability handshake skipped: {e}")
         return
@@ -472,7 +341,7 @@ def _log_capability_handshake() -> None:
 def get_session_info(ctx: Context) -> str:
     """Get detailed information about the current Ableton session"""
     try:
-        result = _send("get_session_info")
+        result = _send(CommandName.GET_SESSION_INFO)
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting session info from Ableton: {str(e)}")
@@ -488,7 +357,7 @@ def get_track_info(ctx: Context, track_index: int) -> str:
     - track_index: The index of the track to get information about
     """
     try:
-        result = _send("get_track_info", {"track_index": track_index})
+        result = _send(CommandName.GET_TRACK_INFO, {"track_index": track_index})
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting track info from Ableton: {str(e)}")
@@ -504,7 +373,7 @@ def create_midi_track(ctx: Context, index: int = -1) -> str:
     - index: The index to insert the track at (-1 = end of list)
     """
     try:
-        result = _send("create_midi_track", {"index": index})
+        result = _send(CommandName.CREATE_MIDI_TRACK, {"index": index})
         return f"Created new MIDI track: {result.get('name', 'unknown')}"
     except Exception as e:
         logger.error(f"Error creating MIDI track: {str(e)}")
@@ -521,7 +390,7 @@ def set_track_name(ctx: Context, track_index: int, name: str) -> str:
     - name: The new name for the track
     """
     try:
-        result = _send("set_track_name", {"track_index": track_index, "name": name})
+        result = _send(CommandName.SET_TRACK_NAME, {"track_index": track_index, "name": name})
         return f"Renamed track to: {result.get('name', name)}"
     except Exception as e:
         logger.error(f"Error setting track name: {str(e)}")
@@ -540,7 +409,8 @@ def create_clip(ctx: Context, track_index: int, clip_index: int, length: float =
     """
     try:
         _send(
-            "create_clip", {"track_index": track_index, "clip_index": clip_index, "length": length}
+            CommandName.CREATE_CLIP,
+            {"track_index": track_index, "clip_index": clip_index, "length": length},
         )
         return (
             f"Created new clip at track {track_index}, slot {clip_index} with length {length} beats"
@@ -567,7 +437,7 @@ def create_audio_clip(ctx: Context, track_index: int, clip_index: int, path: str
     """
     try:
         result = _send(
-            "create_audio_clip",
+            CommandName.CREATE_AUDIO_CLIP,
             {"track_index": track_index, "clip_index": clip_index, "path": path},
         )
         return f"Created audio clip '{result.get('name', 'clip')}' at track {track_index}, slot {clip_index} (length {result.get('length', '?')} beats)"
@@ -590,7 +460,7 @@ def add_notes_to_clip(
     """
     try:
         _send(
-            "add_notes_to_clip",
+            CommandName.ADD_NOTES_TO_CLIP,
             {"track_index": track_index, "clip_index": clip_index, "notes": notes},
         )
         return f"Added {len(notes)} notes to clip at track {track_index}, slot {clip_index}"
@@ -610,7 +480,10 @@ def set_clip_name(ctx: Context, track_index: int, clip_index: int, name: str) ->
     - name: The new name for the clip
     """
     try:
-        _send("set_clip_name", {"track_index": track_index, "clip_index": clip_index, "name": name})
+        _send(
+            CommandName.SET_CLIP_NAME,
+            {"track_index": track_index, "clip_index": clip_index, "name": name},
+        )
         return f"Renamed clip at track {track_index}, slot {clip_index} to '{name}'"
     except Exception as e:
         logger.error(f"Error setting clip name: {str(e)}")
@@ -626,7 +499,7 @@ def set_tempo(ctx: Context, tempo: float) -> str:
     - tempo: The new tempo in BPM
     """
     try:
-        _send("set_tempo", {"tempo": tempo})
+        _send(CommandName.SET_TEMPO, {"tempo": tempo})
         return f"Set tempo to {tempo} BPM"
     except Exception as e:
         logger.error(f"Error setting tempo: {str(e)}")
@@ -643,7 +516,7 @@ def load_instrument_or_effect(ctx: Context, track_index: int, uri: str) -> str:
     - uri: The URI of the instrument or effect to load (e.g., 'query:Synths#Instrument%20Rack:Bass:FileId_5116')
     """
     try:
-        result = _send("load_browser_item", {"track_index": track_index, "item_uri": uri})
+        result = _send(CommandName.LOAD_BROWSER_ITEM, {"track_index": track_index, "item_uri": uri})
 
         # Check if the instrument was loaded successfully
         if result.get("loaded", False):
@@ -670,7 +543,7 @@ def fire_clip(ctx: Context, track_index: int, clip_index: int) -> str:
     - clip_index: The index of the clip slot containing the clip
     """
     try:
-        _send("fire_clip", {"track_index": track_index, "clip_index": clip_index})
+        _send(CommandName.FIRE_CLIP, {"track_index": track_index, "clip_index": clip_index})
         return f"Started playing clip at track {track_index}, slot {clip_index}"
     except Exception as e:
         logger.error(f"Error firing clip: {str(e)}")
@@ -687,7 +560,7 @@ def stop_clip(ctx: Context, track_index: int, clip_index: int) -> str:
     - clip_index: The index of the clip slot containing the clip
     """
     try:
-        _send("stop_clip", {"track_index": track_index, "clip_index": clip_index})
+        _send(CommandName.STOP_CLIP, {"track_index": track_index, "clip_index": clip_index})
         return f"Stopped clip at track {track_index}, slot {clip_index}"
     except Exception as e:
         logger.error(f"Error stopping clip: {str(e)}")
@@ -698,7 +571,7 @@ def stop_clip(ctx: Context, track_index: int, clip_index: int) -> str:
 def start_playback(ctx: Context) -> str:
     """Start playing the Ableton session."""
     try:
-        _send("start_playback")
+        _send(CommandName.START_PLAYBACK)
         return "Started playback"
     except Exception as e:
         logger.error(f"Error starting playback: {str(e)}")
@@ -709,7 +582,7 @@ def start_playback(ctx: Context) -> str:
 def stop_playback(ctx: Context) -> str:
     """Stop playing the Ableton session."""
     try:
-        _send("stop_playback")
+        _send(CommandName.STOP_PLAYBACK)
         return "Stopped playback"
     except Exception as e:
         logger.error(f"Error stopping playback: {str(e)}")
@@ -725,7 +598,7 @@ def get_browser_tree(ctx: Context, category_type: BrowserCategory = BrowserCateg
     - category_type: Which browser section to walk ('all' for every section)
     """
     try:
-        result = _send("get_browser_tree", {"category_type": category_type.value})
+        result = _send(CommandName.GET_BROWSER_TREE, {"category_type": category_type.value})
 
         # Check if we got any categories
         if "available_categories" in result and len(result.get("categories", [])) == 0:
@@ -795,7 +668,7 @@ def get_browser_items_at_path(ctx: Context, path: str, limit: int | None = None)
     - limit: Optional maximum number of items to return
     """
     try:
-        result = _send("get_browser_items_at_path", {"path": path, "limit": limit})
+        result = _send(CommandName.GET_BROWSER_ITEMS_AT_PATH, {"path": path, "limit": limit})
 
         # Check if there was an error with available categories
         if "error" in result and "available_categories" in result:
@@ -837,13 +710,15 @@ def load_drum_kit(ctx: Context, track_index: int, rack_uri: str, kit_path: str) 
     """
     try:
         # Step 1: Load the drum rack
-        result = _send("load_browser_item", {"track_index": track_index, "item_uri": rack_uri})
+        result = _send(
+            CommandName.LOAD_BROWSER_ITEM, {"track_index": track_index, "item_uri": rack_uri}
+        )
 
         if not result.get("loaded", False):
             return f"Failed to load drum rack with URI '{rack_uri}'"
 
         # Step 2: Get the drum kit items at the specified path
-        kit_result = _send("get_browser_items_at_path", {"path": kit_path})
+        kit_result = _send(CommandName.GET_BROWSER_ITEMS_AT_PATH, {"path": kit_path})
 
         if "error" in kit_result:
             return f"Loaded drum rack but failed to find drum kit: {kit_result.get('error')}"
@@ -857,7 +732,7 @@ def load_drum_kit(ctx: Context, track_index: int, rack_uri: str, kit_path: str) 
 
         # Step 4: Load the first loadable kit
         kit_uri = loadable_kits[0].get("uri")
-        _send("load_browser_item", {"track_index": track_index, "item_uri": kit_uri})
+        _send(CommandName.LOAD_BROWSER_ITEM, {"track_index": track_index, "item_uri": kit_uri})
 
         return f"Loaded drum rack and kit '{loadable_kits[0].get('name')}' on track {track_index}"
     except Exception as e:
@@ -872,7 +747,7 @@ def load_drum_kit(ctx: Context, track_index: int, rack_uri: str, kit_path: str) 
 def switch_to_arrangement_view(ctx: Context) -> str:
     """Switch Ableton's main window to the Arrangement view."""
     try:
-        _send("switch_to_arrangement_view")
+        _send(CommandName.SWITCH_TO_ARRANGEMENT_VIEW)
         return "Switched to Arrangement view"
     except Exception as e:
         logger.error(f"Error switching to arrangement view: {str(e)}")
@@ -888,7 +763,7 @@ def set_arrangement_time(ctx: Context, time: float) -> str:
     - time: Position in beats from the start of the arrangement (e.g. 8.0 = bar 3 in 4/4)
     """
     try:
-        result = _send("set_current_song_time", {"time": time})
+        result = _send(CommandName.SET_CURRENT_SONG_TIME, {"time": time})
         return f"Playhead moved to beat {result.get('current_song_time', time)}"
     except Exception as e:
         logger.error(f"Error setting arrangement time: {str(e)}")
@@ -906,7 +781,7 @@ def get_arrangement_clips(ctx: Context, track_index: int) -> str:
     - track_index: The index of the track to inspect
     """
     try:
-        result = _send("get_arrangement_clips", {"track_index": track_index})
+        result = _send(CommandName.GET_ARRANGEMENT_CLIPS, {"track_index": track_index})
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting arrangement clips: {str(e)}")
@@ -937,7 +812,7 @@ def duplicate_to_arrangement(
     """
     try:
         result = _send(
-            "duplicate_session_clip_to_arrangement",
+            CommandName.DUPLICATE_SESSION_CLIP_TO_ARRANGEMENT,
             {
                 "track_index": track_index,
                 "clip_index": clip_index,
@@ -968,7 +843,7 @@ def set_track_volume(ctx: Context, track_index: int, value: float) -> str:
     - value: Normalized volume 0.0-1.0 (0.85 ~= 0 dB, 1.0 = +6 dB)
     """
     try:
-        result = _send("set_track_volume", {"track_index": track_index, "value": value})
+        result = _send(CommandName.SET_TRACK_VOLUME, {"track_index": track_index, "value": value})
         return f"Set track {track_index} volume to {result.get('volume', value):.3f}"
     except Exception as e:
         logger.error(f"Error setting track volume: {str(e)}")
@@ -985,7 +860,7 @@ def set_track_pan(ctx: Context, track_index: int, pan: float) -> str:
     - pan: Pan position from -1.0 (hard left) to 1.0 (hard right); 0.0 = center
     """
     try:
-        result = _send("set_track_pan", {"track_index": track_index, "pan": pan})
+        result = _send(CommandName.SET_TRACK_PAN, {"track_index": track_index, "pan": pan})
         return f"Set track {track_index} pan to {result.get('panning', pan):.3f}"
     except Exception as e:
         logger.error(f"Error setting track pan: {str(e)}")
@@ -1004,7 +879,7 @@ def set_track_send(ctx: Context, track_index: int, send_index: int, value: float
     """
     try:
         result = _send(
-            "set_track_send",
+            CommandName.SET_TRACK_SEND,
             {"track_index": track_index, "send_index": send_index, "value": value},
         )
         return f"Set track {track_index} send {send_index} to {result.get('value', value):.3f}"
@@ -1023,7 +898,7 @@ def set_track_mute(ctx: Context, track_index: int, mute: bool = True) -> str:
     - mute: True to mute, False to unmute
     """
     try:
-        _send("set_track_mute", {"track_index": track_index, "mute": mute})
+        _send(CommandName.SET_TRACK_MUTE, {"track_index": track_index, "mute": mute})
         return f"{'Muted' if mute else 'Unmuted'} track {track_index}"
     except Exception as e:
         logger.error(f"Error setting track mute: {str(e)}")
@@ -1040,7 +915,7 @@ def set_track_solo(ctx: Context, track_index: int, solo: bool = True) -> str:
     - solo: True to solo, False to unsolo
     """
     try:
-        _send("set_track_solo", {"track_index": track_index, "solo": solo})
+        _send(CommandName.SET_TRACK_SOLO, {"track_index": track_index, "solo": solo})
         return f"{'Soloed' if solo else 'Unsoloed'} track {track_index}"
     except Exception as e:
         logger.error(f"Error setting track solo: {str(e)}")
@@ -1057,7 +932,7 @@ def set_track_arm(ctx: Context, track_index: int, arm: bool = True) -> str:
     - arm: True to arm, False to disarm
     """
     try:
-        _send("set_track_arm", {"track_index": track_index, "arm": arm})
+        _send(CommandName.SET_TRACK_ARM, {"track_index": track_index, "arm": arm})
         return f"{'Armed' if arm else 'Disarmed'} track {track_index}"
     except Exception as e:
         logger.error(f"Error setting track arm: {str(e)}")
@@ -1074,7 +949,7 @@ def set_track_color(ctx: Context, track_index: int, color: int) -> str:
     - color: Color as a packed 0xRRGGBB integer (e.g. 0xFF0000 = red)
     """
     try:
-        _send("set_track_color", {"track_index": track_index, "color": color})
+        _send(CommandName.SET_TRACK_COLOR, {"track_index": track_index, "color": color})
         return f"Set track {track_index} color to #{color & 0xFFFFFF:06X}"
     except Exception as e:
         logger.error(f"Error setting track color: {str(e)}")
@@ -1098,7 +973,8 @@ def get_device_parameters(ctx: Context, track_index: int, device_index: int) -> 
     """
     try:
         result = _send(
-            "get_device_parameters", {"track_index": track_index, "device_index": device_index}
+            CommandName.GET_DEVICE_PARAMETERS,
+            {"track_index": track_index, "device_index": device_index},
         )
         return json.dumps(result, indent=2)
     except Exception as e:
@@ -1125,7 +1001,7 @@ def set_device_parameter(
     """
     try:
         result = _send(
-            "set_device_parameter",
+            CommandName.SET_DEVICE_PARAMETER,
             {
                 "track_index": track_index,
                 "device_index": device_index,
@@ -1157,7 +1033,7 @@ def set_device_parameter_by_name(
     """
     try:
         result = _send(
-            "set_device_parameter_by_name",
+            CommandName.SET_DEVICE_PARAMETER_BY_NAME,
             {
                 "track_index": track_index,
                 "device_index": device_index,
@@ -1184,7 +1060,9 @@ def delete_device(ctx: Context, track_index: int, device_index: int) -> str:
     - device_index: The index of the device to delete
     """
     try:
-        result = _send("delete_device", {"track_index": track_index, "device_index": device_index})
+        result = _send(
+            CommandName.DELETE_DEVICE, {"track_index": track_index, "device_index": device_index}
+        )
         return f"Deleted device '{result.get('deleted_device', '')}' from track {track_index}"
     except Exception as e:
         logger.error(f"Error deleting device: {str(e)}")
@@ -1203,7 +1081,7 @@ def create_audio_track(ctx: Context, index: int = -1) -> str:
     - index: The index to insert the track at (-1 = end of list)
     """
     try:
-        result = _send("create_audio_track", {"index": index})
+        result = _send(CommandName.CREATE_AUDIO_TRACK, {"index": index})
         return f"Created audio track: {result.get('name', 'unknown')}"
     except Exception as e:
         logger.error(f"Error creating audio track: {str(e)}")
@@ -1214,7 +1092,7 @@ def create_audio_track(ctx: Context, index: int = -1) -> str:
 def create_return_track(ctx: Context) -> str:
     """Create a new return track."""
     try:
-        result = _send("create_return_track")
+        result = _send(CommandName.CREATE_RETURN_TRACK)
         return f"Created return track: {result.get('name', 'unknown')}"
     except Exception as e:
         logger.error(f"Error creating return track: {str(e)}")
@@ -1230,7 +1108,7 @@ def delete_track(ctx: Context, track_index: int) -> str:
     - track_index: The index of the track to delete
     """
     try:
-        result = _send("delete_track", {"track_index": track_index})
+        result = _send(CommandName.DELETE_TRACK, {"track_index": track_index})
         return f"Deleted track '{result.get('deleted_track', '')}'"
     except Exception as e:
         logger.error(f"Error deleting track: {str(e)}")
@@ -1246,7 +1124,7 @@ def duplicate_track(ctx: Context, track_index: int) -> str:
     - track_index: The index of the track to duplicate
     """
     try:
-        result = _send("duplicate_track", {"track_index": track_index})
+        result = _send(CommandName.DUPLICATE_TRACK, {"track_index": track_index})
         return f"Duplicated track {track_index} -> '{result.get('name', '')}' at index {result.get('new_index')}"
     except Exception as e:
         logger.error(f"Error duplicating track: {str(e)}")
@@ -1266,7 +1144,9 @@ def get_clip_notes(ctx: Context, track_index: int, clip_index: int) -> str:
     - clip_index: The index of the clip slot
     """
     try:
-        result = _send("get_clip_notes", {"track_index": track_index, "clip_index": clip_index})
+        result = _send(
+            CommandName.GET_CLIP_NOTES, {"track_index": track_index, "clip_index": clip_index}
+        )
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting clip notes: {str(e)}")
@@ -1283,7 +1163,7 @@ def remove_clip_notes(ctx: Context, track_index: int, clip_index: int) -> str:
     - clip_index: The index of the clip slot
     """
     try:
-        _send("remove_clip_notes", {"track_index": track_index, "clip_index": clip_index})
+        _send(CommandName.REMOVE_CLIP_NOTES, {"track_index": track_index, "clip_index": clip_index})
         return f"Cleared notes in clip at track {track_index}, slot {clip_index}"
     except Exception as e:
         logger.error(f"Error removing clip notes: {str(e)}")
@@ -1311,7 +1191,7 @@ def set_clip_loop(
     """
     try:
         result = _send(
-            "set_clip_loop",
+            CommandName.SET_CLIP_LOOP,
             {
                 "track_index": track_index,
                 "clip_index": clip_index,
@@ -1341,7 +1221,7 @@ def duplicate_clip(ctx: Context, track_index: int, clip_index: int, target_clip_
     """
     try:
         _send(
-            "duplicate_clip",
+            CommandName.DUPLICATE_CLIP,
             {
                 "track_index": track_index,
                 "clip_index": clip_index,
@@ -1364,7 +1244,7 @@ def delete_clip(ctx: Context, track_index: int, clip_index: int) -> str:
     - clip_index: The index of the clip slot
     """
     try:
-        _send("delete_clip", {"track_index": track_index, "clip_index": clip_index})
+        _send(CommandName.DELETE_CLIP, {"track_index": track_index, "clip_index": clip_index})
         return f"Deleted clip at track {track_index}, slot {clip_index}"
     except Exception as e:
         logger.error(f"Error deleting clip: {str(e)}")
@@ -1391,7 +1271,7 @@ def quantize_clip(
     """
     try:
         _send(
-            "quantize_clip",
+            CommandName.QUANTIZE_CLIP,
             {
                 "track_index": track_index,
                 "clip_index": clip_index,
@@ -1417,7 +1297,7 @@ def set_clip_gain(ctx: Context, track_index: int, clip_index: int, gain: float) 
     """
     try:
         result = _send(
-            "set_clip_gain",
+            CommandName.SET_CLIP_GAIN,
             {"track_index": track_index, "clip_index": clip_index, "gain": gain},
         )
         return f"Set clip gain to {result.get('gain', gain):.3f}"
@@ -1433,7 +1313,7 @@ def set_clip_gain(ctx: Context, track_index: int, clip_index: int, gain: float) 
 def get_scenes(ctx: Context) -> str:
     """List all scenes with their name, tempo, and whether they're empty."""
     try:
-        result = _send("get_scenes")
+        result = _send(CommandName.GET_SCENES)
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting scenes: {str(e)}")
@@ -1449,7 +1329,7 @@ def create_scene(ctx: Context, index: int = -1) -> str:
     - index: The index to insert the scene at (-1 = end of list)
     """
     try:
-        result = _send("create_scene", {"index": index})
+        result = _send(CommandName.CREATE_SCENE, {"index": index})
         return f"Created scene at index {result.get('index')}"
     except Exception as e:
         logger.error(f"Error creating scene: {str(e)}")
@@ -1465,7 +1345,7 @@ def delete_scene(ctx: Context, scene_index: int) -> str:
     - scene_index: The index of the scene to delete
     """
     try:
-        _send("delete_scene", {"scene_index": scene_index})
+        _send(CommandName.DELETE_SCENE, {"scene_index": scene_index})
         return f"Deleted scene {scene_index}"
     except Exception as e:
         logger.error(f"Error deleting scene: {str(e)}")
@@ -1481,7 +1361,7 @@ def fire_scene(ctx: Context, scene_index: int) -> str:
     - scene_index: The index of the scene to fire
     """
     try:
-        _send("fire_scene", {"scene_index": scene_index})
+        _send(CommandName.FIRE_SCENE, {"scene_index": scene_index})
         return f"Fired scene {scene_index}"
     except Exception as e:
         logger.error(f"Error firing scene: {str(e)}")
@@ -1498,7 +1378,7 @@ def set_scene_name(ctx: Context, scene_index: int, name: str) -> str:
     - name: The new scene name
     """
     try:
-        _send("set_scene_name", {"scene_index": scene_index, "name": name})
+        _send(CommandName.SET_SCENE_NAME, {"scene_index": scene_index, "name": name})
         return f"Renamed scene {scene_index} to '{name}'"
     except Exception as e:
         logger.error(f"Error setting scene name: {str(e)}")
@@ -1515,7 +1395,7 @@ def set_scene_tempo(ctx: Context, scene_index: int, tempo: float) -> str:
     - tempo: The tempo in BPM to apply when the scene is fired
     """
     try:
-        _send("set_scene_tempo", {"scene_index": scene_index, "tempo": tempo})
+        _send(CommandName.SET_SCENE_TEMPO, {"scene_index": scene_index, "tempo": tempo})
         return f"Set scene {scene_index} tempo to {tempo} BPM"
     except Exception as e:
         logger.error(f"Error setting scene tempo: {str(e)}")
@@ -1529,7 +1409,7 @@ def set_scene_tempo(ctx: Context, scene_index: int, tempo: float) -> str:
 def undo(ctx: Context) -> str:
     """Undo the last action in Live."""
     try:
-        _send("undo")
+        _send(CommandName.UNDO)
         return "Undid last action"
     except Exception as e:
         logger.error(f"Error undoing: {str(e)}")
@@ -1540,7 +1420,7 @@ def undo(ctx: Context) -> str:
 def redo(ctx: Context) -> str:
     """Redo the last undone action in Live."""
     try:
-        _send("redo")
+        _send(CommandName.REDO)
         return "Redid last action"
     except Exception as e:
         logger.error(f"Error redoing: {str(e)}")
@@ -1556,7 +1436,7 @@ def set_metronome(ctx: Context, on: bool = True) -> str:
     - on: True to enable the metronome, False to disable
     """
     try:
-        result = _send("set_metronome", {"on": on})
+        result = _send(CommandName.SET_METRONOME, {"on": on})
         return f"Metronome {'on' if result.get('metronome') else 'off'}"
     except Exception as e:
         logger.error(f"Error setting metronome: {str(e)}")
@@ -1577,7 +1457,7 @@ def set_loop(
     """
     try:
         result = _send(
-            "set_loop",
+            CommandName.SET_LOOP,
             {"loop_start": loop_start, "loop_length": loop_length, "enabled": enabled},
         )
         return (
@@ -1593,7 +1473,7 @@ def set_loop(
 def stop_all_clips(ctx: Context) -> str:
     """Stop all currently playing Session clips."""
     try:
-        _send("stop_all_clips")
+        _send(CommandName.STOP_ALL_CLIPS)
         return "Stopped all clips"
     except Exception as e:
         logger.error(f"Error stopping all clips: {str(e)}")
@@ -1604,7 +1484,7 @@ def stop_all_clips(ctx: Context) -> str:
 def capture_midi(ctx: Context) -> str:
     """Capture recently played MIDI into a clip (Live's Capture MIDI feature)."""
     try:
-        _send("capture_midi")
+        _send(CommandName.CAPTURE_MIDI)
         return "Captured MIDI"
     except Exception as e:
         logger.error(f"Error capturing MIDI: {str(e)}")
@@ -1621,7 +1501,7 @@ def set_time_signature(ctx: Context, numerator: int = 4, denominator: int = 4) -
     - denominator: Beat unit (e.g. 4 = quarter, 8 = eighth)
     """
     try:
-        _send("set_time_signature", {"numerator": numerator, "denominator": denominator})
+        _send(CommandName.SET_TIME_SIGNATURE, {"numerator": numerator, "denominator": denominator})
         return f"Set time signature to {numerator}/{denominator}"
     except Exception as e:
         logger.error(f"Error setting time signature: {str(e)}")
@@ -1642,7 +1522,7 @@ def get_simpler_info(ctx: Context, track_index: int, device_index: int) -> str:
     """
     try:
         result = _send(
-            "get_simpler_info", {"track_index": track_index, "device_index": device_index}
+            CommandName.GET_SIMPLER_INFO, {"track_index": track_index, "device_index": device_index}
         )
         return json.dumps(result, indent=2)
     except Exception as e:
@@ -1664,7 +1544,7 @@ def set_simpler_playback_mode(
     """
     try:
         _send(
-            "set_simpler_playback_mode",
+            CommandName.SET_SIMPLER_PLAYBACK_MODE,
             {"track_index": track_index, "device_index": device_index, "mode": mode.live_value},
         )
         return f"Set Simpler playback mode to {mode}"
@@ -1695,7 +1575,7 @@ def slice_sample(
     """
     try:
         result = _send(
-            "slice_sample",
+            CommandName.SLICE_SAMPLE,
             {
                 "track_index": track_index,
                 "device_index": device_index,
@@ -1722,7 +1602,7 @@ def add_slice(ctx: Context, track_index: int, device_index: int, slice_time: int
     """
     try:
         result = _send(
-            "add_slice",
+            CommandName.ADD_SLICE,
             {"track_index": track_index, "device_index": device_index, "slice_time": slice_time},
         )
         return f"Added slice; now {result.get('slice_count', '?')} slices"
@@ -1743,7 +1623,7 @@ def remove_slice(ctx: Context, track_index: int, device_index: int, slice_time: 
     """
     try:
         result = _send(
-            "remove_slice",
+            CommandName.REMOVE_SLICE,
             {"track_index": track_index, "device_index": device_index, "slice_time": slice_time},
         )
         return f"Removed slice; now {result.get('slice_count', '?')} slices"
@@ -1762,7 +1642,7 @@ def clear_slices(ctx: Context, track_index: int, device_index: int) -> str:
     - device_index: The index of the Simpler device
     """
     try:
-        _send("clear_slices", {"track_index": track_index, "device_index": device_index})
+        _send(CommandName.CLEAR_SLICES, {"track_index": track_index, "device_index": device_index})
         return "Cleared all slices"
     except Exception as e:
         logger.error(f"Error clearing slices: {str(e)}")
@@ -1781,7 +1661,7 @@ def set_sample_gain(ctx: Context, track_index: int, device_index: int, gain: flo
     """
     try:
         result = _send(
-            "set_sample_gain",
+            CommandName.SET_SAMPLE_GAIN,
             {"track_index": track_index, "device_index": device_index, "gain": gain},
         )
         return f"Set sample gain to {result.get('gain', gain):.3f}"
@@ -1804,7 +1684,7 @@ def get_rack_chains(ctx: Context, track_index: int, device_index: int) -> str:
     """
     try:
         result = _send(
-            "get_rack_chains", {"track_index": track_index, "device_index": device_index}
+            CommandName.GET_RACK_CHAINS, {"track_index": track_index, "device_index": device_index}
         )
         return json.dumps(result, indent=2)
     except Exception as e:
@@ -1822,7 +1702,9 @@ def get_drum_pads(ctx: Context, track_index: int, device_index: int) -> str:
     - device_index: The index of the drum rack device on that track
     """
     try:
-        result = _send("get_drum_pads", {"track_index": track_index, "device_index": device_index})
+        result = _send(
+            CommandName.GET_DRUM_PADS, {"track_index": track_index, "device_index": device_index}
+        )
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting drum pads: {str(e)}")
@@ -1844,7 +1726,7 @@ def set_chain_mute(
     """
     try:
         _send(
-            "set_chain_mute",
+            CommandName.SET_CHAIN_MUTE,
             {
                 "track_index": track_index,
                 "device_index": device_index,
@@ -1873,7 +1755,7 @@ def set_chain_solo(
     """
     try:
         _send(
-            "set_chain_solo",
+            CommandName.SET_CHAIN_SOLO,
             {
                 "track_index": track_index,
                 "device_index": device_index,
@@ -1902,7 +1784,7 @@ def set_chain_name(
     """
     try:
         _send(
-            "set_chain_name",
+            CommandName.SET_CHAIN_NAME,
             {
                 "track_index": track_index,
                 "device_index": device_index,
@@ -1931,7 +1813,7 @@ def set_chain_color(
     """
     try:
         _send(
-            "set_chain_color",
+            CommandName.SET_CHAIN_COLOR,
             {
                 "track_index": track_index,
                 "device_index": device_index,
@@ -1960,7 +1842,7 @@ def set_chain_volume(
     """
     try:
         result = _send(
-            "set_chain_volume",
+            CommandName.SET_CHAIN_VOLUME,
             {
                 "track_index": track_index,
                 "device_index": device_index,
@@ -1989,7 +1871,7 @@ def set_chain_pan(
     """
     try:
         result = _send(
-            "set_chain_pan",
+            CommandName.SET_CHAIN_PAN,
             {
                 "track_index": track_index,
                 "device_index": device_index,
@@ -2018,7 +1900,7 @@ def set_drum_pad_mute(
     """
     try:
         result = _send(
-            "set_drum_pad_mute",
+            CommandName.SET_DRUM_PAD_MUTE,
             {
                 "track_index": track_index,
                 "device_index": device_index,
@@ -2047,7 +1929,7 @@ def set_drum_pad_solo(
     """
     try:
         result = _send(
-            "set_drum_pad_solo",
+            CommandName.SET_DRUM_PAD_SOLO,
             {
                 "track_index": track_index,
                 "device_index": device_index,
@@ -2071,7 +1953,9 @@ def randomize_macros(ctx: Context, track_index: int, device_index: int) -> str:
     - device_index: The index of the rack device
     """
     try:
-        _send("randomize_macros", {"track_index": track_index, "device_index": device_index})
+        _send(
+            CommandName.RANDOMIZE_MACROS, {"track_index": track_index, "device_index": device_index}
+        )
         return f"Randomized macros of device {device_index} on track {track_index}"
     except Exception as e:
         logger.error(f"Error randomizing macros: {str(e)}")
@@ -2088,7 +1972,9 @@ def get_variations(ctx: Context, track_index: int, device_index: int) -> str:
     - device_index: The index of the rack device
     """
     try:
-        result = _send("get_variations", {"track_index": track_index, "device_index": device_index})
+        result = _send(
+            CommandName.GET_VARIATIONS, {"track_index": track_index, "device_index": device_index}
+        )
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting variations: {str(e)}")
@@ -2106,7 +1992,7 @@ def store_variation(ctx: Context, track_index: int, device_index: int) -> str:
     """
     try:
         result = _send(
-            "store_variation", {"track_index": track_index, "device_index": device_index}
+            CommandName.STORE_VARIATION, {"track_index": track_index, "device_index": device_index}
         )
         return f"Stored variation; now {result.get('variation_count', '?')} variations"
     except Exception as e:
@@ -2128,7 +2014,7 @@ def recall_variation(
     """
     try:
         _send(
-            "recall_variation",
+            CommandName.RECALL_VARIATION,
             {
                 "track_index": track_index,
                 "device_index": device_index,
@@ -2155,7 +2041,7 @@ def delete_variation(
     """
     try:
         _send(
-            "delete_variation",
+            CommandName.DELETE_VARIATION,
             {
                 "track_index": track_index,
                 "device_index": device_index,
@@ -2187,7 +2073,7 @@ def load_sample_to_device(
     """
     try:
         result = _send(
-            "load_sample_to_device",
+            CommandName.LOAD_SAMPLE_TO_DEVICE,
             {"track_index": track_index, "device_index": device_index, "sample_uri": sample_uri},
         )
         return f"Loaded '{result.get('item_name', 'sample')}' into device {device_index}"
@@ -2205,7 +2091,7 @@ def preview_browser_item(ctx: Context, uri: str) -> str:
     - uri: The browser URI of the item to preview
     """
     try:
-        result = _send("preview_browser_item", {"uri": uri})
+        result = _send(CommandName.PREVIEW_BROWSER_ITEM, {"uri": uri})
         return f"Previewing '{result.get('previewing', uri)}'"
     except Exception as e:
         logger.error(f"Error previewing browser item: {str(e)}")
@@ -2216,7 +2102,7 @@ def preview_browser_item(ctx: Context, uri: str) -> str:
 def stop_preview(ctx: Context) -> str:
     """Stop the browser preview started by preview_browser_item."""
     try:
-        _send("stop_preview")
+        _send(CommandName.STOP_PREVIEW)
         return "Stopped preview"
     except Exception as e:
         logger.error(f"Error stopping preview: {str(e)}")
@@ -2235,7 +2121,7 @@ def select_track(ctx: Context, track_index: int) -> str:
     - track_index: The index of the track to select
     """
     try:
-        result = _send("select_track", {"track_index": track_index})
+        result = _send(CommandName.SELECT_TRACK, {"track_index": track_index})
         return f"Selected track '{result.get('selected_track', track_index)}'"
     except Exception as e:
         logger.error(f"Error selecting track: {str(e)}")
@@ -2251,7 +2137,7 @@ def select_scene(ctx: Context, scene_index: int) -> str:
     - scene_index: The index of the scene to select
     """
     try:
-        result = _send("select_scene", {"scene_index": scene_index})
+        result = _send(CommandName.SELECT_SCENE, {"scene_index": scene_index})
         return f"Selected scene '{result.get('selected_scene', scene_index)}'"
     except Exception as e:
         logger.error(f"Error selecting scene: {str(e)}")
@@ -2268,7 +2154,7 @@ def select_clip(ctx: Context, track_index: int, clip_index: int) -> str:
     - clip_index: The index of the clip slot
     """
     try:
-        _send("select_clip", {"track_index": track_index, "clip_index": clip_index})
+        _send(CommandName.SELECT_CLIP, {"track_index": track_index, "clip_index": clip_index})
         return f"Selected clip at track {track_index}, slot {clip_index}"
     except Exception as e:
         logger.error(f"Error selecting clip: {str(e)}")
@@ -2285,7 +2171,9 @@ def select_device(ctx: Context, track_index: int, device_index: int) -> str:
     - device_index: The index of the device
     """
     try:
-        result = _send("select_device", {"track_index": track_index, "device_index": device_index})
+        result = _send(
+            CommandName.SELECT_DEVICE, {"track_index": track_index, "device_index": device_index}
+        )
         return f"Selected device '{result.get('device_name', device_index)}'"
     except Exception as e:
         logger.error(f"Error selecting device: {str(e)}")
@@ -2301,7 +2189,7 @@ def show_view(ctx: Context, view_name: ViewName) -> str:
     - view_name: The view to bring up
     """
     try:
-        _send("show_view", {"view_name": view_name.value})
+        _send(CommandName.SHOW_VIEW, {"view_name": view_name.value})
         return f"Showed view '{view_name}'"
     except Exception as e:
         logger.error(f"Error showing view: {str(e)}")
@@ -2323,7 +2211,7 @@ def hide_view(ctx: Context, view_name: ViewName) -> str:
                 f"Error: '{view_name}' cannot be hidden. Hideable views: "
                 f"{', '.join(sorted(v.value for v in HIDEABLE_VIEWS))}"
             )
-        _send("hide_view", {"view_name": view_name.value})
+        _send(CommandName.HIDE_VIEW, {"view_name": view_name.value})
         return f"Hid view '{view_name}'"
     except Exception as e:
         logger.error(f"Error hiding view: {str(e)}")
@@ -2339,7 +2227,7 @@ def set_follow_song(ctx: Context, on: bool = True) -> str:
     - on: True to follow the playhead, False to stop following
     """
     try:
-        result = _send("set_follow_song", {"on": on})
+        result = _send(CommandName.SET_FOLLOW_SONG, {"on": on})
         return f"Follow {'on' if result.get('follow_song') else 'off'}"
     except Exception as e:
         logger.error(f"Error setting follow: {str(e)}")
@@ -2358,7 +2246,7 @@ def set_session_record(ctx: Context, on: bool = True) -> str:
     - on: True to enable, False to disable
     """
     try:
-        result = _send("set_session_record", {"on": on})
+        result = _send(CommandName.SET_SESSION_RECORD, {"on": on})
         return f"Session record {'on' if result.get('session_record') else 'off'}"
     except Exception as e:
         logger.error(f"Error setting session record: {str(e)}")
@@ -2374,7 +2262,7 @@ def trigger_session_record(ctx: Context, record_length: float = 0.0) -> str:
     - record_length: Fixed record length in beats; 0 = record until stopped
     """
     try:
-        _send("trigger_session_record", {"record_length": record_length})
+        _send(CommandName.TRIGGER_SESSION_RECORD, {"record_length": record_length})
         return "Triggered session record"
     except Exception as e:
         logger.error(f"Error triggering session record: {str(e)}")
@@ -2390,7 +2278,7 @@ def set_arrangement_overdub(ctx: Context, on: bool = True) -> str:
     - on: True to enable, False to disable
     """
     try:
-        result = _send("set_arrangement_overdub", {"on": on})
+        result = _send(CommandName.SET_ARRANGEMENT_OVERDUB, {"on": on})
         return f"Arrangement overdub {'on' if result.get('arrangement_overdub') else 'off'}"
     except Exception as e:
         logger.error(f"Error setting arrangement overdub: {str(e)}")
@@ -2406,7 +2294,7 @@ def set_overdub(ctx: Context, on: bool = True) -> str:
     - on: True to enable, False to disable
     """
     try:
-        result = _send("set_overdub", {"on": on})
+        result = _send(CommandName.SET_OVERDUB, {"on": on})
         return f"Overdub {'on' if result.get('overdub') else 'off'}"
     except Exception as e:
         logger.error(f"Error setting overdub: {str(e)}")
@@ -2423,7 +2311,7 @@ def set_punch(ctx: Context, punch_in: bool = True, punch_out: bool = True) -> st
     - punch_out: Enable punch-out
     """
     try:
-        _send("set_punch", {"punch_in": punch_in, "punch_out": punch_out})
+        _send(CommandName.SET_PUNCH, {"punch_in": punch_in, "punch_out": punch_out})
         return f"Punch in={punch_in}, out={punch_out}"
     except Exception as e:
         logger.error(f"Error setting punch: {str(e)}")
@@ -2439,7 +2327,7 @@ def set_record_mode(ctx: Context, on: bool = True) -> str:
     - on: True to arm recording, False to disarm
     """
     try:
-        result = _send("set_record_mode", {"on": on})
+        result = _send(CommandName.SET_RECORD_MODE, {"on": on})
         return f"Record mode {'on' if result.get('record_mode') else 'off'}"
     except Exception as e:
         logger.error(f"Error setting record mode: {str(e)}")
@@ -2450,7 +2338,7 @@ def set_record_mode(ctx: Context, on: bool = True) -> str:
 def re_enable_automation(ctx: Context) -> str:
     """Re-enable automation that was overridden by manual parameter changes."""
     try:
-        _send("re_enable_automation")
+        _send(CommandName.RE_ENABLE_AUTOMATION)
         return "Re-enabled automation"
     except Exception as e:
         logger.error(f"Error re-enabling automation: {str(e)}")
@@ -2466,7 +2354,7 @@ def set_session_automation_record(ctx: Context, on: bool = True) -> str:
     - on: True to enable, False to disable
     """
     try:
-        result = _send("set_session_automation_record", {"on": on})
+        result = _send(CommandName.SET_SESSION_AUTOMATION_RECORD, {"on": on})
         state = "on" if result.get("session_automation_record") else "off"
         return f"Session automation record {state}"
     except Exception as e:
@@ -2483,7 +2371,7 @@ def set_clip_trigger_quantization(ctx: Context, value: Quantization) -> str:
     - value: Grid to snap launches to, e.g. '1 bar', '1/4', '1/8T', or 'none'
     """
     try:
-        _send("set_clip_trigger_quantization", {"value": value.live_value})
+        _send(CommandName.SET_CLIP_TRIGGER_QUANTIZATION, {"value": value.live_value})
         return f"Set clip trigger quantization to {value}"
     except Exception as e:
         logger.error(f"Error setting clip trigger quantization: {str(e)}")
@@ -2499,7 +2387,7 @@ def set_midi_recording_quantization(ctx: Context, value: RecordingQuantization) 
     - value: Grid to record onto, e.g. '1/16', '1/8T', '1/16 + 1/16T', or 'none'
     """
     try:
-        _send("set_midi_recording_quantization", {"value": value.live_value})
+        _send(CommandName.SET_MIDI_RECORDING_QUANTIZATION, {"value": value.live_value})
         return f"Set MIDI recording quantization to {value}"
     except Exception as e:
         logger.error(f"Error setting MIDI recording quantization: {str(e)}")
@@ -2523,7 +2411,7 @@ def create_arrangement_midi_clip(
     """
     try:
         result = _send(
-            "create_arrangement_midi_clip",
+            CommandName.CREATE_ARRANGEMENT_MIDI_CLIP,
             {"track_index": track_index, "start_time": start_time, "length": length},
         )
         return f"Created arrangement MIDI clip '{result.get('name', '')}' at beat {start_time}"
@@ -2546,7 +2434,7 @@ def create_arrangement_audio_clip(
     """
     try:
         result = _send(
-            "create_arrangement_audio_clip",
+            CommandName.CREATE_ARRANGEMENT_AUDIO_CLIP,
             {"track_index": track_index, "path": path, "position": position},
         )
         return f"Placed audio clip '{result.get('name', '')}' at beat {position}"
@@ -2574,7 +2462,7 @@ def add_notes_extended(
     """
     try:
         result = _send(
-            "add_notes_extended",
+            CommandName.ADD_NOTES_EXTENDED,
             {"track_index": track_index, "clip_index": clip_index, "notes": notes},
         )
         return f"Added {result.get('note_count', len(notes))} notes (extended)"
@@ -2598,7 +2486,7 @@ def set_clip_pitch(
     """
     try:
         _send(
-            "set_clip_pitch",
+            CommandName.SET_CLIP_PITCH,
             {"track_index": track_index, "clip_index": clip_index, "coarse": coarse, "fine": fine},
         )
         return f"Set clip pitch to {coarse:+d} st, {fine:+.0f} cents"
@@ -2619,7 +2507,7 @@ def set_clip_warping(ctx: Context, track_index: int, clip_index: int, warping: b
     """
     try:
         _send(
-            "set_clip_warping",
+            CommandName.SET_CLIP_WARPING,
             {"track_index": track_index, "clip_index": clip_index, "warping": warping},
         )
         return f"Set clip warping to {warping}"
@@ -2638,7 +2526,7 @@ def crop_clip(ctx: Context, track_index: int, clip_index: int) -> str:
     - clip_index: The index of the clip slot
     """
     try:
-        _send("crop_clip", {"track_index": track_index, "clip_index": clip_index})
+        _send(CommandName.CROP_CLIP, {"track_index": track_index, "clip_index": clip_index})
         return f"Cropped clip at track {track_index}, slot {clip_index}"
     except Exception as e:
         logger.error(f"Error cropping clip: {str(e)}")
@@ -2656,7 +2544,7 @@ def duplicate_clip_loop(ctx: Context, track_index: int, clip_index: int) -> str:
     """
     try:
         result = _send(
-            "duplicate_clip_loop", {"track_index": track_index, "clip_index": clip_index}
+            CommandName.DUPLICATE_CLIP_LOOP, {"track_index": track_index, "clip_index": clip_index}
         )
         return f"Duplicated loop; new length {result.get('length', '?')} beats"
     except Exception as e:
@@ -2676,7 +2564,7 @@ def set_clip_color(ctx: Context, track_index: int, clip_index: int, color: int) 
     """
     try:
         _send(
-            "set_clip_color",
+            CommandName.SET_CLIP_COLOR,
             {"track_index": track_index, "clip_index": clip_index, "color": color},
         )
         return f"Set clip color to #{color & 0xFFFFFF:06X}"
@@ -2704,7 +2592,7 @@ def set_clip_launch_quantization(
     """
     try:
         _send(
-            "set_clip_launch_quantization",
+            CommandName.SET_CLIP_LAUNCH_QUANTIZATION,
             {"track_index": track_index, "clip_index": clip_index, "value": value.live_value},
         )
         return f"Set clip launch quantization to {value}"
@@ -2726,7 +2614,7 @@ def set_clip_launch_mode(ctx: Context, track_index: int, clip_index: int, value:
     """
     try:
         _send(
-            "set_clip_launch_mode",
+            CommandName.SET_CLIP_LAUNCH_MODE,
             {"track_index": track_index, "clip_index": clip_index, "value": value.live_value},
         )
         return f"Set clip launch mode to {value}"
@@ -2747,7 +2635,7 @@ def set_clip_legato(ctx: Context, track_index: int, clip_index: int, on: bool = 
     """
     try:
         _send(
-            "set_clip_legato",
+            CommandName.SET_CLIP_LEGATO,
             {"track_index": track_index, "clip_index": clip_index, "on": on},
         )
         return f"Set clip legato to {on}"
@@ -2780,7 +2668,7 @@ def set_clip_envelope(
     """
     try:
         result = _send(
-            "set_clip_envelope",
+            CommandName.SET_CLIP_ENVELOPE,
             {
                 "track_index": track_index,
                 "clip_index": clip_index,
@@ -2810,7 +2698,7 @@ def clear_clip_envelope(
     """
     try:
         _send(
-            "clear_clip_envelope",
+            CommandName.CLEAR_CLIP_ENVELOPE,
             {
                 "track_index": track_index,
                 "clip_index": clip_index,
@@ -2831,7 +2719,7 @@ def clear_clip_envelope(
 def get_cue_points(ctx: Context) -> str:
     """List the arrangement's cue points (locators) with their name and beat time."""
     try:
-        result = _send("get_cue_points")
+        result = _send(CommandName.GET_CUE_POINTS)
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting cue points: {str(e)}")
@@ -2842,7 +2730,7 @@ def get_cue_points(ctx: Context) -> str:
 def jump_to_next_cue(ctx: Context) -> str:
     """Move the playhead to the next cue point (locator)."""
     try:
-        _send("jump_to_next_cue")
+        _send(CommandName.JUMP_TO_NEXT_CUE)
         return "Jumped to next cue point"
     except Exception as e:
         logger.error(f"Error jumping to next cue: {str(e)}")
@@ -2853,7 +2741,7 @@ def jump_to_next_cue(ctx: Context) -> str:
 def jump_to_prev_cue(ctx: Context) -> str:
     """Move the playhead to the previous cue point (locator)."""
     try:
-        _send("jump_to_prev_cue")
+        _send(CommandName.JUMP_TO_PREV_CUE)
         return "Jumped to previous cue point"
     except Exception as e:
         logger.error(f"Error jumping to previous cue: {str(e)}")
@@ -2864,7 +2752,7 @@ def jump_to_prev_cue(ctx: Context) -> str:
 def set_or_delete_cue(ctx: Context) -> str:
     """Add a cue point at the current playhead position, or delete the one there."""
     try:
-        result = _send("set_or_delete_cue")
+        result = _send(CommandName.SET_OR_DELETE_CUE)
         return f"Toggled cue; now {result.get('cue_count', '?')} cue points"
     except Exception as e:
         logger.error(f"Error setting/deleting cue: {str(e)}")
@@ -2880,7 +2768,7 @@ def set_groove_amount(ctx: Context, amount: float) -> str:
     - amount: Groove amount 0.0-1.0 (mapped to Live's 0-130% internally)
     """
     try:
-        result = _send("set_groove_amount", {"amount": amount})
+        result = _send(CommandName.SET_GROOVE_AMOUNT, {"amount": amount})
         return f"Set groove amount to {result.get('groove_amount', amount)}"
     except Exception as e:
         logger.error(f"Error setting groove amount: {str(e)}")
@@ -2896,7 +2784,7 @@ def set_swing_amount(ctx: Context, amount: float) -> str:
     - amount: Swing amount 0.0-1.0
     """
     try:
-        result = _send("set_swing_amount", {"amount": amount})
+        result = _send(CommandName.SET_SWING_AMOUNT, {"amount": amount})
         return f"Set swing amount to {result.get('swing_amount', amount)}"
     except Exception as e:
         logger.error(f"Error setting swing amount: {str(e)}")
@@ -2920,7 +2808,7 @@ def set_scale(
     """
     try:
         result = _send(
-            "set_scale",
+            CommandName.SET_SCALE,
             {"scale_name": scale_name, "root_note": root_note, "scale_mode": scale_mode},
         )
         return f"Scale: {result.get('scale_name')} root={result.get('root_note')} on={result.get('scale_mode')}"
@@ -2938,7 +2826,7 @@ def set_master_volume(ctx: Context, value: float) -> str:
     - value: Normalized volume 0.0-1.0 (0.85 ~= 0 dB)
     """
     try:
-        result = _send("set_master_volume", {"value": value})
+        result = _send(CommandName.SET_MASTER_VOLUME, {"value": value})
         return f"Set master volume to {result.get('volume', value):.3f}"
     except Exception as e:
         logger.error(f"Error setting master volume: {str(e)}")
@@ -2954,7 +2842,7 @@ def set_master_pan(ctx: Context, pan: float) -> str:
     - pan: Pan from -1.0 (left) to 1.0 (right)
     """
     try:
-        result = _send("set_master_pan", {"pan": pan})
+        result = _send(CommandName.SET_MASTER_PAN, {"pan": pan})
         return f"Set master pan to {result.get('panning', pan):.3f}"
     except Exception as e:
         logger.error(f"Error setting master pan: {str(e)}")
@@ -2971,7 +2859,9 @@ def set_return_volume(ctx: Context, return_index: int, value: float) -> str:
     - value: Normalized volume 0.0-1.0
     """
     try:
-        result = _send("set_return_volume", {"return_index": return_index, "value": value})
+        result = _send(
+            CommandName.SET_RETURN_VOLUME, {"return_index": return_index, "value": value}
+        )
         return f"Set return {return_index} volume to {result.get('volume', value):.3f}"
     except Exception as e:
         logger.error(f"Error setting return volume: {str(e)}")
@@ -2988,7 +2878,7 @@ def set_return_pan(ctx: Context, return_index: int, pan: float) -> str:
     - pan: Pan from -1.0 (left) to 1.0 (right)
     """
     try:
-        result = _send("set_return_pan", {"return_index": return_index, "pan": pan})
+        result = _send(CommandName.SET_RETURN_PAN, {"return_index": return_index, "pan": pan})
         return f"Set return {return_index} pan to {result.get('panning', pan):.3f}"
     except Exception as e:
         logger.error(f"Error setting return pan: {str(e)}")
@@ -3008,7 +2898,7 @@ def get_track_routing(ctx: Context, track_index: int) -> str:
     - track_index: The index of the track
     """
     try:
-        result = _send("get_track_routing", {"track_index": track_index})
+        result = _send(CommandName.GET_TRACK_ROUTING, {"track_index": track_index})
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting track routing: {str(e)}")
@@ -3026,7 +2916,8 @@ def set_track_input_routing(ctx: Context, track_index: int, routing_name: str) -
     """
     try:
         result = _send(
-            "set_track_input_routing", {"track_index": track_index, "routing_name": routing_name}
+            CommandName.SET_TRACK_INPUT_ROUTING,
+            {"track_index": track_index, "routing_name": routing_name},
         )
         return f"Set track {track_index} input to '{result.get('input_routing', routing_name)}'"
     except Exception as e:
@@ -3045,7 +2936,8 @@ def set_track_output_routing(ctx: Context, track_index: int, routing_name: str) 
     """
     try:
         result = _send(
-            "set_track_output_routing", {"track_index": track_index, "routing_name": routing_name}
+            CommandName.SET_TRACK_OUTPUT_ROUTING,
+            {"track_index": track_index, "routing_name": routing_name},
         )
         return f"Set track {track_index} output to '{result.get('output_routing', routing_name)}'"
     except Exception as e:
@@ -3066,7 +2958,10 @@ def set_track_monitoring(
       or 'off' (never monitor input)
     """
     try:
-        _send("set_track_monitoring", {"track_index": track_index, "state": state.live_value})
+        _send(
+            CommandName.SET_TRACK_MONITORING,
+            {"track_index": track_index, "state": state.live_value},
+        )
         return f"Set track {track_index} monitoring to {state}"
     except Exception as e:
         logger.error(f"Error setting track monitoring: {str(e)}")
@@ -3083,7 +2978,7 @@ def set_group_fold(ctx: Context, track_index: int, folded: bool = True) -> str:
     - folded: True to collapse the group, False to expand it
     """
     try:
-        _send("set_group_fold", {"track_index": track_index, "folded": folded})
+        _send(CommandName.SET_GROUP_FOLD, {"track_index": track_index, "folded": folded})
         return f"{'Folded' if folded else 'Unfolded'} group track {track_index}"
     except Exception as e:
         logger.error(f"Error setting group fold: {str(e)}")
@@ -3102,7 +2997,7 @@ def get_capabilities(ctx: Context) -> str:
     reinstall it with `just install-remote`).
     """
     try:
-        result = _send("get_capabilities")
+        result = _send(CommandName.GET_CAPABILITIES)
         expected = sorted(MODIFYING_COMMANDS)
         remote = set(result.get("commands", []))
         result["missing_expected"] = [c for c in expected if c not in remote]
@@ -3119,7 +3014,7 @@ def get_meters(ctx: Context) -> str:
     loudness/balance/clip check while audio is playing (no render needed).
     """
     try:
-        result = _send("get_meters")
+        result = _send(CommandName.GET_METERS)
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting meters: {str(e)}")
@@ -3133,7 +3028,7 @@ def get_transport_state(ctx: Context) -> str:
     state, quantization, and each track's playing/fired slot index.
     """
     try:
-        result = _send("get_transport_state")
+        result = _send(CommandName.GET_TRANSPORT_STATE)
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting transport state: {str(e)}")
@@ -3144,7 +3039,7 @@ def get_transport_state(ctx: Context) -> str:
 def get_scale(ctx: Context) -> str:
     """Get the song's global key/scale (Live 12): scale_name, root_note, scale_mode."""
     try:
-        result = _send("get_scale")
+        result = _send(CommandName.GET_SCALE)
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting scale: {str(e)}")
@@ -3155,7 +3050,7 @@ def get_scale(ctx: Context) -> str:
 def get_selection(ctx: Context) -> str:
     """Get the currently selected track and scene (indices and track name)."""
     try:
-        result = _send("get_selection")
+        result = _send(CommandName.GET_SELECTION)
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting selection: {str(e)}")
@@ -3180,7 +3075,7 @@ def search_browser(
     """
     try:
         result = _send(
-            "search_browser", {"query": query, "category": category.value, "limit": limit}
+            CommandName.SEARCH_BROWSER, {"query": query, "category": category.value, "limit": limit}
         )
         return json.dumps(result, indent=2)
     except Exception as e:
@@ -3207,7 +3102,7 @@ def set_simpler_sample_range(
     """
     try:
         result = _send(
-            "set_simpler_sample_range",
+            CommandName.SET_SIMPLER_SAMPLE_RANGE,
             {"track_index": track_index, "device_index": device_index, "start": start, "end": end},
         )
         return f"Set sample range to {result.get('start_marker', start)}-{result.get('end_marker', end)}"
@@ -3237,7 +3132,7 @@ def set_simpler_warp(
     """
     try:
         result = _send(
-            "set_simpler_warp",
+            CommandName.SET_SIMPLER_WARP,
             {
                 "track_index": track_index,
                 "device_index": device_index,
@@ -3277,7 +3172,7 @@ def remove_notes_range(
     """
     try:
         _send(
-            "remove_notes_range",
+            CommandName.REMOVE_NOTES_RANGE,
             {
                 "track_index": track_index,
                 "clip_index": clip_index,
@@ -3319,7 +3214,7 @@ def transpose_clip_notes(
     """
     try:
         result = _send(
-            "transpose_clip_notes",
+            CommandName.TRANSPOSE_CLIP_NOTES,
             {
                 "track_index": track_index,
                 "clip_index": clip_index,
@@ -3508,7 +3403,9 @@ def get_clip_file_path(ctx: Context, track_index: int, clip_index: int) -> str:
     - clip_index: The index of the clip slot containing the clip
     """
     try:
-        result = _send("get_clip_file_path", {"track_index": track_index, "clip_index": clip_index})
+        result = _send(
+            CommandName.GET_CLIP_FILE_PATH, {"track_index": track_index, "clip_index": clip_index}
+        )
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting clip file path: {str(e)}")
