@@ -6,9 +6,12 @@ dependencies are installed:
 - **basic** (:func:`analyze_basic`): pure standard library. Peak/RMS in linear
   and dBFS, DC offset, duration, leading/trailing silence. Always available.
 - **rich** (:func:`analyze_rich`): needs ``numpy`` + ``librosa`` (the ``audio``
-  extra). Adds loudness, spectral balance (centroid/rolloff/bandwidth/flatness),
-  low/mid/high band energy, tempo estimate, and onset density — the stuff that
-  lets an agent say "the low-mids are muddy" instead of just "it's -6 dBFS".
+  extra). Adds spectral balance (centroid/rolloff/bandwidth/flatness), coarse
+  AND fine frequency bands (with absolute per-band levels), tempo, onset
+  positions, musical key (Krumhansl-Schmuckler), stereo width/correlation, and
+  integrated LUFS loudness (the last needs ``pyloudnorm``) — the stuff that lets
+  an agent say "the low-mids are muddy in G minor and it's too mono" instead of
+  just "it's -6 dBFS".
 
 :func:`analyze` merges both, degrading gracefully to basic-only. Heavy imports
 are done lazily inside functions so importing this module (and starting the MCP
@@ -149,12 +152,99 @@ def analyze_basic(path: str, *, max_seconds: float | None = None) -> dict[str, A
     }
 
 
+# Krumhansl-Schmuckler key profiles (tonal hierarchy weights, tonic at index 0)
+# and the 12 pitch classes starting at C — used for key estimation from chroma.
+_KRUMHANSL_MAJOR = (6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88)
+_KRUMHANSL_MINOR = (6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17)
+_PITCH_CLASSES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+
+# Mix-oriented frequency bands (Hz), finer than the coarse low/mid/high split so
+# 250-500 "mud" is distinguishable from 2-6 kHz "harshness". None = open-ended.
+_MIX_BANDS = (
+    ("sub", 0.0, 60.0),
+    ("bass", 60.0, 250.0),
+    ("low_mid", 250.0, 500.0),
+    ("mid", 500.0, 2000.0),
+    ("high_mid", 2000.0, 6000.0),
+    ("high", 6000.0, None),
+)
+
+
+def _estimate_key(chroma_mean: Any, np: Any) -> dict[str, Any]:
+    """Krumhansl-Schmuckler key estimate from a 12-bin mean chroma vector."""
+    best_r = -2.0
+    best_shift = 0
+    best_mode = "major"
+    for mode, profile in (("major", _KRUMHANSL_MAJOR), ("minor", _KRUMHANSL_MINOR)):
+        prof = np.asarray(profile, dtype=float)
+        for shift in range(12):
+            rotated = np.roll(prof, shift)  # tonic -> pitch class `shift`
+            if np.std(chroma_mean) < 1e-9:
+                continue
+            r = float(np.corrcoef(chroma_mean, rotated)[0, 1])
+            if r > best_r:
+                best_r, best_shift, best_mode = r, shift, mode
+    tonic = _PITCH_CLASSES[best_shift]
+    return {
+        "key": tonic,
+        "mode": best_mode,
+        "key_name": f"{tonic} {best_mode}",
+        "key_confidence": round(best_r, 3),
+    }
+
+
+def _stereo_metrics(y_stereo: Any, np: Any) -> dict[str, Any]:
+    """L/R correlation and mid/side width. Reports mono for single-channel audio."""
+    if y_stereo.ndim == 1 or y_stereo.shape[0] < 2:
+        return {
+            "channels_analyzed": 1,
+            "stereo_correlation": 1.0,
+            "stereo_width": 0.0,
+            "effectively_mono": True,
+        }
+    left, right = y_stereo[0], y_stereo[1]
+    if np.std(left) < 1e-9 or np.std(right) < 1e-9:
+        corr = 1.0
+    else:
+        corr = float(np.corrcoef(left, right)[0, 1])
+    mid = (left + right) / 2.0
+    side = (left - right) / 2.0
+    mid_rms = float(np.sqrt(np.mean(mid**2)))
+    side_rms = float(np.sqrt(np.mean(side**2)))
+    width = (side_rms / mid_rms) if mid_rms > 1e-9 else 0.0
+    return {
+        "channels_analyzed": 2,
+        # +1 fully correlated (mono-like), 0 uncorrelated, -1 out of phase.
+        "stereo_correlation": round(corr, 3),
+        # side/mid RMS ratio: 0 = mono, higher = wider.
+        "stereo_width": round(width, 3),
+        "effectively_mono": bool(corr > 0.99 and width < 0.02),
+    }
+
+
+def _loudness_lufs(data_for_lufs: Any, sr: int, np: Any) -> dict[str, Any]:
+    """Integrated loudness (LUFS, ITU-R BS.1770) via pyloudnorm, if installed."""
+    try:
+        import pyloudnorm as pyln
+    except Exception:
+        return {"lufs_available": False}
+    try:
+        meter = pyln.Meter(sr)
+        loud = meter.integrated_loudness(data_for_lufs)
+        val = round(float(loud), 2) if np.isfinite(loud) else None
+    except Exception:
+        # Too short for a gating block, or otherwise unmeasurable.
+        val = None
+    return {"lufs_available": True, "lufs_integrated": val}
+
+
 def analyze_rich(path: str, *, max_seconds: float | None = None) -> dict[str, Any]:
-    """Spectral + rhythmic features via numpy/librosa.
+    """Spectral, rhythmic, tonal, loudness and stereo features via numpy/librosa.
 
     Returns ``{"rich_available": False}`` if the optional deps are missing so
     the caller can merge it in unconditionally. ``max_seconds`` trims analysis
-    to the first N seconds (see :func:`analyze_basic`).
+    to the first N seconds (see :func:`analyze_basic`). LUFS additionally needs
+    ``pyloudnorm``; without it the loudness field degrades gracefully.
     """
     if not RICH_AVAILABLE:
         return {"rich_available": False}
@@ -162,9 +252,10 @@ def analyze_rich(path: str, *, max_seconds: float | None = None) -> dict[str, An
     import librosa
     import numpy as np
 
-    # mono for analysis; keep native sample rate.
+    # Load stereo (keeps channels for width/LUFS); derive mono for the rest.
     load_duration = max_seconds if (max_seconds and max_seconds > 0) else None
-    y, sr = librosa.load(path, sr=None, mono=True, duration=load_duration)
+    y_stereo, sr = librosa.load(path, sr=None, mono=False, duration=load_duration)
+    y = y_stereo if y_stereo.ndim == 1 else y_stereo.mean(axis=0)
     if y.size == 0:
         return {"rich_available": True, "error": "empty audio"}
 
@@ -178,13 +269,27 @@ def analyze_rich(path: str, *, max_seconds: float | None = None) -> dict[str, An
     flatness = f(librosa.feature.spectral_flatness(S=stft))
     zcr = f(librosa.feature.zero_crossing_rate(y))
 
-    # Coarse low/mid/high energy split (fractions of total spectral energy).
     freqs = librosa.fft_frequencies(sr=sr)
     power = (stft**2).sum(axis=1)
     total = float(power.sum()) or 1.0
+
+    # Coarse low/mid/high split (kept for continuity; boundaries match EQ Three).
     low = float(power[freqs < 250].sum()) / total
     mid = float(power[(freqs >= 250) & (freqs < 4000)].sum()) / total
     high = float(power[freqs >= 4000].sum()) / total
+
+    # Finer mix bands with BOTH the energy fraction and an absolute level. The
+    # absolute dBFS (overall RMS scaled by the band's energy share) distinguishes
+    # "kick too loud" from "everything else too quiet" — the normalized fraction
+    # alone cannot.
+    overall_rms = float(np.sqrt(np.mean(y**2)))
+    overall_rms_db = _dbfs(overall_rms)
+    bands: dict[str, Any] = {}
+    for name, lo, hi in _MIX_BANDS:
+        mask = (freqs >= lo) if hi is None else ((freqs >= lo) & (freqs < hi))
+        frac = float(power[mask].sum()) / total
+        band_db = (overall_rms_db + 10.0 * math.log10(frac)) if frac > 1e-12 else -120.0
+        bands[name] = {"fraction": round(frac, 4), "dbfs": round(band_db, 1)}
 
     tempo = librosa.beat.beat_track(y=y, sr=sr)[0]
     tempo_bpm = float(np.asarray(tempo).item()) if np.size(tempo) else 0.0
@@ -193,7 +298,12 @@ def analyze_rich(path: str, *, max_seconds: float | None = None) -> dict[str, An
     duration = len(y) / float(sr)
     onset_rate = (len(onset_times) / duration) if duration > 0 else 0.0
 
-    return {
+    chroma_mean = librosa.feature.chroma_cqt(y=y, sr=sr).mean(axis=1)
+
+    # pyloudnorm wants (samples,) mono or (samples, channels).
+    data_for_lufs = y if y_stereo.ndim == 1 else y_stereo.T
+
+    result: dict[str, Any] = {
         "rich_available": True,
         "spectral_centroid_hz": centroid,
         "spectral_rolloff_hz": rolloff,
@@ -201,6 +311,7 @@ def analyze_rich(path: str, *, max_seconds: float | None = None) -> dict[str, An
         "spectral_flatness": flatness,
         "zero_crossing_rate": zcr,
         "band_energy": {"low": low, "mid": mid, "high": high},
+        "bands": bands,
         "estimated_tempo_bpm": tempo_bpm,
         "onset_count": int(len(onset_times)),
         "onset_rate_per_s": onset_rate,
@@ -208,6 +319,10 @@ def analyze_rich(path: str, *, max_seconds: float | None = None) -> dict[str, An
         # directly instead of re-guessing with Live's transient sensitivity.
         "onset_times_s": [round(float(t), 4) for t in onset_times],
     }
+    result.update(_estimate_key(chroma_mean, np))
+    result.update(_stereo_metrics(y_stereo, np))
+    result.update(_loudness_lufs(data_for_lufs, int(sr), np))
+    return result
 
 
 def analyze(path: str, *, rich: bool = True, max_seconds: float | None = None) -> dict[str, Any]:

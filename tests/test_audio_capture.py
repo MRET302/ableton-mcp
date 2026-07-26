@@ -68,6 +68,93 @@ def test_analyze_basic_trims_to_max_seconds(tmp_path):
     assert trimmed["duration_s"] == pytest.approx(1.0)
 
 
+requires_rich = pytest.mark.skipif(
+    not audio.RICH_AVAILABLE, reason="rich analysis deps (numpy/librosa) not installed"
+)
+
+
+def _write_stereo_wav(path, sr, left, right):
+    import numpy as np
+    import soundfile as sf
+
+    data = np.stack([left, right], axis=1)
+    peak = float(np.max(np.abs(data))) or 1.0
+    sf.write(str(path), 0.8 * data / peak, sr, subtype="PCM_16")
+
+
+@requires_rich
+def test_estimate_key_from_chroma():
+    import numpy as np
+
+    from MCP_Server.audio import analysis
+
+    # A pure C-major triad chroma (C, E, G) should read as C major.
+    chroma = np.zeros(12)
+    chroma[[0, 4, 7]] = 1.0
+    result = analysis._estimate_key(chroma, np)
+
+    assert result["key"] == "C"
+    assert result["mode"] == "major"
+    assert -1.0 <= result["key_confidence"] <= 1.0
+
+
+@requires_rich
+def test_rich_analysis_exposes_new_metrics(tmp_path):
+    pytest.importorskip("soundfile")
+    import numpy as np
+
+    sr = 22050
+    t = np.linspace(0, 2.0, int(sr * 2.0), endpoint=False)
+    left = 0.3 * np.sin(2 * np.pi * 220 * t) + 0.3 * np.sin(2 * np.pi * 55 * t)
+    right = left * 0.9 + 0.05 * np.sin(2 * np.pi * 440 * t)  # slightly decorrelated
+    path = tmp_path / "stereo.wav"
+    _write_stereo_wav(path, sr, left, right)
+
+    res = audio.analyze(str(path), rich=True)
+
+    # Finer bands with both fraction and absolute level.
+    assert set(res["bands"]) == {"sub", "bass", "low_mid", "mid", "high_mid", "high"}
+    assert "fraction" in res["bands"]["bass"] and "dbfs" in res["bands"]["bass"]
+    # Key.
+    assert res["key"] in {
+        "C",
+        "C#",
+        "D",
+        "D#",
+        "E",
+        "F",
+        "F#",
+        "G",
+        "G#",
+        "A",
+        "A#",
+        "B",
+    }
+    assert res["mode"] in {"major", "minor"}
+    # Stereo: two channels, not flagged mono.
+    assert res["channels_analyzed"] == 2
+    assert res["effectively_mono"] is False
+    # LUFS present (value may be None if pyloudnorm missing / clip too short).
+    assert "lufs_available" in res
+
+
+@requires_rich
+def test_rich_analysis_flags_mono(tmp_path):
+    pytest.importorskip("soundfile")
+    import numpy as np
+
+    sr = 22050
+    t = np.linspace(0, 1.5, int(sr * 1.5), endpoint=False)
+    tone = 0.5 * np.sin(2 * np.pi * 330 * t)
+    path = tmp_path / "mono.wav"
+    _write_stereo_wav(path, sr, tone, tone)  # identical channels == mono
+
+    res = audio.analyze(str(path), rich=True)
+
+    assert res["effectively_mono"] is True
+    assert res["stereo_width"] == 0.0
+
+
 class _FakeSend:
     """Records commands and replays canned responses for ResamplingSource.
 
