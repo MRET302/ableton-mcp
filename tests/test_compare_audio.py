@@ -1,0 +1,192 @@
+"""Tests for A/B audio comparison (no Ableton needed).
+
+The dict-level tests (:func:`compare_analyses`) run everywhere; the file-level
+ones synthesize real WAVs and are skipped without the optional audio extra.
+"""
+
+import math
+import struct
+import wave
+
+import pytest
+
+from MCP_Server.audio import RICH_AVAILABLE, analysis
+
+_NOTABLE = analysis._NOTABLE_DB
+
+
+def _write_wav(path, framerate, frames_int16, channels=1):
+    with wave.open(str(path), "wb") as wf:
+        wf.setnchannels(channels)
+        wf.setsampwidth(2)
+        wf.setframerate(framerate)
+        wf.writeframes(b"".join(struct.pack("<h", v) for v in frames_int16))
+
+
+def _tone(framerate, seconds, hz, amplitude):
+    n = int(framerate * seconds)
+    return [int(amplitude * 32767 * math.sin(2 * math.pi * hz * i / framerate)) for i in range(n)]
+
+
+# ── compare_analyses: pure dict math, always runs ────────────────────────────
+
+
+def _basic(rms_dbfs, peak_dbfs=-3.0, **extra):
+    result = {
+        "rms_dbfs": rms_dbfs,
+        "peak_dbfs": peak_dbfs,
+        "crest_factor_db": peak_dbfs - rms_dbfs,
+        "clipped": False,
+        "silent": False,
+    }
+    result.update(extra)
+    return result
+
+
+def test_identical_analyses_report_no_notable_difference():
+    a = _basic(-12.0)
+    result = analysis.compare_analyses(a, dict(a))
+
+    assert result["level"]["rms_dbfs"]["delta"] == 0.0
+    assert result["level"]["gain_match_db"] == 0.0
+    assert result["summary"] == ["No notable differences (all deltas below ~1 dB)."]
+
+
+def test_level_delta_and_gain_match_are_opposite_signs():
+    # B is 3 dB louder, so matching it back to A means turning it DOWN 3 dB.
+    result = analysis.compare_analyses(_basic(-12.0), _basic(-9.0))
+
+    assert result["level"]["rms_dbfs"]["delta"] == 3.0
+    assert result["level"]["gain_match_db"] == -3.0
+    assert any("3.0 dB louder overall" in line for line in result["summary"])
+
+
+def test_pure_gain_change_reports_no_tonal_change():
+    """The core guard: +3 dB on everything must not read as a tonal shift."""
+    bands_a = {name: {"dbfs": -20.0, "fraction": 0.16} for name in analysis._BAND_LABELS}
+    bands_b = {name: {"dbfs": -17.0, "fraction": 0.16} for name in analysis._BAND_LABELS}
+
+    result = analysis.compare_analyses(_basic(-12.0, bands=bands_a), _basic(-9.0, bands=bands_b))
+
+    for band in result["bands"].values():
+        assert band["delta_db"] == 3.0  # raw delta sees the gain
+        assert band["relative_delta_db"] == 0.0  # gain-matched sees no tone change
+    assert not any("hotter" in line or "thinner" in line for line in result["summary"])
+
+
+def test_tonal_change_survives_gain_matching_and_is_ranked():
+    bands_a = {name: {"dbfs": -20.0, "fraction": 0.16} for name in analysis._BAND_LABELS}
+    bands_b = dict(bands_a)
+    bands_b["low_mid"] = {"dbfs": -15.0, "fraction": 0.30}  # +5 dB of mud
+    bands_b["high"] = {"dbfs": -22.0, "fraction": 0.10}  # -2 dB of air
+
+    result = analysis.compare_analyses(_basic(-12.0, bands=bands_a), _basic(-12.0, bands=bands_b))
+
+    assert result["bands"]["low_mid"]["relative_delta_db"] == 5.0
+    assert result["bands"]["high"]["relative_delta_db"] == -2.0
+    assert result["bands"]["mid"]["relative_delta_db"] == 0.0
+    # Biggest move first, and it names the band in words.
+    assert "low-mid" in result["summary"][0]
+    assert "+5.0 dB hotter" in result["summary"][0]
+
+
+def test_new_clipping_is_flagged():
+    result = analysis.compare_analyses(
+        _basic(-12.0), _basic(-2.0, peak_dbfs=0.0, clipped=True), label_b="after"
+    )
+
+    assert any("CLIPS" in flag for flag in result["flags"])
+    assert "CLIPS" in result["summary"][0]  # flags lead the summary
+
+
+def test_resolved_clipping_and_new_silence_are_flagged():
+    fixed = analysis.compare_analyses(_basic(-2.0, clipped=True), _basic(-12.0))
+    assert any("no longer does" in flag for flag in fixed["flags"])
+
+    muted = analysis.compare_analyses(_basic(-12.0), _basic(-120.0, silent=True))
+    assert any("SILENT" in flag for flag in muted["flags"])
+
+
+def test_negative_correlation_flags_phase_problem():
+    result = analysis.compare_analyses(
+        _basic(-12.0, stereo_correlation=0.9), _basic(-12.0, stereo_correlation=-0.4)
+    )
+
+    assert any("phase problem" in flag for flag in result["flags"])
+
+
+def test_crest_factor_drop_is_described_as_compression():
+    a = _basic(-12.0, peak_dbfs=-2.0)  # crest 10
+    b = _basic(-12.0, peak_dbfs=-6.0)  # crest 6
+
+    result = analysis.compare_analyses(a, b)
+
+    assert result["level"]["crest_factor_db"]["delta"] == -4.0
+    assert any("more compressed" in line for line in result["summary"])
+
+
+def test_key_mismatch_is_reported():
+    result = analysis.compare_analyses(
+        _basic(-12.0, key_name="A minor"), _basic(-12.0, key_name="C major")
+    )
+
+    assert result["tonal"]["key_match"] is False
+    assert any("Key differs" in line for line in result["summary"])
+
+
+def test_labels_appear_in_summary_text():
+    result = analysis.compare_analyses(
+        _basic(-12.0), _basic(-6.0), label_a="reference", label_b="my mix"
+    )
+
+    assert any("my mix" in line for line in result["summary"])
+    assert result["labels"] == {"a": "reference", "b": "my mix"}
+
+
+def test_missing_rich_tier_degrades_without_crashing():
+    """Basic-only analyses still compare; rich-only sections are simply absent."""
+    result = analysis.compare_analyses(_basic(-12.0), _basic(-6.0))
+
+    assert "level" in result
+    assert "bands" not in result
+    assert "stereo" not in result
+    assert result["summary"]
+
+
+def test_analysis_error_propagates():
+    result = analysis.compare_analyses({"error": "Empty or invalid WAV"}, _basic(-12.0))
+
+    assert "error" in result
+    assert "analysis of a failed" in result["error"]
+
+
+# ── compare: end-to-end over real files ──────────────────────────────────────
+
+
+def test_compare_reads_two_files_and_reports_level_difference(tmp_path):
+    fr = 8000
+    quiet, loud = tmp_path / "quiet.wav", tmp_path / "loud.wav"
+    _write_wav(quiet, fr, _tone(fr, 1.0, 220, 0.1))
+    _write_wav(loud, fr, _tone(fr, 1.0, 220, 0.4))
+
+    result = analysis.compare(str(quiet), str(loud), rich=False)
+
+    assert result["paths"] == {"a": str(quiet), "b": str(loud)}
+    # 0.1 -> 0.4 amplitude is +12 dB.
+    assert result["level"]["rms_dbfs"]["delta"] == pytest.approx(12.0, abs=0.2)
+    assert result["level"]["gain_match_db"] == pytest.approx(-12.0, abs=0.2)
+
+
+@pytest.mark.skipif(not RICH_AVAILABLE, reason="requires the 'audio' extra")
+def test_compare_detects_a_real_spectral_difference(tmp_path):
+    """A low tone vs a high tone must differ in the bands, gain-matched."""
+    fr = 22050
+    low, high = tmp_path / "low.wav", tmp_path / "high.wav"
+    _write_wav(low, fr, _tone(fr, 1.0, 120, 0.3))  # in the "bass" band
+    _write_wav(high, fr, _tone(fr, 1.0, 3000, 0.3))  # in the "high_mid" band
+
+    result = analysis.compare(str(low), str(high))
+
+    assert result["bands"]["bass"]["relative_delta_db"] < -_NOTABLE
+    assert result["bands"]["high_mid"]["relative_delta_db"] > _NOTABLE
+    assert any("high-mid" in line for line in result["summary"])

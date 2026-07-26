@@ -18,13 +18,22 @@ The seam between them is just a filesystem path, so a new capture source never
 touches the analyzer and vice versa.
 """
 
-from .analysis import RICH_AVAILABLE, analyze, analyze_basic, spectrogram_png
+from .analysis import (
+    RICH_AVAILABLE,
+    analyze,
+    analyze_basic,
+    compare,
+    compare_analyses,
+    spectrogram_png,
+)
 from .sources import AudioSource, LoopbackSource, ResamplingSource
 
 __all__ = [
     "RICH_AVAILABLE",
     "analyze",
     "analyze_basic",
+    "compare",
+    "compare_analyses",
     "spectrogram_png",
     "AudioSource",
     "LoopbackSource",

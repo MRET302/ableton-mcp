@@ -16,6 +16,7 @@ Give feedback, get inspired, and build on top of the MCP: [Discord](https://disc
 - **Arrangement view composition**: Build full songs autonomously in Arrangement View, including sections like intro, buildup, drop, breakdown, and outro
 - **Session control**: Start and stop playback, fire clips, and control transport across Session View and Arrangement View
 - **Listening / closing the loop**: Capture Live's own output via Resampling and analyze it (`capture_and_analyze` — phase-locked so repeated captures of a loop are directly comparable), measure any WAV (`analyze_audio` — peak/RMS, crest factor, integrated LUFS, spectral balance, coarse + fine frequency bands with absolute levels, tempo, onset timestamps, musical key, and stereo width/correlation), and render a spectrogram image the model can view (`get_spectrogram`). Rich analysis and spectrograms require the optional `audio` extra: `uv sync --extra audio` (LUFS additionally uses `pyloudnorm`, included in that extra).
+- **A/B comparison**: `compare_audio` diffs two WAVs and reports what actually changed — per-band level deltas, LUFS/crest/stereo-width deltas, key and tempo differences, warning flags (new clipping, silence, mono collapse, phase issues), and a ranked plain-language summary. Band deltas come **gain-matched** as well as raw, so a mix that is simply 3 dB louder doesn't masquerade as a tonal change. Use it before/after a mix move, or against a reference track.
 
 ## Components
 

@@ -3330,6 +3330,54 @@ def analyze_audio(ctx: Context, path: str, rich: bool = True) -> str:
 
 
 @mcp.tool()
+def compare_audio(
+    ctx: Context,
+    path_a: str,
+    path_b: str,
+    rich: bool = True,
+    label_a: str = "A",
+    label_b: str = "B",
+) -> str:
+    """
+    A/B two WAV files and report what actually changed. Runs in the MCP server.
+
+    This is the "correct" step of the production loop: measure, change something,
+    measure again, and see the difference. All deltas are B minus A.
+
+    Two standard uses:
+    - Before/after: capture, make a mix move, capture again, compare. A = before.
+    - Reference matching: A = a reference track you like, B = your own mix.
+
+    Returns per-band level deltas, overall level/LUFS/crest deltas, stereo width,
+    tempo/key differences, warning flags (new clipping, silence, mono collapse,
+    phase problems), and a ranked plain-language `summary` of what to act on.
+
+    Band deltas are reported BOTH raw (`delta_db`) and gain-matched
+    (`relative_delta_db`). Use the gain-matched number to judge tonal balance:
+    if B is simply 3 dB louder, every raw band delta reads +3 dB and tells you
+    nothing about tone. `level.gain_match_db` is how much to move B to match A.
+
+    Parameters:
+    - path_a: Absolute path to the first/reference WAV
+    - path_b: Absolute path to the second/current WAV
+    - rich: Include spectral/stereo/tonal comparison (needs the 'audio' extra)
+    - label_a: Name for A in the summary text (e.g. "before", "reference")
+    - label_b: Name for B in the summary text (e.g. "after", "my mix")
+    """
+    try:
+        for name, path in (("path_a", path_a), ("path_b", path_b)):
+            if not os.path.isabs(path):
+                return f"Error: {name} must be absolute (got: {path})"
+            if not os.path.exists(path):
+                return f"Error: file not found: {path}"
+        result = audio.compare(path_a, path_b, rich=rich, label_a=label_a, label_b=label_b)
+        return json.dumps(result, indent=2)
+    except Exception as e:
+        logger.error(f"Error comparing audio: {str(e)}")
+        return f"Error comparing audio: {str(e)}"
+
+
+@mcp.tool()
 def capture_and_analyze(
     ctx: Context,
     track_index: int,

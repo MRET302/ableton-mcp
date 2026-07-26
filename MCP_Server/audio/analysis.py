@@ -16,6 +16,9 @@ dependencies are installed:
 :func:`analyze` merges both, degrading gracefully to basic-only. Heavy imports
 are done lazily inside functions so importing this module (and starting the MCP
 server) stays fast.
+
+:func:`compare` diffs two measurements, which is how mix decisions actually get
+made — before/after a change, or your mix against a reference.
 """
 
 from __future__ import annotations
@@ -336,6 +339,230 @@ def analyze(path: str, *, rich: bool = True, max_seconds: float | None = None) -
         return result
     if rich:
         result.update(analyze_rich(path, max_seconds=max_seconds))
+    return result
+
+
+# A delta smaller than this is not worth reporting: ~1 dB is around the just-
+# noticeable difference for broadband level, and per-band estimates off a short
+# capture jitter by a few tenths on their own.
+_NOTABLE_DB = 1.0
+
+# Human-readable names for the mix bands, used in the summary lines.
+_BAND_LABELS = {
+    "sub": "sub (<60 Hz)",
+    "bass": "bass (60-250 Hz)",
+    "low_mid": "low-mid (250-500 Hz)",
+    "mid": "mid (500 Hz-2 kHz)",
+    "high_mid": "high-mid (2-6 kHz)",
+    "high": "high (>6 kHz)",
+}
+
+
+def _cmp(
+    a: dict[str, Any], b: dict[str, Any], key: str, *, ndigits: int = 2
+) -> dict[str, Any] | None:
+    """Paired a/b values plus ``b - a``, or None if either side is missing."""
+    av, bv = a.get(key), b.get(key)
+    if not isinstance(av, (int, float)) or not isinstance(bv, (int, float)):
+        return None
+    if isinstance(av, bool) or isinstance(bv, bool):
+        return None
+    return {
+        "a": round(float(av), ndigits),
+        "b": round(float(bv), ndigits),
+        "delta": round(float(bv) - float(av), ndigits),
+    }
+
+
+def compare_analyses(
+    a: dict[str, Any],
+    b: dict[str, Any],
+    *,
+    label_a: str = "A",
+    label_b: str = "B",
+) -> dict[str, Any]:
+    """Diff two :func:`analyze` results. All deltas are **b minus a**.
+
+    The point of this over eyeballing two analyses: mix decisions are made from
+    *differences*, not absolutes. "Spectral centroid 2400 Hz" is not a decision;
+    "your high-mid is 4 dB hotter than the reference" is.
+
+    The key subtlety is gain matching. If ``b`` is simply 3 dB louder overall,
+    every band reads +3 dB and a naive reader concludes the whole tonal balance
+    changed. Engineers always level-match before A/B-ing, so each band carries
+    both ``delta_db`` (raw) and ``relative_delta_db`` (raw minus the overall RMS
+    delta) — the latter answers "is the *balance* different" independent of
+    level, and is what the summary is built from.
+
+    Use it two ways:
+    - **Before/after**: a = capture before a change, b = capture after.
+    - **Reference matching**: a = the reference track, b = your mix.
+    """
+    for side, res in (("a", a), ("b", b)):
+        if "error" in res:
+            return {"error": f"analysis of {side} failed: {res['error']}"}
+
+    out: dict[str, Any] = {
+        "labels": {"a": label_a, "b": label_b},
+        "note": f"All deltas are {label_b} minus {label_a}; positive = more in {label_b}.",
+    }
+
+    # ── Level ────────────────────────────────────────────────────────────────
+    # gain_match_db is the practical takeaway: turn B by this much to match A.
+    rms_delta = float(b.get("rms_dbfs", 0.0)) - float(a.get("rms_dbfs", 0.0))
+    level: dict[str, Any] = {"gain_match_db": round(-rms_delta, 2)}
+    for key in ("peak_dbfs", "rms_dbfs", "crest_factor_db", "lufs_integrated"):
+        cmped = _cmp(a, b, key)
+        if cmped is not None:
+            level[key] = cmped
+    out["level"] = level
+
+    # ── Spectral balance (the headline for mix work) ─────────────────────────
+    bands_a, bands_b = a.get("bands"), b.get("bands")
+    if isinstance(bands_a, dict) and isinstance(bands_b, dict):
+        bands: dict[str, Any] = {}
+        for name in _BAND_LABELS:
+            ba, bb = bands_a.get(name), bands_b.get(name)
+            if not isinstance(ba, dict) or not isinstance(bb, dict):
+                continue
+            delta = float(bb.get("dbfs", -120.0)) - float(ba.get("dbfs", -120.0))
+            bands[name] = {
+                "a_dbfs": ba.get("dbfs"),
+                "b_dbfs": bb.get("dbfs"),
+                "delta_db": round(delta, 2),
+                "relative_delta_db": round(delta - rms_delta, 2),
+            }
+        if bands:
+            out["bands"] = bands
+
+    spectral: dict[str, Any] = {}
+    for key, nd in (
+        ("spectral_centroid_hz", 1),
+        ("spectral_rolloff_hz", 1),
+        ("spectral_bandwidth_hz", 1),
+        ("spectral_flatness", 4),
+    ):
+        cmped = _cmp(a, b, key, ndigits=nd)
+        if cmped is not None:
+            spectral[key] = cmped
+    if spectral:
+        out["spectral"] = spectral
+
+    # ── Stereo, rhythm, tonality ─────────────────────────────────────────────
+    stereo: dict[str, Any] = {}
+    for key in ("stereo_width", "stereo_correlation"):
+        cmped = _cmp(a, b, key, ndigits=3)
+        if cmped is not None:
+            stereo[key] = cmped
+    if stereo:
+        out["stereo"] = stereo
+
+    rhythm: dict[str, Any] = {}
+    for key in ("estimated_tempo_bpm", "onset_rate_per_s"):
+        cmped = _cmp(a, b, key)
+        if cmped is not None:
+            rhythm[key] = cmped
+    if rhythm:
+        out["rhythm"] = rhythm
+
+    if a.get("key_name") and b.get("key_name"):
+        out["tonal"] = {
+            "a_key": a.get("key_name"),
+            "b_key": b.get("key_name"),
+            "key_match": a.get("key_name") == b.get("key_name"),
+        }
+
+    # ── Flags: state changes that matter regardless of magnitude ─────────────
+    flags: list[str] = []
+    if b.get("clipped") and not a.get("clipped"):
+        flags.append(f"{label_b} CLIPS and {label_a} does not")
+    elif a.get("clipped") and not b.get("clipped"):
+        flags.append(f"{label_a} clips but {label_b} no longer does")
+    if b.get("silent") and not a.get("silent"):
+        flags.append(f"{label_b} is SILENT — the change may have muted something")
+    if b.get("effectively_mono") and not a.get("effectively_mono"):
+        flags.append(f"{label_b} collapsed to mono")
+    corr_b = b.get("stereo_correlation")
+    if isinstance(corr_b, (int, float)) and corr_b < 0:
+        flags.append(f"{label_b} has negative L/R correlation — possible phase problem")
+    if flags:
+        out["flags"] = flags
+
+    out["summary"] = _summarize(out, label_a, label_b)
+    return out
+
+
+def _summarize(cmp_result: dict[str, Any], label_a: str, label_b: str) -> list[str]:
+    """Rank the differences that a producer would actually act on, loudest first.
+
+    Band moves are reported gain-matched, because that is the question being
+    asked ("did the tone change?"), with overall level called out separately.
+    """
+    lines: list[str] = []
+    lines.extend(cmp_result.get("flags", []))
+
+    level = cmp_result.get("level", {})
+    rms = level.get("rms_dbfs")
+    if rms and abs(rms["delta"]) >= _NOTABLE_DB:
+        direction = "louder" if rms["delta"] > 0 else "quieter"
+        lines.append(
+            f"{label_b} is {abs(rms['delta']):.1f} dB {direction} overall "
+            f"(gain-match: {level['gain_match_db']:+.1f} dB)"
+        )
+
+    scored: list[tuple[float, str]] = []
+    for name, band in cmp_result.get("bands", {}).items():
+        rel = band["relative_delta_db"]
+        if abs(rel) < _NOTABLE_DB:
+            continue
+        word = "hotter" if rel > 0 else "thinner"
+        scored.append(
+            (abs(rel), f"{_BAND_LABELS[name]}: {rel:+.1f} dB {word} in {label_b} (gain-matched)")
+        )
+    lines.extend(text for _, text in sorted(scored, key=lambda s: -s[0]))
+
+    crest = level.get("crest_factor_db")
+    if crest and abs(crest["delta"]) >= _NOTABLE_DB:
+        if crest["delta"] < 0:
+            lines.append(
+                f"{label_b} has {abs(crest['delta']):.1f} dB less crest factor — "
+                "more compressed/denser, transients flatter"
+            )
+        else:
+            lines.append(
+                f"{label_b} has {crest['delta']:.1f} dB more crest factor — "
+                "more dynamic, transients more exposed"
+            )
+
+    width = cmp_result.get("stereo", {}).get("stereo_width")
+    if width and abs(width["delta"]) >= 0.05:
+        word = "wider" if width["delta"] > 0 else "narrower"
+        lines.append(f"{label_b} is {word} (stereo width {width['a']} -> {width['b']})")
+
+    tonal = cmp_result.get("tonal")
+    if tonal and not tonal["key_match"]:
+        lines.append(f"Key differs: {label_a} {tonal['a_key']} vs {label_b} {tonal['b_key']}")
+
+    if not lines:
+        lines.append("No notable differences (all deltas below ~1 dB).")
+    return lines
+
+
+def compare(
+    path_a: str,
+    path_b: str,
+    *,
+    rich: bool = True,
+    max_seconds: float | None = None,
+    label_a: str = "A",
+    label_b: str = "B",
+) -> dict[str, Any]:
+    """Analyze two WAVs and diff them. See :func:`compare_analyses` for the shape."""
+    a = analyze(path_a, rich=rich, max_seconds=max_seconds)
+    b = analyze(path_b, rich=rich, max_seconds=max_seconds)
+    result = compare_analyses(a, b, label_a=label_a, label_b=label_b)
+    result.setdefault("labels", {})
+    result["paths"] = {"a": path_a, "b": path_b}
     return result
 
 
