@@ -6,6 +6,7 @@ from mcp.server.fastmcp import Context
 
 from ..app import mcp
 from ..commands import CommandName
+from ..connection import confirm_toggle as _confirm
 from ..connection import logger, send
 from ..live_enums import MonitoringState
 
@@ -183,8 +184,8 @@ def set_track_mute(ctx: Context, track_index: int, mute: bool = True) -> str:
     - mute: True to mute, False to unmute
     """
     try:
-        send(CommandName.SET_TRACK_MUTE, {"track_index": track_index, "mute": mute})
-        return f"{'Muted' if mute else 'Unmuted'} track {track_index}"
+        result = send(CommandName.SET_TRACK_MUTE, {"track_index": track_index, "mute": mute})
+        return _confirm(result, "mute", mute, f"track {track_index}", "Muted", "Unmuted")
     except Exception as e:
         logger.error(f"Error setting track mute: {str(e)}")
         return f"Error setting track mute: {str(e)}"
@@ -200,8 +201,8 @@ def set_track_solo(ctx: Context, track_index: int, solo: bool = True) -> str:
     - solo: True to solo, False to unsolo
     """
     try:
-        send(CommandName.SET_TRACK_SOLO, {"track_index": track_index, "solo": solo})
-        return f"{'Soloed' if solo else 'Unsoloed'} track {track_index}"
+        result = send(CommandName.SET_TRACK_SOLO, {"track_index": track_index, "solo": solo})
+        return _confirm(result, "solo", solo, f"track {track_index}", "Soloed", "Unsoloed")
     except Exception as e:
         logger.error(f"Error setting track solo: {str(e)}")
         return f"Error setting track solo: {str(e)}"

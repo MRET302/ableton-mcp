@@ -7,6 +7,7 @@ from mcp.server.fastmcp import Context
 from ..app import mcp
 from ..commands import CommandName
 from ..connection import logger, send
+from ..provenance import server_provenance
 
 
 @mcp.tool()
@@ -178,10 +179,17 @@ def get_transport_state(ctx: Context) -> str:
 @mcp.tool()
 def get_capabilities(ctx: Context) -> str:
     """
-    Report the command set the *installed* Remote Script actually handles, plus
-    its version. Use this to feature-detect before calling newer tools (if a
-    command isn't listed, the installed Remote Script is older than this server —
-    reinstall it with `just install-remote`).
+    Report what BOTH halves of AbletonMCP are actually running. Call this first
+    in any debugging or test session.
+
+    Returns the command set the *installed* Remote Script handles plus its
+    version (if a command is missing, reinstall with `just install-remote` and
+    restart Live — toggling the Control Surface does not re-import from disk),
+    and a `server` block describing this MCP server process.
+
+    `server.stale: true` means this process started before the source on disk
+    was last modified, so it is serving out-of-date signatures and defaults from
+    memory. Restart the MCP server before trusting anything you measure.
     """
     try:
         result = send(CommandName.GET_CAPABILITIES)
@@ -190,6 +198,9 @@ def get_capabilities(ctx: Context) -> str:
         # a Remote Script missing a read-only command (get_meters, say) used to
         # pass this check silently and fail at the call site instead.
         result["missing_expected"] = sorted(c.value for c in CommandName if c.value not in remote)
+        # The other half. This tool proved only the Remote Script's version,
+        # which made a stale *server* process undetectable from the tools.
+        result["server"] = server_provenance()
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting capabilities: {str(e)}")

@@ -6,6 +6,7 @@ from mcp.server.fastmcp import Context
 
 from ..app import mcp
 from ..commands import CommandName
+from ..connection import confirm_toggle as _confirm
 from ..connection import logger, send
 
 
@@ -198,7 +199,7 @@ def set_chain_mute(
     - mute: True to mute, False to unmute
     """
     try:
-        send(
+        result = send(
             CommandName.SET_CHAIN_MUTE,
             {
                 "track_index": track_index,
@@ -207,7 +208,7 @@ def set_chain_mute(
                 "mute": mute,
             },
         )
-        return f"{'Muted' if mute else 'Unmuted'} chain {chain_index}"
+        return _confirm(result, "mute", mute, f"chain {chain_index}", "Muted", "Unmuted")
     except Exception as e:
         logger.error(f"Error setting chain mute: {str(e)}")
         return f"Error setting chain mute: {str(e)}"
@@ -227,7 +228,7 @@ def set_chain_solo(
     - solo: True to solo, False to unsolo
     """
     try:
-        send(
+        result = send(
             CommandName.SET_CHAIN_SOLO,
             {
                 "track_index": track_index,
@@ -236,7 +237,7 @@ def set_chain_solo(
                 "solo": solo,
             },
         )
-        return f"{'Soloed' if solo else 'Unsoloed'} chain {chain_index}"
+        return _confirm(result, "solo", solo, f"chain {chain_index}", "Soloed", "Unsoloed")
     except Exception as e:
         logger.error(f"Error setting chain solo: {str(e)}")
         return f"Error setting chain solo: {str(e)}"
@@ -381,7 +382,8 @@ def set_drum_pad_mute(
                 "mute": mute,
             },
         )
-        return f"{'Muted' if mute else 'Unmuted'} pad '{result.get('name', pad_note)}'"
+        subject = f"pad '{result.get('name', pad_note)}'"
+        return _confirm(result, "mute", mute, subject, "Muted", "Unmuted")
     except Exception as e:
         logger.error(f"Error setting drum pad mute: {str(e)}")
         return f"Error setting drum pad mute: {str(e)}"
@@ -410,7 +412,8 @@ def set_drum_pad_solo(
                 "solo": solo,
             },
         )
-        return f"{'Soloed' if solo else 'Unsoloed'} pad '{result.get('name', pad_note)}'"
+        subject = f"pad '{result.get('name', pad_note)}'"
+        return _confirm(result, "solo", solo, subject, "Soloed", "Unsoloed")
     except Exception as e:
         logger.error(f"Error setting drum pad solo: {str(e)}")
         return f"Error setting drum pad solo: {str(e)}"

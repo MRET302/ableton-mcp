@@ -129,3 +129,77 @@ def test_unhideable_view_is_rejected_before_reaching_ableton(sent):
 
     assert "cannot be hidden" in result
     assert not sent, "no command should have been sent"
+
+
+# ── F3 (field test 2026-07-26): boolean setters must report Live's readback ──
+
+
+def _toggle_cases(devices, tracks):
+    """(callable, remote-result, expected-substring) for every boolean setter."""
+    return [
+        ("track mute", lambda: tracks.set_track_mute(None, 0, True), {"mute": True}, "Muted"),
+        ("track solo", lambda: tracks.set_track_solo(None, 0, True), {"solo": True}, "Soloed"),
+        (
+            "chain mute",
+            lambda: devices.set_chain_mute(None, 0, 0, 0, True),
+            {"mute": True},
+            "Muted",
+        ),
+        (
+            "chain solo",
+            lambda: devices.set_chain_solo(None, 0, 0, 0, True),
+            {"solo": True},
+            "Soloed",
+        ),
+        (
+            "pad mute",
+            lambda: devices.set_drum_pad_mute(None, 0, 0, 36, True),
+            {"mute": True, "name": "Kick"},
+            "Muted",
+        ),
+        (
+            "pad solo",
+            lambda: devices.set_drum_pad_solo(None, 0, 0, 36, True),
+            {"solo": True, "name": "Kick"},
+            "Soloed",
+        ),
+    ]
+
+
+def test_boolean_setters_confirm_from_readback(monkeypatch):
+    """Agreeing readback reads as success, as before."""
+    from MCP_Server.tools import devices, tracks
+
+    for label, call, remote, expected in _toggle_cases(devices, tracks):
+        for module in (devices, tracks):
+            monkeypatch.setattr(module, "send", lambda *a, _r=remote, **k: _r)
+        assert expected in call(), label
+
+
+def test_boolean_setters_warn_when_live_refuses_the_change(monkeypatch):
+    """F3: the wrappers formatted from the request, so a refusal read as success.
+
+    Live's handlers re-read the property after writing it; if that readback
+    disagrees, the tool must say so instead of claiming it worked.
+    """
+    from MCP_Server.tools import devices, tracks
+
+    for label, call, remote, _ in _toggle_cases(devices, tracks):
+        field = "mute" if "mute" in label else "solo"
+        refused = dict(remote, **{field: False})  # asked True, Live says False
+        for module in (devices, tracks):
+            monkeypatch.setattr(module, "send", lambda *a, _r=refused, **k: _r)
+
+        message = call()
+        assert "WARNING" in message, f"{label} hid a refused change: {message}"
+        assert "did not take" in message, label
+
+
+def test_boolean_setters_degrade_when_readback_is_absent(monkeypatch):
+    """An older Remote Script omitting the field falls back, never crashes."""
+    from MCP_Server.tools import devices, tracks
+
+    for label, call, _, expected in _toggle_cases(devices, tracks):
+        for module in (devices, tracks):
+            monkeypatch.setattr(module, "send", lambda *a, **k: {})
+        assert expected in call(), label

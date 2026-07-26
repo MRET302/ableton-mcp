@@ -125,15 +125,6 @@ def test_crest_factor_drop_is_described_as_compression():
     assert any("more compressed" in line for line in result["summary"])
 
 
-def test_key_mismatch_is_reported():
-    result = analysis.compare_analyses(
-        _basic(-12.0, key_name="A minor"), _basic(-12.0, key_name="C major")
-    )
-
-    assert result["tonal"]["key_match"] is False
-    assert any("Key differs" in line for line in result["summary"])
-
-
 def test_labels_appear_in_summary_text():
     result = analysis.compare_analyses(
         _basic(-12.0), _basic(-6.0), label_a="reference", label_b="my mix"
@@ -190,3 +181,97 @@ def test_compare_detects_a_real_spectral_difference(tmp_path):
     assert result["bands"]["bass"]["relative_delta_db"] < -_NOTABLE
     assert result["bands"]["high_mid"]["relative_delta_db"] > _NOTABLE
     assert any("high-mid" in line for line in result["summary"])
+
+
+# ── Regressions from the 2026-07-26 live field test ──────────────────────────
+
+
+def test_key_change_is_not_claimed_on_low_confidence_estimates():
+    """F1: a pure gain change was reported as 'F# minor -> G minor'.
+
+    Krumhansl-Schmuckler always returns *a* key, so on percussive material the
+    estimate flips between neighbouring keys run to run. Field confidences were
+    0.567-0.605.
+    """
+    a = _basic(-12.0, key_name="F# minor", key_confidence=0.567)
+    b = _basic(-9.0, key_name="G minor", key_confidence=0.605)
+
+    result = analysis.compare_analyses(a, b)
+
+    assert result["tonal"]["key_reliable"] is False
+    assert not any("Key differs" in line for line in result["summary"])
+    # The estimates are still reported, with the confidence that discredits them.
+    assert result["tonal"]["a_key"] == "F# minor"
+    assert result["tonal"]["a_key_confidence"] == 0.567
+
+
+def test_key_change_is_still_reported_when_both_estimates_are_confident():
+    a = _basic(-12.0, key_name="A minor", key_confidence=0.88)
+    b = _basic(-12.0, key_name="C major", key_confidence=0.91)
+
+    result = analysis.compare_analyses(a, b)
+
+    assert result["tonal"]["key_reliable"] is True
+    line = next(line for line in result["summary"] if "Key differs" in line)
+    assert "0.88" in line and "0.91" in line  # confidence is shown, not hidden
+
+
+def test_missing_confidence_is_treated_as_unreliable():
+    """Basic-tier analyses have no key_confidence; don't guess."""
+    a = _basic(-12.0, key_name="A minor")
+    b = _basic(-12.0, key_name="C major")
+
+    result = analysis.compare_analyses(a, b)
+
+    assert result["tonal"]["key_reliable"] is False
+    assert not any("Key differs" in line for line in result["summary"])
+
+
+def test_filter_sweep_is_reported_even_when_every_band_is_quiet():
+    """F2: a cleared filter envelope gave 'No notable differences'.
+
+    The six bands all sat under 1 dB while the centroid moved 3537 -> 3326 Hz
+    and rolloff 7412 -> 6873 — the summary was built without ever reading its
+    own spectral block.
+    """
+    bands = {name: {"dbfs": -20.0, "fraction": 0.16} for name in analysis._BAND_LABELS}
+    a = _basic(-12.0, bands=bands, spectral_centroid_hz=3537.4)
+    b = _basic(-12.0, bands=bands, spectral_centroid_hz=3325.7)
+
+    result = analysis.compare_analyses(a, b)
+
+    line = next(line for line in result["summary"] if "centroid" in line)
+    assert "darker" in line
+    assert "3537" in line and "3326" in line
+
+
+def test_gain_change_alone_does_not_report_a_brightness_shift():
+    """The other side of F2: 2.8 Hz of centroid drift must stay quiet."""
+    a = _basic(-12.0, spectral_centroid_hz=3537.4)
+    b = _basic(-9.0, spectral_centroid_hz=3540.2)
+
+    result = analysis.compare_analyses(a, b)
+
+    assert not any("centroid" in line for line in result["summary"])
+
+
+def test_non_wav_file_gets_a_message_that_names_the_format(tmp_path):
+    """F6: `.aif` reported "file does not start with RIFF id", which reads as
+    corruption. Live's Core Library is full of .aif and get_clip_file_path hands
+    those paths straight back."""
+    aif = tmp_path / "loop.aif"
+    aif.write_bytes(b"FORM\x00\x00\x00\x12AIFF" + b"\x00" * 16)
+
+    result = analysis.analyze_basic(str(aif))
+
+    assert "Only WAV is supported" in result["error"]
+    assert ".aif" in result["error"]
+
+
+def test_corrupt_wav_still_reports_the_underlying_problem(tmp_path):
+    broken = tmp_path / "broken.wav"
+    broken.write_bytes(b"not a wav at all")
+
+    result = analysis.analyze_basic(str(broken))
+
+    assert "Not a readable WAV" in result["error"]

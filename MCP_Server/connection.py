@@ -40,6 +40,17 @@ LONG_RUNNING_COMMAND_TIMEOUTS: dict[CommandName, float] = {
 }
 
 
+class AbletonError(Exception):
+    """Live received the command and refused it.
+
+    A *remote* error — a bad parameter name, an out-of-range index — as opposed
+    to a transport failure. Distinguishing the two matters twice over: these
+    used to be reported as "Communication error with Ableton", which points
+    debugging at the socket when the socket is fine, and they used to reset the
+    connection, so every rejected parameter forced a needless reconnect.
+    """
+
+
 @dataclass
 class AbletonConnection:
     host: str
@@ -170,9 +181,13 @@ class AbletonConnection:
 
             if response.get("status") == "error":
                 logger.error(f"Ableton error: {response.get('message')}")
-                raise Exception(response.get("message", "Unknown error from Ableton"))
+                raise AbletonError(response.get("message", "Unknown error from Ableton"))
 
             return response.get("result", {})
+        except AbletonError:
+            # Live rejected the command. The transport did its job — keep the
+            # socket and let the message through unwrapped.
+            raise
         except TimeoutError:
             logger.error("Socket timeout while waiting for response from Ableton")
             self.sock = None
@@ -310,3 +325,34 @@ def reset_connection() -> None:
         logger.info("Disconnecting from Ableton on shutdown")
         _ableton_connection.disconnect()
         _ableton_connection = None
+
+
+def confirm_toggle(
+    result: dict[str, Any],
+    field: str,
+    requested: bool,
+    subject: str,
+    on_word: str,
+    off_word: str,
+) -> str:
+    """Report a boolean setter from Live's READ-BACK value, not the request.
+
+    The Remote Script's mute/solo handlers already re-read the property after
+    writing it and return the result. Formatting the confirmation from the
+    request argument instead threw that away, so a refused or clamped change
+    would still be reported as a success — the one failure mode a producer
+    cannot detect from the outside.
+
+    If Live disagrees with what was asked, say so plainly rather than papering
+    over it. Falls back to the requested value when the field is absent, so an
+    older Remote Script degrades to the previous behaviour.
+    """
+    actual = result.get(field)
+    if not isinstance(actual, bool):
+        return f"{on_word if requested else off_word} {subject}"
+    if actual != requested:
+        return (
+            f"WARNING: asked to set {field}={requested} on {subject}, "
+            f"but Live reports {field}={actual} — the change did not take"
+        )
+    return f"{on_word if actual else off_word} {subject}"

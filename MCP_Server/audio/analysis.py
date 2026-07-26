@@ -65,7 +65,26 @@ def analyze_basic(path: str, *, max_seconds: float | None = None) -> dict[str, A
     requested window (a captured clip runs slightly long, and that variable tail
     otherwise adds noise between otherwise-identical captures).
     """
-    with wave.open(path, "rb") as wf:
+    try:
+        wf = wave.open(path, "rb")
+    except (wave.Error, EOFError) as e:
+        # The stdlib message is "file does not start with RIFF id", which reads
+        # as corruption. It is nearly always just a non-WAV file: Live's own
+        # Core Library is full of .aif, and get_simpler_info / get_clip_file_path
+        # hand those paths straight back — the documented way to find a file to
+        # analyze produces files this cannot open.
+        suffix = path.rsplit(".", 1)[-1].lower() if "." in path else ""
+        if suffix and suffix != "wav":
+            return {
+                "error": (
+                    f"Only WAV is supported, got .{suffix}. Convert it first "
+                    f"(e.g. `afconvert -f WAVE -d LEI16 in.{suffix} out.wav`)."
+                ),
+                "path": path,
+            }
+        return {"error": f"Not a readable WAV file: {e}", "path": path}
+
+    with wf:
         nch = wf.getnchannels()
         sw = wf.getsampwidth()
         fr = wf.getframerate()
@@ -352,6 +371,27 @@ def analyze(path: str, *, rich: bool = True, max_seconds: float | None = None) -
 # capture jitter by a few tenths on their own.
 _NOTABLE_DB = 1.0
 
+# Minimum Krumhansl-Schmuckler correlation before a key estimate is allowed to
+# drive a claim in the summary. Field measurement: percussive loops score
+# 0.57-0.61 and the estimate flips between neighbouring keys between otherwise
+# identical captures, which made the summary announce a key change for a pure
+# +3 dB fader move. Clearly tonal material scores well above this.
+_KEY_CONFIDENCE_FLOOR = 0.7
+
+# A spectral centroid shift smaller than this fraction is noise. Field
+# measurement: a pure gain change moved the centroid 0.08%, while a filter
+# sweep moved it ~6% — so 2% sits ~25x above the noise floor and still catches
+# a real automation move.
+_NOTABLE_CENTROID_RATIO = 0.02
+
+
+def _both_confident(conf_a: Any, conf_b: Any) -> bool:
+    """True only when both key estimates clear :data:`_KEY_CONFIDENCE_FLOOR`."""
+    if not isinstance(conf_a, (int, float)) or not isinstance(conf_b, (int, float)):
+        return False
+    return conf_a >= _KEY_CONFIDENCE_FLOOR and conf_b >= _KEY_CONFIDENCE_FLOOR
+
+
 # Human-readable names for the mix bands, used in the summary lines.
 _BAND_LABELS = {
     "sub": "sub (<60 Hz)",
@@ -471,10 +511,19 @@ def compare_analyses(
         out["rhythm"] = rhythm
 
     if a.get("key_name") and b.get("key_name"):
+        # Carry the confidences through. Krumhansl-Schmuckler always returns
+        # *a* key, however weak the evidence, so on percussive material the
+        # estimate flips between neighbouring keys run to run. Without these
+        # numbers the summary reported "key changed" for a pure gain change.
+        conf_a = a.get("key_confidence")
+        conf_b = b.get("key_confidence")
         out["tonal"] = {
             "a_key": a.get("key_name"),
             "b_key": b.get("key_name"),
+            "a_key_confidence": conf_a,
+            "b_key_confidence": conf_b,
             "key_match": a.get("key_name") == b.get("key_name"),
+            "key_reliable": _both_confident(conf_a, conf_b),
         }
 
     # ── Flags: state changes that matter regardless of magnitude ─────────────
@@ -526,6 +575,19 @@ def _summarize(cmp_result: dict[str, Any], label_a: str, label_b: str) -> list[s
         )
     lines.extend(text for _, text in sorted(scored, key=lambda s: -s[0]))
 
+    # Brightness. The six bands can all sit under _NOTABLE_DB while the balance
+    # inside them still tilts — a filter sweep is exactly that, and it used to
+    # produce "No notable differences" despite a 200 Hz centroid move.
+    centroid = cmp_result.get("spectral", {}).get("spectral_centroid_hz")
+    if centroid and centroid["a"] > 0:
+        ratio = centroid["delta"] / centroid["a"]
+        if abs(ratio) >= _NOTABLE_CENTROID_RATIO:
+            word = "brighter" if ratio > 0 else "darker"
+            lines.append(
+                f"{label_b} is {word}: spectral centroid "
+                f"{centroid['a']:.0f} -> {centroid['b']:.0f} Hz ({ratio:+.0%})"
+            )
+
     crest = level.get("crest_factor_db")
     if crest and abs(crest["delta"]) >= _NOTABLE_DB:
         if crest["delta"] < 0:
@@ -544,9 +606,17 @@ def _summarize(cmp_result: dict[str, Any], label_a: str, label_b: str) -> list[s
         word = "wider" if width["delta"] > 0 else "narrower"
         lines.append(f"{label_b} is {word} (stereo width {width['a']} -> {width['b']})")
 
+    # Only claim a key change when both estimates are actually trustworthy.
+    # An unreliable pair is silently dropped rather than reported as a change:
+    # the estimates are still in `tonal` with their confidences for anyone who
+    # wants to judge for themselves.
     tonal = cmp_result.get("tonal")
-    if tonal and not tonal["key_match"]:
-        lines.append(f"Key differs: {label_a} {tonal['a_key']} vs {label_b} {tonal['b_key']}")
+    if tonal and not tonal["key_match"] and tonal.get("key_reliable"):
+        lines.append(
+            f"Key differs: {label_a} {tonal['a_key']} "
+            f"(confidence {tonal['a_key_confidence']:.2f}) vs "
+            f"{label_b} {tonal['b_key']} (confidence {tonal['b_key_confidence']:.2f})"
+        )
 
     if not lines:
         lines.append("No notable differences (all deltas below ~1 dB).")

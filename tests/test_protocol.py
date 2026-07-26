@@ -119,3 +119,52 @@ def test_command_name_serializes_as_a_plain_string():
     conn.send_command(CommandName.GET_SESSION_INFO)
 
     assert json.loads(sock.sent.decode("utf-8"))["type"] == "get_session_info"
+
+
+# ── Server provenance (field test 2026-07-26: a stale server was invisible) ───
+
+
+def test_provenance_flags_source_newer_than_the_process(monkeypatch):
+    """The exact trap that cost a field-test run: edit, forget to restart."""
+    from MCP_Server import provenance
+
+    monkeypatch.setattr(provenance, "_STARTED_AT", 1000.0)
+    monkeypatch.setattr(provenance, "_newest_source_mtime", lambda: 1600.0)
+
+    info = provenance.server_provenance()
+
+    assert info["stale"] is True
+    assert "600s out of date" in info["warning"]
+    assert "Restart the MCP server" in info["warning"]
+
+
+def test_provenance_is_quiet_when_the_process_is_current(monkeypatch):
+    from MCP_Server import provenance
+
+    monkeypatch.setattr(provenance, "_STARTED_AT", 2000.0)
+    monkeypatch.setattr(provenance, "_newest_source_mtime", lambda: 1600.0)
+
+    info = provenance.server_provenance()
+
+    assert info["stale"] is False
+    assert "warning" not in info
+    assert info["version"]
+
+
+def test_live_rejection_keeps_the_socket_and_is_not_called_a_comms_error():
+    """F11: validation errors were wrapped as "Communication error with Ableton"
+    and reset the connection, forcing a reconnect after every bad parameter."""
+    from MCP_Server.connection import AbletonError
+
+    payload = json.dumps(
+        {"status": "error", "message": "Parameter 'Filter Cutoff' not found on device 'Drift'"}
+    ).encode("utf-8")
+    sock = FakeSocket([payload])
+    conn = AbletonConnection(host="h", port=1, sock=sock)
+
+    with pytest.raises(AbletonError) as excinfo:
+        conn.send_command(CommandName.SET_DEVICE_PARAMETER_BY_NAME, {"x": 1})
+
+    assert "Communication error" not in str(excinfo.value)
+    assert "Filter Cutoff" in str(excinfo.value)
+    assert conn.sock is sock, "a healthy socket was discarded over a validation error"
