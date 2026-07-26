@@ -15,7 +15,12 @@ The names re-exported below are kept for existing importers (tests and the audio
 package) that predate the split.
 """
 
-from . import audio, tools  # noqa: F401  — importing tools registers them
+# Importing `tools` is load-bearing, not decorative: @mcp.tool() runs at import
+# time, so this is what registers all 142 tools on the FastMCP instance.
+from . import (
+    audio,
+    tools,  # noqa: F401  # pyright: ignore[reportUnusedImport]
+)
 from .app import mcp, server_lifespan
 from .commands import MODIFYING_COMMANDS, CommandName
 from .connection import (

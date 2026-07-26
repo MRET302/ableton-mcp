@@ -6,7 +6,7 @@ from mcp.server.fastmcp import Context
 
 from ..app import mcp
 from ..commands import CommandName
-from ..connection import _send, logger
+from ..connection import logger, send
 from ..live_enums import SimplerPlaybackMode, SlicingStyle, WarpMode
 
 
@@ -20,7 +20,7 @@ def get_simpler_info(ctx: Context, track_index: int, device_index: int) -> str:
     - device_index: The index of the Simpler device on that track
     """
     try:
-        result = _send(
+        result = send(
             CommandName.GET_SIMPLER_INFO, {"track_index": track_index, "device_index": device_index}
         )
         return json.dumps(result, indent=2)
@@ -42,7 +42,7 @@ def set_simpler_playback_mode(
     - mode: 'classic' (sustain/loop), 'one-shot' (play to end), or 'slicing'
     """
     try:
-        _send(
+        send(
             CommandName.SET_SIMPLER_PLAYBACK_MODE,
             {"track_index": track_index, "device_index": device_index, "mode": mode.live_value},
         )
@@ -73,7 +73,7 @@ def slice_sample(
     - sensitivity: Transient sensitivity 0.0-1.0 (for 'transient' style)
     """
     try:
-        result = _send(
+        result = send(
             CommandName.SLICE_SAMPLE,
             {
                 "track_index": track_index,
@@ -100,7 +100,7 @@ def add_slice(ctx: Context, track_index: int, device_index: int, slice_time: int
     - slice_time: Slice position in sample time (samples from the start)
     """
     try:
-        result = _send(
+        result = send(
             CommandName.ADD_SLICE,
             {"track_index": track_index, "device_index": device_index, "slice_time": slice_time},
         )
@@ -121,7 +121,7 @@ def remove_slice(ctx: Context, track_index: int, device_index: int, slice_time: 
     - slice_time: The sample-time position of the slice to remove
     """
     try:
-        result = _send(
+        result = send(
             CommandName.REMOVE_SLICE,
             {"track_index": track_index, "device_index": device_index, "slice_time": slice_time},
         )
@@ -141,7 +141,7 @@ def clear_slices(ctx: Context, track_index: int, device_index: int) -> str:
     - device_index: The index of the Simpler device
     """
     try:
-        _send(CommandName.CLEAR_SLICES, {"track_index": track_index, "device_index": device_index})
+        send(CommandName.CLEAR_SLICES, {"track_index": track_index, "device_index": device_index})
         return "Cleared all slices"
     except Exception as e:
         logger.error(f"Error clearing slices: {str(e)}")
@@ -159,7 +159,7 @@ def set_sample_gain(ctx: Context, track_index: int, device_index: int, gain: flo
     - gain: Normalized gain 0.0-1.0
     """
     try:
-        result = _send(
+        result = send(
             CommandName.SET_SAMPLE_GAIN,
             {"track_index": track_index, "device_index": device_index, "gain": gain},
         )
@@ -184,7 +184,7 @@ def set_simpler_sample_range(
     - end: End marker in sample frames
     """
     try:
-        result = _send(
+        result = send(
             CommandName.SET_SIMPLER_SAMPLE_RANGE,
             {"track_index": track_index, "device_index": device_index, "start": start, "end": end},
         )
@@ -214,7 +214,7 @@ def set_simpler_warp(
       change, 'complex'/'complex pro' for full mixes. Omit to leave unchanged.
     """
     try:
-        result = _send(
+        result = send(
             CommandName.SET_SIMPLER_WARP,
             {
                 "track_index": track_index,
@@ -244,7 +244,7 @@ def load_sample_to_device(
     - sample_uri: The browser URI of the sample to load
     """
     try:
-        result = _send(
+        result = send(
             CommandName.LOAD_SAMPLE_TO_DEVICE,
             {"track_index": track_index, "device_index": device_index, "sample_uri": sample_uri},
         )
@@ -266,7 +266,7 @@ def load_drum_kit(ctx: Context, track_index: int, rack_uri: str, kit_path: str) 
     """
     try:
         # Step 1: Load the drum rack
-        result = _send(
+        result = send(
             CommandName.LOAD_BROWSER_ITEM, {"track_index": track_index, "item_uri": rack_uri}
         )
 
@@ -274,7 +274,7 @@ def load_drum_kit(ctx: Context, track_index: int, rack_uri: str, kit_path: str) 
             return f"Failed to load drum rack with URI '{rack_uri}'"
 
         # Step 2: Get the drum kit items at the specified path
-        kit_result = _send(CommandName.GET_BROWSER_ITEMS_AT_PATH, {"path": kit_path})
+        kit_result = send(CommandName.GET_BROWSER_ITEMS_AT_PATH, {"path": kit_path})
 
         if "error" in kit_result:
             return f"Loaded drum rack but failed to find drum kit: {kit_result.get('error')}"
@@ -288,7 +288,7 @@ def load_drum_kit(ctx: Context, track_index: int, rack_uri: str, kit_path: str) 
 
         # Step 4: Load the first loadable kit
         kit_uri = loadable_kits[0].get("uri")
-        _send(CommandName.LOAD_BROWSER_ITEM, {"track_index": track_index, "item_uri": kit_uri})
+        send(CommandName.LOAD_BROWSER_ITEM, {"track_index": track_index, "item_uri": kit_uri})
 
         return f"Loaded drum rack and kit '{loadable_kits[0].get('name')}' on track {track_index}"
     except Exception as e:

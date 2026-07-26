@@ -1,10 +1,10 @@
 """Every enum parameter must reach the Remote Script as Live's integer.
 
 The tool layer speaks musical names ('1/16'), the Remote Script speaks Live's
-integers (8). The conversion happens at each `_send` call via `.live_value`, and
+integers (8). The conversion happens at each `send` call via `.live_value`, and
 forgetting it is a silent failure: a bare string would go over the wire and Live
 would reject it (or worse, coerce it) far from the code that caused it. These
-tests capture what `_send` was actually handed.
+tests capture what `send` was actually handed.
 """
 
 import pkgutil
@@ -19,8 +19,8 @@ from MCP_Server.tools import browser, clips, recording, simpler, tracks, view
 def sent(monkeypatch):
     """Capture (command, params) instead of talking to Ableton.
 
-    Each tool module does ``from ..connection import _send``, so the name is
-    bound per module and patching ``connection._send`` would miss them all.
+    Each tool module does ``from ..connection import send``, so the name is
+    bound per module and patching ``connection.send`` would miss them all.
     Patching every tool module keeps this working wherever a tool lives.
     """
     calls = []
@@ -31,8 +31,8 @@ def sent(monkeypatch):
 
     for info in pkgutil.iter_modules(tools.__path__):
         module = getattr(tools, info.name)
-        if hasattr(module, "_send"):
-            monkeypatch.setattr(module, "_send", fake_send)
+        if hasattr(module, "send"):
+            monkeypatch.setattr(module, "send", fake_send)
     return calls
 
 

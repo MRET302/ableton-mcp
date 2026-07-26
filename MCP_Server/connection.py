@@ -1,7 +1,7 @@
 """The socket link to Ableton: connection lifecycle and command dispatch.
 
 Everything that talks to the Remote Script goes through here. Kept separate from
-the tool modules so they can import ``_send`` without importing each other, and
+the tool modules so they can import ``send`` without importing each other, and
 separate from ``app`` so the FastMCP instance can be built on top of it without
 a cycle.
 """
@@ -20,7 +20,6 @@ from .schemas import Command
 ABLETON_HOST = os.environ.get("ABLETON_HOST", "localhost")
 ABLETON_PORT = int(os.environ.get("ABLETON_PORT", "9877"))
 
-# Configure logging
 # Configure logging
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
@@ -141,6 +140,9 @@ class AbletonConnection:
         assert self.sock is not None  # narrowed by the connect() check above
 
         command: Command = {"type": command_type, "params": params or {}}
+        # Bound up front so the JSONDecodeError handler can log the raw bytes
+        # without a locals() check (it is only assigned inside the try below).
+        response_data = b""
 
         try:
             logger.info(f"Sending command: {command_type} with params: {params}")
@@ -181,7 +183,7 @@ class AbletonConnection:
             raise Exception(f"Connection to Ableton lost: {str(e)}") from e
         except json.JSONDecodeError as e:
             logger.error(f"Invalid JSON response from Ableton: {str(e)}")
-            if "response_data" in locals() and response_data:
+            if response_data:
                 logger.error(f"Raw response (first 200 bytes): {response_data[:200]}")
             self.sock = None
             raise Exception(f"Invalid response from Ableton: {str(e)}") from e
@@ -252,7 +254,7 @@ def get_ableton_connection() -> AbletonConnection:
     return _ableton_connection
 
 
-def _send(command_type: CommandName, params: dict[str, Any] | None = None) -> dict[str, Any]:
+def send(command_type: CommandName, params: dict[str, Any] | None = None) -> dict[str, Any]:
     """Send a command over the shared persistent Ableton connection.
 
     Thin wrapper so tools don't each repeat the get-connection/send-command
@@ -261,7 +263,7 @@ def _send(command_type: CommandName, params: dict[str, Any] | None = None) -> di
     return get_ableton_connection().send_command(command_type, params)
 
 
-def _log_capability_handshake() -> None:
+def log_capability_handshake() -> None:
     """Warn if the installed Remote Script is older than this server's tool list.
 
     Best-effort: an old Remote Script without get_capabilities just fails the
@@ -269,7 +271,7 @@ def _log_capability_handshake() -> None:
     shows up as "Unknown command" mid-session.
     """
     try:
-        caps = _send(CommandName.GET_CAPABILITIES)
+        caps = send(CommandName.GET_CAPABILITIES)
     except Exception as e:
         logger.debug(f"Capability handshake skipped: {e}")
         return

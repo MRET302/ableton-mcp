@@ -6,7 +6,7 @@ can't share code, so the command vocabulary is maintained by hand on both sides.
 Script's dispatch table is the other. This asserts they agree — turning drift
 into a red test instead of a runtime "Unknown command".
 
-This used to regex-scrape ``_send("...")`` out of ``server.py``, which silently
+This used to regex-scrape ``send("...")`` out of ``server.py``, which silently
 missed every command sent from anywhere else: the resample capture path in
 ``audio/sources.py`` sends ``record_resample``/``stop_resample`` and had no
 coverage at all. Checking the enum instead covers the whole package, and a
@@ -82,7 +82,7 @@ def test_no_call_site_bypasses_the_enum_with_a_raw_string():
                 continue
             func = node.func
             name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
-            if name not in ("_send", "send_command"):
+            if name not in ("send", "send_command"):
                 continue
             first = node.args[0]
             if isinstance(first, ast.Constant) and isinstance(first.value, str):

@@ -12,8 +12,8 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 
 from .connection import (
-    _log_capability_handshake,
     get_ableton_connection,
+    log_capability_handshake,
     logger,
     reset_connection,
 )
@@ -28,7 +28,7 @@ async def server_lifespan(server: FastMCP) -> AsyncIterator[dict[str, Any]]:
         try:
             get_ableton_connection()
             logger.info("Successfully connected to Ableton on startup")
-            _log_capability_handshake()
+            log_capability_handshake()
         except Exception as e:
             logger.warning(f"Could not connect to Ableton on startup: {str(e)}")
             logger.warning("Make sure the Ableton Remote Script is running")

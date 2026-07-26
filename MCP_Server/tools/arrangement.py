@@ -6,14 +6,14 @@ from mcp.server.fastmcp import Context
 
 from ..app import mcp
 from ..commands import CommandName
-from ..connection import _send, logger
+from ..connection import logger, send
 
 
 @mcp.tool()
 def switch_to_arrangement_view(ctx: Context) -> str:
     """Switch Ableton's main window to the Arrangement view."""
     try:
-        _send(CommandName.SWITCH_TO_ARRANGEMENT_VIEW)
+        send(CommandName.SWITCH_TO_ARRANGEMENT_VIEW)
         return "Switched to Arrangement view"
     except Exception as e:
         logger.error(f"Error switching to arrangement view: {str(e)}")
@@ -29,7 +29,7 @@ def set_arrangement_time(ctx: Context, time: float) -> str:
     - time: Position in beats from the start of the arrangement (e.g. 8.0 = bar 3 in 4/4)
     """
     try:
-        result = _send(CommandName.SET_CURRENT_SONG_TIME, {"time": time})
+        result = send(CommandName.SET_CURRENT_SONG_TIME, {"time": time})
         return f"Playhead moved to beat {result.get('current_song_time', time)}"
     except Exception as e:
         logger.error(f"Error setting arrangement time: {str(e)}")
@@ -47,7 +47,7 @@ def get_arrangement_clips(ctx: Context, track_index: int) -> str:
     - track_index: The index of the track to inspect
     """
     try:
-        result = _send(CommandName.GET_ARRANGEMENT_CLIPS, {"track_index": track_index})
+        result = send(CommandName.GET_ARRANGEMENT_CLIPS, {"track_index": track_index})
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting arrangement clips: {str(e)}")
@@ -77,7 +77,7 @@ def duplicate_to_arrangement(
                          (e.g. 0.0 = start, 8.0 = bar 3 in 4/4)
     """
     try:
-        result = _send(
+        result = send(
             CommandName.DUPLICATE_SESSION_CLIP_TO_ARRANGEMENT,
             {
                 "track_index": track_index,
@@ -109,7 +109,7 @@ def create_arrangement_midi_clip(
     - length: Clip length in beats
     """
     try:
-        result = _send(
+        result = send(
             CommandName.CREATE_ARRANGEMENT_MIDI_CLIP,
             {"track_index": track_index, "start_time": start_time, "length": length},
         )
@@ -132,7 +132,7 @@ def create_arrangement_audio_clip(
     - position: Start position in beats from the arrangement start
     """
     try:
-        result = _send(
+        result = send(
             CommandName.CREATE_ARRANGEMENT_AUDIO_CLIP,
             {"track_index": track_index, "path": path, "position": position},
         )
@@ -146,7 +146,7 @@ def create_arrangement_audio_clip(
 def get_cue_points(ctx: Context) -> str:
     """List the arrangement's cue points (locators) with their name and beat time."""
     try:
-        result = _send(CommandName.GET_CUE_POINTS)
+        result = send(CommandName.GET_CUE_POINTS)
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting cue points: {str(e)}")
@@ -157,7 +157,7 @@ def get_cue_points(ctx: Context) -> str:
 def jump_to_next_cue(ctx: Context) -> str:
     """Move the playhead to the next cue point (locator)."""
     try:
-        _send(CommandName.JUMP_TO_NEXT_CUE)
+        send(CommandName.JUMP_TO_NEXT_CUE)
         return "Jumped to next cue point"
     except Exception as e:
         logger.error(f"Error jumping to next cue: {str(e)}")
@@ -168,7 +168,7 @@ def jump_to_next_cue(ctx: Context) -> str:
 def jump_to_prev_cue(ctx: Context) -> str:
     """Move the playhead to the previous cue point (locator)."""
     try:
-        _send(CommandName.JUMP_TO_PREV_CUE)
+        send(CommandName.JUMP_TO_PREV_CUE)
         return "Jumped to previous cue point"
     except Exception as e:
         logger.error(f"Error jumping to previous cue: {str(e)}")
@@ -179,7 +179,7 @@ def jump_to_prev_cue(ctx: Context) -> str:
 def set_or_delete_cue(ctx: Context) -> str:
     """Add a cue point at the current playhead position, or delete the one there."""
     try:
-        result = _send(CommandName.SET_OR_DELETE_CUE)
+        result = send(CommandName.SET_OR_DELETE_CUE)
         return f"Toggled cue; now {result.get('cue_count', '?')} cue points"
     except Exception as e:
         logger.error(f"Error setting/deleting cue: {str(e)}")

@@ -6,7 +6,7 @@ from mcp.server.fastmcp import Context
 
 from ..app import mcp
 from ..commands import CommandName
-from ..connection import _send, logger
+from ..connection import logger, send
 from ..schemas import ExtendedNoteDict, NoteDict
 
 
@@ -20,7 +20,7 @@ def get_clip_notes(ctx: Context, track_index: int, clip_index: int) -> str:
     - clip_index: The index of the clip slot
     """
     try:
-        result = _send(
+        result = send(
             CommandName.GET_CLIP_NOTES, {"track_index": track_index, "clip_index": clip_index}
         )
         return json.dumps(result, indent=2)
@@ -39,7 +39,7 @@ def remove_clip_notes(ctx: Context, track_index: int, clip_index: int) -> str:
     - clip_index: The index of the clip slot
     """
     try:
-        _send(CommandName.REMOVE_CLIP_NOTES, {"track_index": track_index, "clip_index": clip_index})
+        send(CommandName.REMOVE_CLIP_NOTES, {"track_index": track_index, "clip_index": clip_index})
         return f"Cleared notes in clip at track {track_index}, slot {clip_index}"
     except Exception as e:
         logger.error(f"Error removing clip notes: {str(e)}")
@@ -59,7 +59,7 @@ def add_notes_to_clip(
     - notes: List of note dictionaries, each with pitch, start_time, duration, velocity, and mute
     """
     try:
-        _send(
+        send(
             CommandName.ADD_NOTES_TO_CLIP,
             {"track_index": track_index, "clip_index": clip_index, "notes": notes},
         )
@@ -87,7 +87,7 @@ def add_notes_extended(
       optional mute/probability/velocity_deviation/release_velocity
     """
     try:
-        result = _send(
+        result = send(
             CommandName.ADD_NOTES_EXTENDED,
             {"track_index": track_index, "clip_index": clip_index, "notes": notes},
         )
@@ -119,7 +119,7 @@ def remove_notes_range(
     - time_span: Length of the time range in beats (omit = to end of clip)
     """
     try:
-        _send(
+        send(
             CommandName.REMOVE_NOTES_RANGE,
             {
                 "track_index": track_index,
@@ -161,7 +161,7 @@ def transpose_clip_notes(
     - time_span: Length of the time range in beats (omit = to end of clip)
     """
     try:
-        result = _send(
+        result = send(
             CommandName.TRANSPOSE_CLIP_NOTES,
             {
                 "track_index": track_index,

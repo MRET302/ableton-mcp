@@ -30,9 +30,14 @@ from typing import Any
 
 
 def _rich_available() -> bool:
+    """Probe for the optional analysis deps by importing them.
+
+    The imports are the test — nothing uses the bound names — so both linters
+    are told so explicitly rather than left to guess.
+    """
     try:
-        import librosa  # noqa: F401
-        import numpy  # noqa: F401
+        import librosa  # noqa: F401  # pyright: ignore[reportUnusedImport]
+        import numpy  # noqa: F401  # pyright: ignore[reportUnusedImport]
     except Exception:
         return False
     return True

@@ -1,12 +1,13 @@
 """Live's browser: navigating, searching and previewing content."""
 
 import json
+from typing import Any
 
 from mcp.server.fastmcp import Context
 
 from ..app import mcp
 from ..commands import CommandName
-from ..connection import _send, logger
+from ..connection import logger, send
 from ..live_enums import BrowserCategory
 
 
@@ -19,7 +20,7 @@ def get_browser_tree(ctx: Context, category_type: BrowserCategory = BrowserCateg
     - category_type: Which browser section to walk ('all' for every section)
     """
     try:
-        result = _send(CommandName.GET_BROWSER_TREE, {"category_type": category_type.value})
+        result = send(CommandName.GET_BROWSER_TREE, {"category_type": category_type.value})
 
         # Check if we got any categories
         if "available_categories" in result and len(result.get("categories", [])) == 0:
@@ -35,7 +36,7 @@ def get_browser_tree(ctx: Context, category_type: BrowserCategory = BrowserCateg
             f"Browser tree for '{category_type}' (showing {total_folders} folders):\n\n"
         )
 
-        def format_tree(item, indent=0):
+        def format_tree(item: dict[str, Any], indent: int = 0) -> str:
             output = ""
             if item:
                 prefix = "  " * indent
@@ -89,7 +90,7 @@ def get_browser_items_at_path(ctx: Context, path: str, limit: int | None = None)
     - limit: Optional maximum number of items to return
     """
     try:
-        result = _send(CommandName.GET_BROWSER_ITEMS_AT_PATH, {"path": path, "limit": limit})
+        result = send(CommandName.GET_BROWSER_ITEMS_AT_PATH, {"path": path, "limit": limit})
 
         # Check if there was an error with available categories
         if "error" in result and "available_categories" in result:
@@ -136,7 +137,7 @@ def search_browser(
     - limit: Maximum number of results
     """
     try:
-        result = _send(
+        result = send(
             CommandName.SEARCH_BROWSER, {"query": query, "category": category.value, "limit": limit}
         )
         return json.dumps(result, indent=2)
@@ -154,7 +155,7 @@ def preview_browser_item(ctx: Context, uri: str) -> str:
     - uri: The browser URI of the item to preview
     """
     try:
-        result = _send(CommandName.PREVIEW_BROWSER_ITEM, {"uri": uri})
+        result = send(CommandName.PREVIEW_BROWSER_ITEM, {"uri": uri})
         return f"Previewing '{result.get('previewing', uri)}'"
     except Exception as e:
         logger.error(f"Error previewing browser item: {str(e)}")
@@ -165,7 +166,7 @@ def preview_browser_item(ctx: Context, uri: str) -> str:
 def stop_preview(ctx: Context) -> str:
     """Stop the browser preview started by preview_browser_item."""
     try:
-        _send(CommandName.STOP_PREVIEW)
+        send(CommandName.STOP_PREVIEW)
         return "Stopped preview"
     except Exception as e:
         logger.error(f"Error stopping preview: {str(e)}")

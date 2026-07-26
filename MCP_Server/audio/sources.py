@@ -99,7 +99,7 @@ class ResamplingSource:
     """
 
     def __init__(self, send: SendFn):
-        self._send = send
+        self.send = send
         # Populated by the most recent capture(): the raw stop_resample result,
         # so callers can inspect whether track state (notably input routing) was
         # actually restored. None until the first capture.
@@ -130,7 +130,7 @@ class ResamplingSource:
         # Upper bound: quantized-start wait (<= one quantum) + record + slack.
         deadline = time.time() + quantum_seconds + record_seconds + 3.0
         while time.time() < deadline:
-            info = self._send(
+            info = self.send(
                 CommandName.GET_CLIP_FILE_PATH,
                 {"track_index": track_index, "clip_index": clip_index},
             )
@@ -158,7 +158,7 @@ class ResamplingSource:
         path_timeout_s: float = 5.0,
         file_ready_timeout_s: float = 10.0,
     ) -> Path:
-        started = self._send(
+        started = self.send(
             CommandName.RECORD_RESAMPLE,
             {
                 "track_index": track_index,
@@ -192,7 +192,7 @@ class ResamplingSource:
             # Free-run fallback: wall-clock wait, then stop.
             time.sleep(record_seconds + settle_s)
 
-        stopped = self._send(
+        stopped = self.send(
             CommandName.STOP_RESAMPLE, {"track_index": track_index, "clip_index": clip_index}
         )
         self.last_stop = stopped
@@ -202,7 +202,7 @@ class ResamplingSource:
         if not file_path:
             deadline = time.time() + path_timeout_s
             while time.time() < deadline:
-                info = self._send(
+                info = self.send(
                     CommandName.GET_CLIP_FILE_PATH,
                     {"track_index": track_index, "clip_index": clip_index},
                 )

@@ -6,7 +6,7 @@ from mcp.server.fastmcp import Context
 
 from ..app import mcp
 from ..commands import CommandName
-from ..connection import _send, logger
+from ..connection import logger, send
 
 
 @mcp.tool()
@@ -22,7 +22,7 @@ def get_device_parameters(ctx: Context, track_index: int, device_index: int) -> 
     - device_index: The index of the device on that track (see get_track_info)
     """
     try:
-        result = _send(
+        result = send(
             CommandName.GET_DEVICE_PARAMETERS,
             {"track_index": track_index, "device_index": device_index},
         )
@@ -50,7 +50,7 @@ def set_device_parameter(
     - value: The new value, within the parameter's min..max range
     """
     try:
-        result = _send(
+        result = send(
             CommandName.SET_DEVICE_PARAMETER,
             {
                 "track_index": track_index,
@@ -82,7 +82,7 @@ def set_device_parameter_by_name(
     - value: The new value, within the parameter's min..max range
     """
     try:
-        result = _send(
+        result = send(
             CommandName.SET_DEVICE_PARAMETER_BY_NAME,
             {
                 "track_index": track_index,
@@ -110,7 +110,7 @@ def delete_device(ctx: Context, track_index: int, device_index: int) -> str:
     - device_index: The index of the device to delete
     """
     try:
-        result = _send(
+        result = send(
             CommandName.DELETE_DEVICE, {"track_index": track_index, "device_index": device_index}
         )
         return f"Deleted device '{result.get('deleted_device', '')}' from track {track_index}"
@@ -129,7 +129,7 @@ def load_instrument_or_effect(ctx: Context, track_index: int, uri: str) -> str:
     - uri: The URI of the instrument or effect to load (e.g., 'query:Synths#Instrument%20Rack:Bass:FileId_5116')
     """
     try:
-        result = _send(CommandName.LOAD_BROWSER_ITEM, {"track_index": track_index, "item_uri": uri})
+        result = send(CommandName.LOAD_BROWSER_ITEM, {"track_index": track_index, "item_uri": uri})
 
         # Check if the instrument was loaded successfully
         if result.get("loaded", False):
@@ -156,7 +156,7 @@ def get_rack_chains(ctx: Context, track_index: int, device_index: int) -> str:
     - device_index: The index of the rack device on that track
     """
     try:
-        result = _send(
+        result = send(
             CommandName.GET_RACK_CHAINS, {"track_index": track_index, "device_index": device_index}
         )
         return json.dumps(result, indent=2)
@@ -175,7 +175,7 @@ def get_drum_pads(ctx: Context, track_index: int, device_index: int) -> str:
     - device_index: The index of the drum rack device on that track
     """
     try:
-        result = _send(
+        result = send(
             CommandName.GET_DRUM_PADS, {"track_index": track_index, "device_index": device_index}
         )
         return json.dumps(result, indent=2)
@@ -198,7 +198,7 @@ def set_chain_mute(
     - mute: True to mute, False to unmute
     """
     try:
-        _send(
+        send(
             CommandName.SET_CHAIN_MUTE,
             {
                 "track_index": track_index,
@@ -227,7 +227,7 @@ def set_chain_solo(
     - solo: True to solo, False to unsolo
     """
     try:
-        _send(
+        send(
             CommandName.SET_CHAIN_SOLO,
             {
                 "track_index": track_index,
@@ -256,7 +256,7 @@ def set_chain_name(
     - name: The new chain name
     """
     try:
-        _send(
+        send(
             CommandName.SET_CHAIN_NAME,
             {
                 "track_index": track_index,
@@ -285,7 +285,7 @@ def set_chain_color(
     - color: Color as a packed 0xRRGGBB integer
     """
     try:
-        _send(
+        send(
             CommandName.SET_CHAIN_COLOR,
             {
                 "track_index": track_index,
@@ -314,7 +314,7 @@ def set_chain_volume(
     - value: Normalized volume 0.0-1.0
     """
     try:
-        result = _send(
+        result = send(
             CommandName.SET_CHAIN_VOLUME,
             {
                 "track_index": track_index,
@@ -343,7 +343,7 @@ def set_chain_pan(
     - pan: Pan from -1.0 (left) to 1.0 (right)
     """
     try:
-        result = _send(
+        result = send(
             CommandName.SET_CHAIN_PAN,
             {
                 "track_index": track_index,
@@ -372,7 +372,7 @@ def set_drum_pad_mute(
     - mute: True to mute, False to unmute
     """
     try:
-        result = _send(
+        result = send(
             CommandName.SET_DRUM_PAD_MUTE,
             {
                 "track_index": track_index,
@@ -401,7 +401,7 @@ def set_drum_pad_solo(
     - solo: True to solo, False to unsolo
     """
     try:
-        result = _send(
+        result = send(
             CommandName.SET_DRUM_PAD_SOLO,
             {
                 "track_index": track_index,
@@ -426,7 +426,7 @@ def randomize_macros(ctx: Context, track_index: int, device_index: int) -> str:
     - device_index: The index of the rack device
     """
     try:
-        _send(
+        send(
             CommandName.RANDOMIZE_MACROS, {"track_index": track_index, "device_index": device_index}
         )
         return f"Randomized macros of device {device_index} on track {track_index}"
@@ -445,7 +445,7 @@ def get_variations(ctx: Context, track_index: int, device_index: int) -> str:
     - device_index: The index of the rack device
     """
     try:
-        result = _send(
+        result = send(
             CommandName.GET_VARIATIONS, {"track_index": track_index, "device_index": device_index}
         )
         return json.dumps(result, indent=2)
@@ -464,7 +464,7 @@ def store_variation(ctx: Context, track_index: int, device_index: int) -> str:
     - device_index: The index of the rack device
     """
     try:
-        result = _send(
+        result = send(
             CommandName.STORE_VARIATION, {"track_index": track_index, "device_index": device_index}
         )
         return f"Stored variation; now {result.get('variation_count', '?')} variations"
@@ -486,7 +486,7 @@ def recall_variation(
     - variation_index: The variation to recall (see get_variations)
     """
     try:
-        _send(
+        send(
             CommandName.RECALL_VARIATION,
             {
                 "track_index": track_index,
@@ -513,7 +513,7 @@ def delete_variation(
     - variation_index: The variation to delete
     """
     try:
-        _send(
+        send(
             CommandName.DELETE_VARIATION,
             {
                 "track_index": track_index,

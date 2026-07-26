@@ -8,7 +8,7 @@ from mcp.server.fastmcp import Context, Image
 from .. import audio
 from ..app import mcp
 from ..commands import CommandName
-from ..connection import _send, logger
+from ..connection import logger, send
 
 
 @mcp.tool()
@@ -130,7 +130,7 @@ def capture_and_analyze(
       nearest of 1, 2, 4, 8). Set to your loop length for accurate short A/Bs.
     """
     try:
-        source = audio.ResamplingSource(_send)
+        source = audio.ResamplingSource(send)
         path = source.capture(
             duration_beats=duration_beats,
             track_index=track_index,
@@ -176,7 +176,7 @@ def get_clip_file_path(ctx: Context, track_index: int, clip_index: int) -> str:
     - clip_index: The index of the clip slot containing the clip
     """
     try:
-        result = _send(
+        result = send(
             CommandName.GET_CLIP_FILE_PATH, {"track_index": track_index, "clip_index": clip_index}
         )
         return json.dumps(result, indent=2)

@@ -6,7 +6,7 @@ from mcp.server.fastmcp import Context
 
 from ..app import mcp
 from ..commands import CommandName
-from ..connection import _send, logger
+from ..connection import logger, send
 from ..live_enums import MonitoringState
 
 
@@ -19,7 +19,7 @@ def get_track_info(ctx: Context, track_index: int) -> str:
     - track_index: The index of the track to get information about
     """
     try:
-        result = _send(CommandName.GET_TRACK_INFO, {"track_index": track_index})
+        result = send(CommandName.GET_TRACK_INFO, {"track_index": track_index})
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting track info from Ableton: {str(e)}")
@@ -35,7 +35,7 @@ def create_midi_track(ctx: Context, index: int = -1) -> str:
     - index: The index to insert the track at (-1 = end of list)
     """
     try:
-        result = _send(CommandName.CREATE_MIDI_TRACK, {"index": index})
+        result = send(CommandName.CREATE_MIDI_TRACK, {"index": index})
         return f"Created new MIDI track: {result.get('name', 'unknown')}"
     except Exception as e:
         logger.error(f"Error creating MIDI track: {str(e)}")
@@ -51,7 +51,7 @@ def create_audio_track(ctx: Context, index: int = -1) -> str:
     - index: The index to insert the track at (-1 = end of list)
     """
     try:
-        result = _send(CommandName.CREATE_AUDIO_TRACK, {"index": index})
+        result = send(CommandName.CREATE_AUDIO_TRACK, {"index": index})
         return f"Created audio track: {result.get('name', 'unknown')}"
     except Exception as e:
         logger.error(f"Error creating audio track: {str(e)}")
@@ -62,7 +62,7 @@ def create_audio_track(ctx: Context, index: int = -1) -> str:
 def create_return_track(ctx: Context) -> str:
     """Create a new return track."""
     try:
-        result = _send(CommandName.CREATE_RETURN_TRACK)
+        result = send(CommandName.CREATE_RETURN_TRACK)
         return f"Created return track: {result.get('name', 'unknown')}"
     except Exception as e:
         logger.error(f"Error creating return track: {str(e)}")
@@ -79,7 +79,7 @@ def set_track_name(ctx: Context, track_index: int, name: str) -> str:
     - name: The new name for the track
     """
     try:
-        result = _send(CommandName.SET_TRACK_NAME, {"track_index": track_index, "name": name})
+        result = send(CommandName.SET_TRACK_NAME, {"track_index": track_index, "name": name})
         return f"Renamed track to: {result.get('name', name)}"
     except Exception as e:
         logger.error(f"Error setting track name: {str(e)}")
@@ -95,7 +95,7 @@ def delete_track(ctx: Context, track_index: int) -> str:
     - track_index: The index of the track to delete
     """
     try:
-        result = _send(CommandName.DELETE_TRACK, {"track_index": track_index})
+        result = send(CommandName.DELETE_TRACK, {"track_index": track_index})
         return f"Deleted track '{result.get('deleted_track', '')}'"
     except Exception as e:
         logger.error(f"Error deleting track: {str(e)}")
@@ -111,7 +111,7 @@ def duplicate_track(ctx: Context, track_index: int) -> str:
     - track_index: The index of the track to duplicate
     """
     try:
-        result = _send(CommandName.DUPLICATE_TRACK, {"track_index": track_index})
+        result = send(CommandName.DUPLICATE_TRACK, {"track_index": track_index})
         return f"Duplicated track {track_index} -> '{result.get('name', '')}' at index {result.get('new_index')}"
     except Exception as e:
         logger.error(f"Error duplicating track: {str(e)}")
@@ -128,7 +128,7 @@ def set_track_volume(ctx: Context, track_index: int, value: float) -> str:
     - value: Normalized volume 0.0-1.0 (0.85 ~= 0 dB, 1.0 = +6 dB)
     """
     try:
-        result = _send(CommandName.SET_TRACK_VOLUME, {"track_index": track_index, "value": value})
+        result = send(CommandName.SET_TRACK_VOLUME, {"track_index": track_index, "value": value})
         return f"Set track {track_index} volume to {result.get('volume', value):.3f}"
     except Exception as e:
         logger.error(f"Error setting track volume: {str(e)}")
@@ -145,7 +145,7 @@ def set_track_pan(ctx: Context, track_index: int, pan: float) -> str:
     - pan: Pan position from -1.0 (hard left) to 1.0 (hard right); 0.0 = center
     """
     try:
-        result = _send(CommandName.SET_TRACK_PAN, {"track_index": track_index, "pan": pan})
+        result = send(CommandName.SET_TRACK_PAN, {"track_index": track_index, "pan": pan})
         return f"Set track {track_index} pan to {result.get('panning', pan):.3f}"
     except Exception as e:
         logger.error(f"Error setting track pan: {str(e)}")
@@ -163,7 +163,7 @@ def set_track_send(ctx: Context, track_index: int, send_index: int, value: float
     - value: Normalized send amount 0.0-1.0
     """
     try:
-        result = _send(
+        result = send(
             CommandName.SET_TRACK_SEND,
             {"track_index": track_index, "send_index": send_index, "value": value},
         )
@@ -183,7 +183,7 @@ def set_track_mute(ctx: Context, track_index: int, mute: bool = True) -> str:
     - mute: True to mute, False to unmute
     """
     try:
-        _send(CommandName.SET_TRACK_MUTE, {"track_index": track_index, "mute": mute})
+        send(CommandName.SET_TRACK_MUTE, {"track_index": track_index, "mute": mute})
         return f"{'Muted' if mute else 'Unmuted'} track {track_index}"
     except Exception as e:
         logger.error(f"Error setting track mute: {str(e)}")
@@ -200,7 +200,7 @@ def set_track_solo(ctx: Context, track_index: int, solo: bool = True) -> str:
     - solo: True to solo, False to unsolo
     """
     try:
-        _send(CommandName.SET_TRACK_SOLO, {"track_index": track_index, "solo": solo})
+        send(CommandName.SET_TRACK_SOLO, {"track_index": track_index, "solo": solo})
         return f"{'Soloed' if solo else 'Unsoloed'} track {track_index}"
     except Exception as e:
         logger.error(f"Error setting track solo: {str(e)}")
@@ -217,7 +217,7 @@ def set_track_arm(ctx: Context, track_index: int, arm: bool = True) -> str:
     - arm: True to arm, False to disarm
     """
     try:
-        _send(CommandName.SET_TRACK_ARM, {"track_index": track_index, "arm": arm})
+        send(CommandName.SET_TRACK_ARM, {"track_index": track_index, "arm": arm})
         return f"{'Armed' if arm else 'Disarmed'} track {track_index}"
     except Exception as e:
         logger.error(f"Error setting track arm: {str(e)}")
@@ -234,7 +234,7 @@ def set_track_color(ctx: Context, track_index: int, color: int) -> str:
     - color: Color as a packed 0xRRGGBB integer (e.g. 0xFF0000 = red)
     """
     try:
-        _send(CommandName.SET_TRACK_COLOR, {"track_index": track_index, "color": color})
+        send(CommandName.SET_TRACK_COLOR, {"track_index": track_index, "color": color})
         return f"Set track {track_index} color to #{color & 0xFFFFFF:06X}"
     except Exception as e:
         logger.error(f"Error setting track color: {str(e)}")
@@ -251,7 +251,7 @@ def get_track_routing(ctx: Context, track_index: int) -> str:
     - track_index: The index of the track
     """
     try:
-        result = _send(CommandName.GET_TRACK_ROUTING, {"track_index": track_index})
+        result = send(CommandName.GET_TRACK_ROUTING, {"track_index": track_index})
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting track routing: {str(e)}")
@@ -268,7 +268,7 @@ def set_track_input_routing(ctx: Context, track_index: int, routing_name: str) -
     - routing_name: The exact input routing display name (e.g. 'Ext. In', 'Resampling')
     """
     try:
-        result = _send(
+        result = send(
             CommandName.SET_TRACK_INPUT_ROUTING,
             {"track_index": track_index, "routing_name": routing_name},
         )
@@ -288,7 +288,7 @@ def set_track_output_routing(ctx: Context, track_index: int, routing_name: str) 
     - routing_name: The exact output routing display name (e.g. 'Master', 'Send Only')
     """
     try:
-        result = _send(
+        result = send(
             CommandName.SET_TRACK_OUTPUT_ROUTING,
             {"track_index": track_index, "routing_name": routing_name},
         )
@@ -311,7 +311,7 @@ def set_track_monitoring(
       or 'off' (never monitor input)
     """
     try:
-        _send(
+        send(
             CommandName.SET_TRACK_MONITORING,
             {"track_index": track_index, "state": state.live_value},
         )
@@ -331,7 +331,7 @@ def set_group_fold(ctx: Context, track_index: int, folded: bool = True) -> str:
     - folded: True to collapse the group, False to expand it
     """
     try:
-        _send(CommandName.SET_GROUP_FOLD, {"track_index": track_index, "folded": folded})
+        send(CommandName.SET_GROUP_FOLD, {"track_index": track_index, "folded": folded})
         return f"{'Folded' if folded else 'Unfolded'} group track {track_index}"
     except Exception as e:
         logger.error(f"Error setting group fold: {str(e)}")
@@ -347,7 +347,7 @@ def set_master_volume(ctx: Context, value: float) -> str:
     - value: Normalized volume 0.0-1.0 (0.85 ~= 0 dB)
     """
     try:
-        result = _send(CommandName.SET_MASTER_VOLUME, {"value": value})
+        result = send(CommandName.SET_MASTER_VOLUME, {"value": value})
         return f"Set master volume to {result.get('volume', value):.3f}"
     except Exception as e:
         logger.error(f"Error setting master volume: {str(e)}")
@@ -363,7 +363,7 @@ def set_master_pan(ctx: Context, pan: float) -> str:
     - pan: Pan from -1.0 (left) to 1.0 (right)
     """
     try:
-        result = _send(CommandName.SET_MASTER_PAN, {"pan": pan})
+        result = send(CommandName.SET_MASTER_PAN, {"pan": pan})
         return f"Set master pan to {result.get('panning', pan):.3f}"
     except Exception as e:
         logger.error(f"Error setting master pan: {str(e)}")
@@ -380,9 +380,7 @@ def set_return_volume(ctx: Context, return_index: int, value: float) -> str:
     - value: Normalized volume 0.0-1.0
     """
     try:
-        result = _send(
-            CommandName.SET_RETURN_VOLUME, {"return_index": return_index, "value": value}
-        )
+        result = send(CommandName.SET_RETURN_VOLUME, {"return_index": return_index, "value": value})
         return f"Set return {return_index} volume to {result.get('volume', value):.3f}"
     except Exception as e:
         logger.error(f"Error setting return volume: {str(e)}")
@@ -399,7 +397,7 @@ def set_return_pan(ctx: Context, return_index: int, pan: float) -> str:
     - pan: Pan from -1.0 (left) to 1.0 (right)
     """
     try:
-        result = _send(CommandName.SET_RETURN_PAN, {"return_index": return_index, "pan": pan})
+        result = send(CommandName.SET_RETURN_PAN, {"return_index": return_index, "pan": pan})
         return f"Set return {return_index} pan to {result.get('panning', pan):.3f}"
     except Exception as e:
         logger.error(f"Error setting return pan: {str(e)}")

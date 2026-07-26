@@ -94,6 +94,28 @@ reportMissingImports = "warning"
 # so "stub without source" is expected, not a problem.
 reportMissingModuleSource = "none"
 
+# Selected strict-mode rules on top of "basic". Full strict is not workable
+# here: it reports ~2,900 errors, but ~2,560 are in the Remote Script (a
+# standalone file driving Live's dynamic API, untyped by construction) and
+# another ~290 are just `ctx: Context` missing the MCP SDK's generic
+# arguments. Neither is actionable, and both would drown real findings.
+#
+# These rules are the ones that found actual problems: reportPrivateUsage
+# showed that `send`/`log_capability_handshake` had outgrown their leading
+# underscores once tools moved into their own modules.
+#
+# Deliberately NOT enabled: reportMissingParameterType and
+# reportUnnecessaryComparison. The Remote Script is untyped throughout (~340
+# unannotated handler params), and its defensive `is None` checks are correct
+# even where the Live stubs declare a non-optional return — the stubs are
+# optimistic, and Live really can hand back None.
+reportPrivateUsage = "error"
+reportUnusedImport = "error"
+reportUnusedExpression = "error"
+reportTypeCommentUsage = "error"
+reportInvalidStubStatement = "error"
+reportSelfClsParameterName = "error"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"

@@ -4,7 +4,7 @@ from mcp.server.fastmcp import Context
 
 from ..app import mcp
 from ..commands import CommandName
-from ..connection import _send, logger
+from ..connection import logger, send
 from ..live_enums import ClipLaunchQuantization, GridQuantization, LaunchMode
 from ..schemas import EnvelopePoint
 
@@ -20,7 +20,7 @@ def create_clip(ctx: Context, track_index: int, clip_index: int, length: float =
     - length: The length of the clip in beats (default: 4.0)
     """
     try:
-        _send(
+        send(
             CommandName.CREATE_CLIP,
             {"track_index": track_index, "clip_index": clip_index, "length": length},
         )
@@ -48,7 +48,7 @@ def create_audio_clip(ctx: Context, track_index: int, clip_index: int, path: str
       track must be an audio track and the clip slot must be empty.
     """
     try:
-        result = _send(
+        result = send(
             CommandName.CREATE_AUDIO_CLIP,
             {"track_index": track_index, "clip_index": clip_index, "path": path},
         )
@@ -69,7 +69,7 @@ def set_clip_name(ctx: Context, track_index: int, clip_index: int, name: str) ->
     - name: The new name for the clip
     """
     try:
-        _send(
+        send(
             CommandName.SET_CLIP_NAME,
             {"track_index": track_index, "clip_index": clip_index, "name": name},
         )
@@ -89,7 +89,7 @@ def fire_clip(ctx: Context, track_index: int, clip_index: int) -> str:
     - clip_index: The index of the clip slot containing the clip
     """
     try:
-        _send(CommandName.FIRE_CLIP, {"track_index": track_index, "clip_index": clip_index})
+        send(CommandName.FIRE_CLIP, {"track_index": track_index, "clip_index": clip_index})
         return f"Started playing clip at track {track_index}, slot {clip_index}"
     except Exception as e:
         logger.error(f"Error firing clip: {str(e)}")
@@ -106,7 +106,7 @@ def stop_clip(ctx: Context, track_index: int, clip_index: int) -> str:
     - clip_index: The index of the clip slot containing the clip
     """
     try:
-        _send(CommandName.STOP_CLIP, {"track_index": track_index, "clip_index": clip_index})
+        send(CommandName.STOP_CLIP, {"track_index": track_index, "clip_index": clip_index})
         return f"Stopped clip at track {track_index}, slot {clip_index}"
     except Exception as e:
         logger.error(f"Error stopping clip: {str(e)}")
@@ -133,7 +133,7 @@ def set_clip_loop(
     - looping: Whether the clip loops
     """
     try:
-        result = _send(
+        result = send(
             CommandName.SET_CLIP_LOOP,
             {
                 "track_index": track_index,
@@ -163,7 +163,7 @@ def duplicate_clip(ctx: Context, track_index: int, clip_index: int, target_clip_
     - target_clip_index: The destination clip slot index (will be overwritten)
     """
     try:
-        _send(
+        send(
             CommandName.DUPLICATE_CLIP,
             {
                 "track_index": track_index,
@@ -187,7 +187,7 @@ def delete_clip(ctx: Context, track_index: int, clip_index: int) -> str:
     - clip_index: The index of the clip slot
     """
     try:
-        _send(CommandName.DELETE_CLIP, {"track_index": track_index, "clip_index": clip_index})
+        send(CommandName.DELETE_CLIP, {"track_index": track_index, "clip_index": clip_index})
         return f"Deleted clip at track {track_index}, slot {clip_index}"
     except Exception as e:
         logger.error(f"Error deleting clip: {str(e)}")
@@ -213,7 +213,7 @@ def quantize_clip(
     - amount: Quantize strength 0.0-1.0 (1.0 = full snap)
     """
     try:
-        _send(
+        send(
             CommandName.QUANTIZE_CLIP,
             {
                 "track_index": track_index,
@@ -239,7 +239,7 @@ def set_clip_gain(ctx: Context, track_index: int, clip_index: int, gain: float) 
     - gain: Normalized gain 0.0-1.0
     """
     try:
-        result = _send(
+        result = send(
             CommandName.SET_CLIP_GAIN,
             {"track_index": track_index, "clip_index": clip_index, "gain": gain},
         )
@@ -263,7 +263,7 @@ def set_clip_pitch(
     - fine: Cents fine-tune (-50.0 to 50.0)
     """
     try:
-        _send(
+        send(
             CommandName.SET_CLIP_PITCH,
             {"track_index": track_index, "clip_index": clip_index, "coarse": coarse, "fine": fine},
         )
@@ -284,7 +284,7 @@ def set_clip_warping(ctx: Context, track_index: int, clip_index: int, warping: b
     - warping: True to warp, False for un-warped playback
     """
     try:
-        _send(
+        send(
             CommandName.SET_CLIP_WARPING,
             {"track_index": track_index, "clip_index": clip_index, "warping": warping},
         )
@@ -304,7 +304,7 @@ def crop_clip(ctx: Context, track_index: int, clip_index: int) -> str:
     - clip_index: The index of the clip slot
     """
     try:
-        _send(CommandName.CROP_CLIP, {"track_index": track_index, "clip_index": clip_index})
+        send(CommandName.CROP_CLIP, {"track_index": track_index, "clip_index": clip_index})
         return f"Cropped clip at track {track_index}, slot {clip_index}"
     except Exception as e:
         logger.error(f"Error cropping clip: {str(e)}")
@@ -321,7 +321,7 @@ def duplicate_clip_loop(ctx: Context, track_index: int, clip_index: int) -> str:
     - clip_index: The index of the clip slot
     """
     try:
-        result = _send(
+        result = send(
             CommandName.DUPLICATE_CLIP_LOOP, {"track_index": track_index, "clip_index": clip_index}
         )
         return f"Duplicated loop; new length {result.get('length', '?')} beats"
@@ -341,7 +341,7 @@ def set_clip_color(ctx: Context, track_index: int, clip_index: int, color: int) 
     - color: Color as a packed 0xRRGGBB integer
     """
     try:
-        _send(
+        send(
             CommandName.SET_CLIP_COLOR,
             {"track_index": track_index, "clip_index": clip_index, "color": color},
         )
@@ -369,7 +369,7 @@ def set_clip_launch_quantization(
       — use the names and the difference is handled for you.
     """
     try:
-        _send(
+        send(
             CommandName.SET_CLIP_LAUNCH_QUANTIZATION,
             {"track_index": track_index, "clip_index": clip_index, "value": value.live_value},
         )
@@ -391,7 +391,7 @@ def set_clip_launch_mode(ctx: Context, track_index: int, clip_index: int, value:
       'toggle' (press to start/stop), or 'repeat' (retrigger while held)
     """
     try:
-        _send(
+        send(
             CommandName.SET_CLIP_LAUNCH_MODE,
             {"track_index": track_index, "clip_index": clip_index, "value": value.live_value},
         )
@@ -412,7 +412,7 @@ def set_clip_legato(ctx: Context, track_index: int, clip_index: int, on: bool = 
     - on: True to enable legato
     """
     try:
-        _send(
+        send(
             CommandName.SET_CLIP_LEGATO,
             {"track_index": track_index, "clip_index": clip_index, "on": on},
         )
@@ -445,7 +445,7 @@ def set_clip_envelope(
     - points: List of {time (beats), value} breakpoints
     """
     try:
-        result = _send(
+        result = send(
             CommandName.SET_CLIP_ENVELOPE,
             {
                 "track_index": track_index,
@@ -475,7 +475,7 @@ def clear_clip_envelope(
     - parameter_index: The parameter whose envelope to clear
     """
     try:
-        _send(
+        send(
             CommandName.CLEAR_CLIP_ENVELOPE,
             {
                 "track_index": track_index,
