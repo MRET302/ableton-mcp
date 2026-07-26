@@ -1,0 +1,310 @@
+"""The socket link to Ableton: connection lifecycle and command dispatch.
+
+Everything that talks to the Remote Script goes through here. Kept separate from
+the tool modules so they can import ``_send`` without importing each other, and
+separate from ``app`` so the FastMCP instance can be built on top of it without
+a cycle.
+"""
+
+import json
+import logging
+import os
+import socket
+import time
+from dataclasses import dataclass
+from typing import Any
+
+from .commands import MODIFYING_COMMANDS, CommandName
+from .schemas import Command
+
+ABLETON_HOST = os.environ.get("ABLETON_HOST", "localhost")
+ABLETON_PORT = int(os.environ.get("ABLETON_PORT", "9877"))
+
+# Configure logging
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+)
+logger = logging.getLogger("AbletonMCPServer")
+
+# Socket timeouts (seconds). Commands that mutate Live's state are dispatched
+# onto Live's main thread and may take a little longer, so they get a wider
+# budget than read-only queries.
+DEFAULT_TIMEOUT = 10.0
+MODIFYING_TIMEOUT = 15.0
+
+# Commands whose Remote Script handler is unusually slow (file I/O, decoding),
+# so they need more than the standard modifying budget.
+LONG_RUNNING_COMMAND_TIMEOUTS: dict[CommandName, float] = {
+    CommandName.CREATE_AUDIO_CLIP: 65.0,
+    CommandName.CREATE_ARRANGEMENT_AUDIO_CLIP: 65.0,
+}
+
+
+@dataclass
+class AbletonConnection:
+    host: str
+    port: int
+    sock: socket.socket | None = None
+
+    def connect(self) -> bool:
+        """Connect to the Ableton Remote Script socket server"""
+        if self.sock:
+            return True
+
+        try:
+            self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            self.sock.settimeout(5.0)
+            self.sock.connect((self.host, self.port))
+            self.sock.settimeout(None)
+            logger.info(f"Connected to Ableton at {self.host}:{self.port}")
+            return True
+        except Exception as e:
+            logger.error(f"Failed to connect to Ableton at {self.host}:{self.port}: {str(e)}")
+            self.sock = None
+            return False
+
+    def disconnect(self):
+        """Disconnect from the Ableton Remote Script"""
+        if self.sock:
+            try:
+                self.sock.close()
+            except Exception as e:
+                logger.error(f"Error disconnecting from Ableton: {str(e)}")
+            finally:
+                self.sock = None
+
+    def receive_full_response(
+        self, sock: socket.socket, buffer_size: int = 8192, timeout: float | None = None
+    ) -> bytes:
+        """Receive the complete response, potentially in multiple chunks.
+
+        ``timeout`` is the read budget in seconds. It must be threaded through
+        from the caller: this used to hardcode 15s, which silently overwrote the
+        per-command budget :meth:`send_command` had just set — so the 65s
+        allowance for slow file-decoding commands never applied and a large
+        audio import could be abandoned while Live was still working on it.
+        None leaves whatever the caller already set on the socket.
+        """
+        chunks = []
+        if timeout is not None:
+            sock.settimeout(timeout)
+
+        try:
+            while True:
+                try:
+                    chunk = sock.recv(buffer_size)
+                    if not chunk:
+                        if not chunks:
+                            raise Exception("Connection closed before receiving any data")
+                        break
+
+                    chunks.append(chunk)
+
+                    # Check if we've received a complete JSON object
+                    try:
+                        data = b"".join(chunks)
+                        json.loads(data.decode("utf-8"))
+                        logger.info(f"Received complete response ({len(data)} bytes)")
+                        return data
+                    except json.JSONDecodeError:
+                        # Incomplete JSON, continue receiving
+                        continue
+                except TimeoutError:
+                    logger.warning("Socket timeout during chunked receive")
+                    break
+                except (ConnectionError, BrokenPipeError, ConnectionResetError) as e:
+                    logger.error(f"Socket connection error during receive: {str(e)}")
+                    raise
+        except Exception as e:
+            logger.error(f"Error during receive: {str(e)}")
+            raise
+
+        # If we get here, we either timed out or broke out of the loop
+        if chunks:
+            data = b"".join(chunks)
+            logger.info(f"Returning data after receive completion ({len(data)} bytes)")
+            try:
+                json.loads(data.decode("utf-8"))
+                return data
+            except json.JSONDecodeError:
+                raise Exception("Incomplete JSON response received") from None
+        else:
+            raise Exception("No data received")
+
+    def send_command(
+        self, command_type: CommandName, params: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Send a command to Ableton and return the response"""
+        if not self.sock and not self.connect():
+            raise ConnectionError("Not connected to Ableton")
+        assert self.sock is not None  # narrowed by the connect() check above
+
+        command: Command = {"type": command_type, "params": params or {}}
+
+        try:
+            logger.info(f"Sending command: {command_type} with params: {params}")
+
+            # Send the command
+            self.sock.sendall(json.dumps(command).encode("utf-8"))
+            logger.info("Command sent, waiting for response...")
+
+            # Set timeout based on command type
+            if command_type in LONG_RUNNING_COMMAND_TIMEOUTS:
+                timeout = LONG_RUNNING_COMMAND_TIMEOUTS[command_type]
+            elif command_type in MODIFYING_COMMANDS:
+                timeout = MODIFYING_TIMEOUT
+            else:
+                timeout = DEFAULT_TIMEOUT
+
+            # Receive the response under that budget (see receive_full_response:
+            # passing it through is what makes the budget take effect).
+            response_data = self.receive_full_response(self.sock, timeout=timeout)
+            logger.info(f"Received {len(response_data)} bytes of data")
+
+            # Parse the response
+            response = json.loads(response_data.decode("utf-8"))
+            logger.info(f"Response parsed, status: {response.get('status', 'unknown')}")
+
+            if response.get("status") == "error":
+                logger.error(f"Ableton error: {response.get('message')}")
+                raise Exception(response.get("message", "Unknown error from Ableton"))
+
+            return response.get("result", {})
+        except TimeoutError:
+            logger.error("Socket timeout while waiting for response from Ableton")
+            self.sock = None
+            raise Exception("Timeout waiting for Ableton response") from None
+        except (ConnectionError, BrokenPipeError, ConnectionResetError) as e:
+            logger.error(f"Socket connection error: {str(e)}")
+            self.sock = None
+            raise Exception(f"Connection to Ableton lost: {str(e)}") from e
+        except json.JSONDecodeError as e:
+            logger.error(f"Invalid JSON response from Ableton: {str(e)}")
+            if "response_data" in locals() and response_data:
+                logger.error(f"Raw response (first 200 bytes): {response_data[:200]}")
+            self.sock = None
+            raise Exception(f"Invalid response from Ableton: {str(e)}") from e
+        except Exception as e:
+            logger.error(f"Error communicating with Ableton: {str(e)}")
+            self.sock = None
+            raise Exception(f"Communication error with Ableton: {str(e)}") from e
+
+
+_ableton_connection: AbletonConnection | None = None
+
+
+def get_ableton_connection() -> AbletonConnection:
+    """Get or create a persistent Ableton connection"""
+    global _ableton_connection
+
+    if _ableton_connection is not None and _ableton_connection.sock is not None:
+        try:
+            # Check if the socket is still alive by peeking for data
+            # MSG_PEEK + MSG_DONTWAIT will raise BlockingIOError if alive but no data,
+            # or return b'' if the remote end has closed the connection.
+            _ableton_connection.sock.setblocking(False)
+            try:
+                data = _ableton_connection.sock.recv(1, socket.MSG_PEEK)
+                if data == b"":
+                    raise ConnectionError("Remote end closed")
+            except BlockingIOError:
+                pass  # Socket is alive, just no data waiting — this is normal
+            finally:
+                _ableton_connection.sock.setblocking(True)
+            return _ableton_connection
+        except Exception as e:
+            logger.warning(f"Existing connection is no longer valid: {str(e)}")
+            try:
+                _ableton_connection.disconnect()
+            except Exception:
+                pass
+            _ableton_connection = None
+
+    # Connection doesn't exist or is invalid, create a new one
+    if _ableton_connection is None:
+        max_attempts = 3
+        for attempt in range(1, max_attempts + 1):
+            try:
+                logger.info(
+                    f"Connecting to Ableton at {ABLETON_HOST}:{ABLETON_PORT} (attempt {attempt}/{max_attempts})..."
+                )
+                _ableton_connection = AbletonConnection(host=ABLETON_HOST, port=ABLETON_PORT)
+                if _ableton_connection.connect():
+                    logger.info("Created new persistent connection to Ableton")
+                    return _ableton_connection
+                else:
+                    _ableton_connection = None
+            except Exception as e:
+                logger.error(f"Connection attempt {attempt} failed: {str(e)}")
+                if _ableton_connection:
+                    _ableton_connection.disconnect()
+                    _ableton_connection = None
+
+            if attempt < max_attempts:
+                time.sleep(1.0)
+
+        # If we get here, all connection attempts failed
+        if _ableton_connection is None:
+            logger.error("Failed to connect to Ableton after multiple attempts")
+            raise Exception("Could not connect to Ableton. Make sure the Remote Script is running.")
+
+    return _ableton_connection
+
+
+def _send(command_type: CommandName, params: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Send a command over the shared persistent Ableton connection.
+
+    Thin wrapper so tools don't each repeat the get-connection/send-command
+    dance. Raises on connection loss or an error status from the Remote Script.
+    """
+    return get_ableton_connection().send_command(command_type, params)
+
+
+def _log_capability_handshake() -> None:
+    """Warn if the installed Remote Script is older than this server's tool list.
+
+    Best-effort: an old Remote Script without get_capabilities just fails the
+    handshake and we stay quiet. This surfaces the version-drift that otherwise
+    shows up as "Unknown command" mid-session.
+    """
+    try:
+        caps = _send(CommandName.GET_CAPABILITIES)
+    except Exception as e:
+        logger.debug(f"Capability handshake skipped: {e}")
+        return
+    remote_commands = set(caps.get("commands", []))
+    if not remote_commands:
+        return
+    # The full vocabulary, not just the modifying subset — a Remote Script
+    # missing a read-only command is just as broken.
+    missing = {c.value for c in CommandName} - remote_commands
+    version = caps.get("version", "unknown")
+    if missing:
+        logger.warning(
+            "Installed Ableton Remote Script (v%s) is missing %d command(s) this "
+            "server expects: %s. Reinstall it with `just install-remote` and reload "
+            "the control surface in Live.",
+            version,
+            len(missing),
+            ", ".join(sorted(missing)),
+        )
+    else:
+        logger.info(
+            "Ableton Remote Script v%s handshake OK (%d commands)",
+            version,
+            len(remote_commands),
+        )
+
+
+def reset_connection() -> None:
+    """Drop the shared connection, disconnecting it if it is still open.
+
+    Used by the server lifespan on shutdown; kept here so the module-level
+    connection has exactly one owner.
+    """
+    global _ableton_connection
+    if _ableton_connection:
+        logger.info("Disconnecting from Ableton on shutdown")
+        _ableton_connection.disconnect()
+        _ableton_connection = None

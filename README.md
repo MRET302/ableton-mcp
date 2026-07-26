@@ -20,10 +20,23 @@ Give feedback, get inspired, and build on top of the MCP: [Discord](https://disc
 
 ## Components
 
-The system consists of two main components:
+The system consists of two processes:
 
-1. **Ableton Remote Script** (`Ableton_Remote_Script/__init__.py`): A MIDI Remote Script for Ableton Live that creates a socket server to receive and execute commands
-2. **MCP Server** (`server.py`): A Python server that implements the Model Context Protocol and connects to the Ableton Remote Script
+1. **Ableton Remote Script** (`AbletonMCP_Remote_Script/__init__.py`): A MIDI Remote Script for Ableton Live that creates a socket server to receive and execute commands. It is a single standalone file because Ableton loads it that way — it cannot import from the MCP server package.
+2. **MCP Server** (`MCP_Server/`): implements the Model Context Protocol and talks to the Remote Script over a socket:
+
+   | Module | Role |
+   |---|---|
+   | `server.py` | Entry point; imports `tools` to register them, then runs |
+   | `app.py` | The FastMCP instance and its lifespan |
+   | `connection.py` | Socket lifecycle, per-command timeouts, `_send` |
+   | `commands.py` | `CommandName` — the command vocabulary, and which commands modify state |
+   | `live_enums.py` | Musical names for Live's integer enums (grids, warp modes, …) |
+   | `schemas.py` | Typed shapes for the wire protocol and result payloads |
+   | `tools/` | The 142 tools, split by area of Live (clips, tracks, devices, …) |
+   | `audio/` | Capture (`sources.py`) and measurement (`analysis.py`) |
+
+Because the two processes can't share code, the command vocabulary is a hand-maintained contract on both sides; `tests/test_command_parity.py` asserts they agree in both directions, and `tests/test_live_enums.py` checks every enum value against the Ableton API stubs.
 
 ## Installation
 
