@@ -103,20 +103,20 @@ class ResamplingSource:
         track_index: int,
         clip_index: int,
         record_seconds: float,
-        bar_seconds: float,
+        quantum_seconds: float,
         poll_s: float,
     ) -> None:
         """Poll until a phase-locked recording has started and then finished.
 
         session_record_status goes 0 -> (2 transition) -> 1 on -> 0 off. We wait
-        to observe it leave 0 (recording began, possibly after a quantized start
-        delay of up to one bar) and then return to 0 (Live auto-stopped after the
+        to observe it leave 0 (recording began, after a quantized-start delay of
+        up to one quantum) and then return to 0 (Live auto-stopped after the
         exact record_length). The deadline is only a safety cap so a missed
         transition can't hang the call.
         """
         started_recording = False
-        # Upper bound: quantized-start wait (<= ~1 bar) + record + generous slack.
-        deadline = time.time() + bar_seconds + record_seconds + 3.0
+        # Upper bound: quantized-start wait (<= one quantum) + record + slack.
+        deadline = time.time() + quantum_seconds + record_seconds + 3.0
         while time.time() < deadline:
             info = self._send(
                 "get_clip_file_path",
@@ -140,6 +140,7 @@ class ResamplingSource:
         clip_index: int,
         start_playback: bool = True,
         quantize_start: bool = True,
+        start_quantum_bars: int | None = None,
         settle_s: float = 0.4,
         poll_s: float = 0.2,
         path_timeout_s: float = 5.0,
@@ -153,6 +154,7 @@ class ResamplingSource:
                 "start_playback": start_playback,
                 "record_length_beats": duration_beats,
                 "quantize_start": quantize_start,
+                "start_quantum_bars": start_quantum_bars,
             },
         )
         # Prefer the live tempo the Remote Script reports; fall back to 120.
@@ -161,14 +163,17 @@ class ResamplingSource:
         self.last_duration_s = record_seconds
 
         if started.get("phase_locked"):
-            # Assume 4/4 for the quantized-start upper bound; it's only a safety
-            # cap — the poll returns as soon as Live actually finishes.
-            bar_seconds = 4.0 / tempo * 60.0
+            # The start waits up to one quantum for the grid boundary; size the
+            # completion deadline off the quantum the Remote Script actually used
+            # (fall back to one 4/4 bar) so a large quantum can't time out early.
+            # It's only a safety cap — the poll returns when Live finishes.
+            quantum_beats = float(started.get("start_quantum_beats") or 4.0)
+            quantum_seconds = quantum_beats / tempo * 60.0
             self._wait_for_completion(
                 track_index=track_index,
                 clip_index=clip_index,
                 record_seconds=record_seconds,
-                bar_seconds=bar_seconds,
+                quantum_seconds=quantum_seconds,
                 poll_s=poll_s,
             )
         else:

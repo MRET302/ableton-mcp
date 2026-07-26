@@ -3338,6 +3338,7 @@ def capture_and_analyze(
     start_playback: bool = True,
     rich: bool = True,
     quantize_start: bool = True,
+    start_quantum_bars: int = 1,
 ) -> str:
     """
     Close the loop: record Live's own output and analyze what it sounds like.
@@ -3347,10 +3348,15 @@ def capture_and_analyze(
     disk and analyzes it — so the agent can "listen" to the current set and
     react. Make sure something is playing on the master and the slot is empty.
 
-    The capture is phase-locked: Live quantizes the start to the bar grid and
-    records the exact length itself, so repeated captures of the same loop are
-    directly comparable — reliable for A/B-ing mix moves. For A/B decisions
-    prefer duration_beats >= 32 (a few loop passes).
+    The capture is phase-locked: Live quantizes the start and records the exact
+    length itself, so repeated captures of the same loop are directly comparable
+    — reliable for A/B-ing mix moves.
+
+    IMPORTANT for A/B accuracy: the start quantum must be a multiple of your
+    LOOP length, or a short capture can begin on different bars of the loop and
+    give inconsistent (bimodal) results. Two safe options:
+    - Capture several loop passes: duration_beats >= 32 (averages the phase out).
+    - Or set start_quantum_bars to your loop length (e.g. 2 for a 2-bar loop).
 
     Requirements: an audio track that supports the "Resampling" input routing,
     and (for rich analysis) the 'audio' extra installed.
@@ -3361,8 +3367,10 @@ def capture_and_analyze(
     - duration_beats: Exact number of beats to record (Live-timed, not wall-clock)
     - start_playback: Start the transport before recording if not already playing
     - rich: Include spectral/rhythmic features when the audio extra is available
-    - quantize_start: Align the recording start to the bar grid (recommended for
-      comparable captures); set False to start as soon as possible
+    - quantize_start: Align the recording start to the grid (recommended); set
+      False to start as soon as possible
+    - start_quantum_bars: Grid quantum for the start, in bars (snapped to the
+      nearest of 1, 2, 4, 8). Set to your loop length for accurate short A/Bs.
     """
     try:
         source = audio.ResamplingSource(_send)
@@ -3372,6 +3380,7 @@ def capture_and_analyze(
             clip_index=clip_index,
             start_playback=start_playback,
             quantize_start=quantize_start,
+            start_quantum_bars=start_quantum_bars,
         )
         # Trim analysis to exactly the requested window — a realtime capture runs
         # slightly long, and that variable tail otherwise adds noise between

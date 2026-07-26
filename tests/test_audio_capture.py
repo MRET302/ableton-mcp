@@ -140,6 +140,20 @@ def test_phase_locked_capture_waits_for_completion(monkeypatch, tmp_path):
     assert len(polls) >= 2
 
 
+def test_start_quantum_bars_is_forwarded(monkeypatch, tmp_path):
+    """The loop-length start quantum reaches the Remote Script so short A/B
+    captures can be made deterministic on multi-bar loops."""
+    monkeypatch.setattr("MCP_Server.audio.sources.time.sleep", lambda *_: None)
+    wav = tmp_path / "recorded.wav"
+    _write_wav(wav, 8000, [1000] * 8000)
+    send = _FakeSend(file_path=str(wav))
+    src = audio.ResamplingSource(send)
+
+    src.capture(duration_beats=8.0, track_index=1, clip_index=0, start_quantum_bars=2)
+
+    assert send.calls[0][1]["start_quantum_bars"] == 2
+
+
 def test_resampling_source_exposes_stop_result(monkeypatch, tmp_path):
     """capture() stashes the stop_resample result so callers can see if state
     (notably input routing) was restored."""

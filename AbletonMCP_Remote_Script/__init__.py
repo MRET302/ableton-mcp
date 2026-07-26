@@ -24,7 +24,7 @@ _Command = namedtuple("_Command", ["func", "main_thread", "timeout"])
 # Bumped whenever the command set changes. Exposed via get_capabilities so a
 # client can detect when the installed Remote Script is older than the MCP
 # server's tool list (reinstall the Remote Script after updating).
-REMOTE_SCRIPT_VERSION = "2.5.0"
+REMOTE_SCRIPT_VERSION = "2.6.0"
 
 # Constants for socket communication
 DEFAULT_PORT = 9877
@@ -819,6 +819,7 @@ class AbletonMCP(ControlSurface):
                     p.get("start_playback", True),
                     p.get("record_length_beats", None),
                     p.get("quantize_start", True),
+                    p.get("start_quantum_bars", None),
                 ),
                 main_thread=True,
             ),
@@ -2264,19 +2265,23 @@ class AbletonMCP(ControlSurface):
         start_playback=True,
         record_length_beats=None,
         quantize_start=True,
+        start_quantum_bars=None,
     ):
         """Start recording Live's master output ("Resampling") into a session slot.
 
         Two mechanisms, chosen by ``record_length_beats``:
 
         * **Phase-locked (when a length is given)** — the accurate path. The
-          start is quantized to the bar grid (``quantize_start``) so repeated
-          captures of the same loop begin at the same phase, and Live records an
-          *exact* ``record_length_beats`` via ``trigger_session_record`` — the
-          recorded region is defined by Live's timeline, not the client's
-          wall-clock, so it's deterministic and jitter-free. Only the target
-          track is armed (others are temporarily disarmed and restored), so
-          session record captures nothing else.
+          start is quantized to ``start_quantum_bars`` (default 1) so repeated
+          captures begin at the same phase, and Live records an *exact*
+          ``record_length_beats`` via ``trigger_session_record`` — the recorded
+          region is defined by Live's timeline, not the client's wall-clock, so
+          it's deterministic and jitter-free. Only the target track is armed
+          (others are temporarily disarmed and restored), so session record
+          captures nothing else. NOTE: the quantum must be a multiple of the
+          *loop* length, else a short capture can start on different bars of the
+          loop and give bimodal results — pass a larger start_quantum_bars, or
+          capture several loop passes (>= 32 beats), which averages it out.
         * **Free-run fallback (length omitted)** — routes, arms, and fires the
           empty slot immediately with quantization disabled; the client stops it
           by wall-clock. Kept for callers that don't specify a length.
@@ -2339,13 +2344,33 @@ class AbletonMCP(ControlSurface):
 
         from Live.Song import Quantization
 
+        # Live only offers these bar quanta; map bars -> enum value.
+        bars_to_q = {
+            1: Quantization.q_bar,
+            2: Quantization.q_2_bars,
+            4: Quantization.q_4_bars,
+            8: Quantization.q_8_bars,
+        }
+        start_quantum_bars_eff = 0
+        beats_per_bar = self._song.signature_numerator * 4.0 / self._song.signature_denominator
+
         if phase_locked:
-            # Quantize the start so recording begins on a bar boundary (same
-            # phase every capture). trigger_session_record's record_length gives
-            # the exact length, so quantization here no longer bloats it.
+            # Quantize the start so every capture begins at the same phase.
+            # IMPORTANT: the quantum must be a multiple of the LOOP length or a
+            # short capture can start on different bars of the loop (bimodal
+            # results). Caller picks start_quantum_bars to match their loop;
+            # default is 1 bar. record_length gives the exact length, so a large
+            # quantum no longer bloats the recording — it only delays the start.
             try:
-                q = Quantization.q_bar if quantize_start else Quantization.q_no_q
-                self._song.clip_trigger_quantization = q  # type: ignore
+                if not quantize_start:
+                    self._song.clip_trigger_quantization = Quantization.q_no_q  # type: ignore
+                    start_quantum_bars_eff = 0
+                else:
+                    want = int(start_quantum_bars) if start_quantum_bars else 1
+                    # Snap to the nearest supported bar quantum (1, 2, 4, 8).
+                    bars = min(bars_to_q.keys(), key=lambda b: (abs(b - want), b))
+                    self._song.clip_trigger_quantization = bars_to_q[bars]  # type: ignore
+                    start_quantum_bars_eff = bars
             except Exception as e:
                 self.log_message("Could not set trigger quantization: " + str(e))
 
@@ -2378,6 +2403,8 @@ class AbletonMCP(ControlSurface):
                 "phase_locked": True,
                 "record_length_beats": float(record_length_beats),
                 "quantized": bool(quantize_start),
+                "start_quantum_bars": start_quantum_bars_eff,
+                "start_quantum_beats": start_quantum_bars_eff * beats_per_bar,
                 "tempo": self._song.tempo,
                 "track_index": track_index,
                 "clip_index": clip_index,
