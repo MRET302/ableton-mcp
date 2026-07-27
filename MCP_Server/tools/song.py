@@ -17,8 +17,8 @@ def get_session_info(ctx: Context) -> str:
         result = send(CommandName.GET_SESSION_INFO)
         return json.dumps(result, indent=2)
     except Exception as e:
-        logger.error(f"Error getting session info from Ableton: {str(e)}")
-        return f"Error getting session info: {str(e)}"
+        logger.error(f"Error getting session info from Ableton: {e!s}")
+        return f"Error getting session info: {e!s}"
 
 
 @mcp.tool()
@@ -33,8 +33,8 @@ def set_tempo(ctx: Context, tempo: float) -> str:
         send(CommandName.SET_TEMPO, {"tempo": tempo})
         return f"Set tempo to {tempo} BPM"
     except Exception as e:
-        logger.error(f"Error setting tempo: {str(e)}")
-        return f"Error setting tempo: {str(e)}"
+        logger.error(f"Error setting tempo: {e!s}")
+        return f"Error setting tempo: {e!s}"
 
 
 @mcp.tool()
@@ -50,8 +50,8 @@ def set_time_signature(ctx: Context, numerator: int = 4, denominator: int = 4) -
         send(CommandName.SET_TIME_SIGNATURE, {"numerator": numerator, "denominator": denominator})
         return f"Set time signature to {numerator}/{denominator}"
     except Exception as e:
-        logger.error(f"Error setting time signature: {str(e)}")
-        return f"Error setting time signature: {str(e)}"
+        logger.error(f"Error setting time signature: {e!s}")
+        return f"Error setting time signature: {e!s}"
 
 
 @mcp.tool()
@@ -61,8 +61,8 @@ def undo(ctx: Context) -> str:
         send(CommandName.UNDO)
         return "Undid last action"
     except Exception as e:
-        logger.error(f"Error undoing: {str(e)}")
-        return f"Error undoing: {str(e)}"
+        logger.error(f"Error undoing: {e!s}")
+        return f"Error undoing: {e!s}"
 
 
 @mcp.tool()
@@ -72,8 +72,8 @@ def redo(ctx: Context) -> str:
         send(CommandName.REDO)
         return "Redid last action"
     except Exception as e:
-        logger.error(f"Error redoing: {str(e)}")
-        return f"Error redoing: {str(e)}"
+        logger.error(f"Error redoing: {e!s}")
+        return f"Error redoing: {e!s}"
 
 
 @mcp.tool()
@@ -88,8 +88,8 @@ def set_metronome(ctx: Context, on: bool = True) -> str:
         result = send(CommandName.SET_METRONOME, {"on": on})
         return f"Metronome {'on' if result.get('metronome') else 'off'}"
     except Exception as e:
-        logger.error(f"Error setting metronome: {str(e)}")
-        return f"Error setting metronome: {str(e)}"
+        logger.error(f"Error setting metronome: {e!s}")
+        return f"Error setting metronome: {e!s}"
 
 
 @mcp.tool()
@@ -114,8 +114,8 @@ def set_loop(
             f"enabled={result.get('loop')}"
         )
     except Exception as e:
-        logger.error(f"Error setting loop: {str(e)}")
-        return f"Error setting loop: {str(e)}"
+        logger.error(f"Error setting loop: {e!s}")
+        return f"Error setting loop: {e!s}"
 
 
 @mcp.tool()
@@ -125,8 +125,8 @@ def stop_all_clips(ctx: Context) -> str:
         send(CommandName.STOP_ALL_CLIPS)
         return "Stopped all clips"
     except Exception as e:
-        logger.error(f"Error stopping all clips: {str(e)}")
-        return f"Error stopping all clips: {str(e)}"
+        logger.error(f"Error stopping all clips: {e!s}")
+        return f"Error stopping all clips: {e!s}"
 
 
 @mcp.tool()
@@ -136,8 +136,8 @@ def capture_midi(ctx: Context) -> str:
         send(CommandName.CAPTURE_MIDI)
         return "Captured MIDI"
     except Exception as e:
-        logger.error(f"Error capturing MIDI: {str(e)}")
-        return f"Error capturing MIDI: {str(e)}"
+        logger.error(f"Error capturing MIDI: {e!s}")
+        return f"Error capturing MIDI: {e!s}"
 
 
 @mcp.tool()
@@ -147,8 +147,8 @@ def start_playback(ctx: Context) -> str:
         send(CommandName.START_PLAYBACK)
         return "Started playback"
     except Exception as e:
-        logger.error(f"Error starting playback: {str(e)}")
-        return f"Error starting playback: {str(e)}"
+        logger.error(f"Error starting playback: {e!s}")
+        return f"Error starting playback: {e!s}"
 
 
 @mcp.tool()
@@ -158,8 +158,8 @@ def stop_playback(ctx: Context) -> str:
         send(CommandName.STOP_PLAYBACK)
         return "Stopped playback"
     except Exception as e:
-        logger.error(f"Error stopping playback: {str(e)}")
-        return f"Error stopping playback: {str(e)}"
+        logger.error(f"Error stopping playback: {e!s}")
+        return f"Error stopping playback: {e!s}"
 
 
 @mcp.tool()
@@ -172,8 +172,8 @@ def get_transport_state(ctx: Context) -> str:
         result = send(CommandName.GET_TRANSPORT_STATE)
         return json.dumps(result, indent=2)
     except Exception as e:
-        logger.error(f"Error getting transport state: {str(e)}")
-        return f"Error getting transport state: {str(e)}"
+        logger.error(f"Error getting transport state: {e!s}")
+        return f"Error getting transport state: {e!s}"
 
 
 @mcp.tool()
@@ -203,8 +203,8 @@ def get_capabilities(ctx: Context) -> str:
         result["server"] = server_provenance()
         return json.dumps(result, indent=2)
     except Exception as e:
-        logger.error(f"Error getting capabilities: {str(e)}")
-        return f"Error getting capabilities: {str(e)}"
+        logger.error(f"Error getting capabilities: {e!s}")
+        return f"Error getting capabilities: {e!s}"
 
 
 @mcp.tool()
@@ -217,8 +217,8 @@ def get_meters(ctx: Context) -> str:
         result = send(CommandName.GET_METERS)
         return json.dumps(result, indent=2)
     except Exception as e:
-        logger.error(f"Error getting meters: {str(e)}")
-        return f"Error getting meters: {str(e)}"
+        logger.error(f"Error getting meters: {e!s}")
+        return f"Error getting meters: {e!s}"
 
 
 @mcp.tool()
@@ -228,8 +228,8 @@ def get_scale(ctx: Context) -> str:
         result = send(CommandName.GET_SCALE)
         return json.dumps(result, indent=2)
     except Exception as e:
-        logger.error(f"Error getting scale: {str(e)}")
-        return f"Error getting scale: {str(e)}"
+        logger.error(f"Error getting scale: {e!s}")
+        return f"Error getting scale: {e!s}"
 
 
 @mcp.tool()
@@ -254,8 +254,8 @@ def set_scale(
         )
         return f"Scale: {result.get('scale_name')} root={result.get('root_note')} on={result.get('scale_mode')}"
     except Exception as e:
-        logger.error(f"Error setting scale: {str(e)}")
-        return f"Error setting scale: {str(e)}"
+        logger.error(f"Error setting scale: {e!s}")
+        return f"Error setting scale: {e!s}"
 
 
 @mcp.tool()
@@ -270,8 +270,8 @@ def set_groove_amount(ctx: Context, amount: float) -> str:
         result = send(CommandName.SET_GROOVE_AMOUNT, {"amount": amount})
         return f"Set groove amount to {result.get('groove_amount', amount)}"
     except Exception as e:
-        logger.error(f"Error setting groove amount: {str(e)}")
-        return f"Error setting groove amount: {str(e)}"
+        logger.error(f"Error setting groove amount: {e!s}")
+        return f"Error setting groove amount: {e!s}"
 
 
 @mcp.tool()
@@ -286,5 +286,5 @@ def set_swing_amount(ctx: Context, amount: float) -> str:
         result = send(CommandName.SET_SWING_AMOUNT, {"amount": amount})
         return f"Set swing amount to {result.get('swing_amount', amount)}"
     except Exception as e:
-        logger.error(f"Error setting swing amount: {str(e)}")
-        return f"Error setting swing amount: {str(e)}"
+        logger.error(f"Error setting swing amount: {e!s}")
+        return f"Error setting swing amount: {e!s}"

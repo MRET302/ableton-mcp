@@ -35,7 +35,7 @@ ableton-mcp = "MCP_Server.server:main"
 
 [dependency-groups]
 dev = [
-    "ruff>=0.6.0",
+    "ruff>=0.16.0",
     "pyright>=1.1.380",
     "pytest>=8.0.0",
     # PEP 561 stubs for Ableton's native `Live` module, so the Remote Script can
@@ -66,16 +66,31 @@ target-version = "py310"
 extend-exclude = []
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B"]
+# No `select`: use Ruff's default rule set (~413 rules as of 0.16), rather than
+# hand-picking prefixes. Defaults already cover isort (I001) and the pyflakes,
+# pyupgrade, and bugbear rules this project used to select explicitly, and they
+# track upstream's judgement about which rules are worth enforcing everywhere.
 ignore = [
-    "E501",  # line length is handled by the formatter
     "B008",  # FastMCP/Context default-arg patterns
+    # Every MCP tool wraps its body in `except Exception` on purpose: a tool must
+    # return an error string to the agent rather than let one bad call take down
+    # the server. That is the boundary pattern, not an oversight, and it accounts
+    # for ~180 sites.
+    "BLE001",
+    # Package names are fixed by contracts outside this repo: `MCP_Server` is the
+    # published console-script entry point, and `AbletonMCP_Remote_Script` is the
+    # folder name Ableton loads as a Control Surface.
+    "N999",
 ]
 
 [tool.ruff.lint.per-file-ignores]
 # The Remote Script must stay Python 2/3 compatible and interacts with the
-# dynamic Live API, so several modern-Python lints don't apply.
-"AbletonMCP_Remote_Script/__init__.py" = ["UP", "B", "E722", "F841"]
+# dynamic Live API, so several modern-Python lints don't apply. It also cannot
+# import a shared exception type (it is a standalone file in Ableton's
+# interpreter), so its `raise Exception(...)` sites — which are serialized to an
+# error payload on the socket, never caught by type — stay as they are (TRY002),
+# as do the best-effort `except: pass` guards around Live API calls (S110).
+"AbletonMCP_Remote_Script/__init__.py" = ["UP", "B", "E722", "F841", "TRY002", "S110"]
 
 [tool.pyright]
 # The MCP server package and the Ableton Remote Script are both type-checked.

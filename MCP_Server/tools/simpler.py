@@ -25,8 +25,8 @@ def get_simpler_info(ctx: Context, track_index: int, device_index: int) -> str:
         )
         return json.dumps(result, indent=2)
     except Exception as e:
-        logger.error(f"Error getting Simpler info: {str(e)}")
-        return f"Error getting Simpler info: {str(e)}"
+        logger.error(f"Error getting Simpler info: {e!s}")
+        return f"Error getting Simpler info: {e!s}"
 
 
 @mcp.tool()
@@ -48,8 +48,8 @@ def set_simpler_playback_mode(
         )
         return f"Set Simpler playback mode to {mode}"
     except Exception as e:
-        logger.error(f"Error setting Simpler playback mode: {str(e)}")
-        return f"Error setting Simpler playback mode: {str(e)}"
+        logger.error(f"Error setting Simpler playback mode: {e!s}")
+        return f"Error setting Simpler playback mode: {e!s}"
 
 
 @mcp.tool()
@@ -85,8 +85,8 @@ def slice_sample(
         )
         return f"Sliced sample into {result.get('slice_count', '?')} slices"
     except Exception as e:
-        logger.error(f"Error slicing sample: {str(e)}")
-        return f"Error slicing sample: {str(e)}"
+        logger.error(f"Error slicing sample: {e!s}")
+        return f"Error slicing sample: {e!s}"
 
 
 @mcp.tool()
@@ -106,8 +106,8 @@ def add_slice(ctx: Context, track_index: int, device_index: int, slice_time: int
         )
         return f"Added slice; now {result.get('slice_count', '?')} slices"
     except Exception as e:
-        logger.error(f"Error adding slice: {str(e)}")
-        return f"Error adding slice: {str(e)}"
+        logger.error(f"Error adding slice: {e!s}")
+        return f"Error adding slice: {e!s}"
 
 
 @mcp.tool()
@@ -127,8 +127,8 @@ def remove_slice(ctx: Context, track_index: int, device_index: int, slice_time: 
         )
         return f"Removed slice; now {result.get('slice_count', '?')} slices"
     except Exception as e:
-        logger.error(f"Error removing slice: {str(e)}")
-        return f"Error removing slice: {str(e)}"
+        logger.error(f"Error removing slice: {e!s}")
+        return f"Error removing slice: {e!s}"
 
 
 @mcp.tool()
@@ -144,8 +144,8 @@ def clear_slices(ctx: Context, track_index: int, device_index: int) -> str:
         send(CommandName.CLEAR_SLICES, {"track_index": track_index, "device_index": device_index})
         return "Cleared all slices"
     except Exception as e:
-        logger.error(f"Error clearing slices: {str(e)}")
-        return f"Error clearing slices: {str(e)}"
+        logger.error(f"Error clearing slices: {e!s}")
+        return f"Error clearing slices: {e!s}"
 
 
 @mcp.tool()
@@ -165,8 +165,8 @@ def set_sample_gain(ctx: Context, track_index: int, device_index: int, gain: flo
         )
         return f"Set sample gain to {result.get('gain', gain):.3f}"
     except Exception as e:
-        logger.error(f"Error setting sample gain: {str(e)}")
-        return f"Error setting sample gain: {str(e)}"
+        logger.error(f"Error setting sample gain: {e!s}")
+        return f"Error setting sample gain: {e!s}"
 
 
 @mcp.tool()
@@ -190,8 +190,8 @@ def set_simpler_sample_range(
         )
         return f"Set sample range to {result.get('start_marker', start)}-{result.get('end_marker', end)}"
     except Exception as e:
-        logger.error(f"Error setting simpler sample range: {str(e)}")
-        return f"Error setting simpler sample range: {str(e)}"
+        logger.error(f"Error setting simpler sample range: {e!s}")
+        return f"Error setting simpler sample range: {e!s}"
 
 
 @mcp.tool()
@@ -225,8 +225,8 @@ def set_simpler_warp(
         )
         return f"Set Simpler warping to {result.get('warping', warping)}"
     except Exception as e:
-        logger.error(f"Error setting simpler warp: {str(e)}")
-        return f"Error setting simpler warp: {str(e)}"
+        logger.error(f"Error setting simpler warp: {e!s}")
+        return f"Error setting simpler warp: {e!s}"
 
 
 @mcp.tool()
@@ -250,8 +250,8 @@ def load_sample_to_device(
         )
         return f"Loaded '{result.get('item_name', 'sample')}' into device {device_index}"
     except Exception as e:
-        logger.error(f"Error loading sample to device: {str(e)}")
-        return f"Error loading sample to device: {str(e)}"
+        logger.error(f"Error loading sample to device: {e!s}")
+        return f"Error loading sample to device: {e!s}"
 
 
 @mcp.tool()
@@ -292,5 +292,5 @@ def load_drum_kit(ctx: Context, track_index: int, rack_uri: str, kit_path: str) 
 
         return f"Loaded drum rack and kit '{loadable_kits[0].get('name')}' on track {track_index}"
     except Exception as e:
-        logger.error(f"Error loading drum kit: {str(e)}")
-        return f"Error loading drum kit: {str(e)}"
+        logger.error(f"Error loading drum kit: {e!s}")
+        return f"Error loading drum kit: {e!s}"

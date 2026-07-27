@@ -66,7 +66,11 @@ def analyze_basic(path: str, *, max_seconds: float | None = None) -> dict[str, A
     otherwise adds noise between otherwise-identical captures).
     """
     try:
-        wf = wave.open(path, "rb")
+        # SIM115 is suppressed below: the handle *is* context-managed, by the
+        # `with wf:` further down. It cannot be opened inside that `with`,
+        # because the except clause here turns a non-WAV path into a friendly
+        # result rather than an exception.
+        wf = wave.open(path, "rb")  # noqa: SIM115
     except (wave.Error, EOFError) as e:
         # The stdlib message is "file does not start with RIFF id", which reads
         # as corruption. It is nearly always just a non-WAV file: Live's own
@@ -131,8 +135,7 @@ def analyze_basic(path: str, *, max_seconds: float | None = None) -> dict[str, A
             vals = to_floats(raw)
             for v in vals:
                 av = -v if v < 0 else v
-                if av > peak:
-                    peak = av
+                peak = max(peak, av)
                 sum_sq += v * v
                 sum_val += v
                 count += 1
@@ -140,8 +143,7 @@ def analyze_basic(path: str, *, max_seconds: float | None = None) -> dict[str, A
                 env = 0.0
                 for s in vals[f : f + nch]:
                     a2 = -s if s < 0 else s
-                    if a2 > env:
-                        env = a2
+                    env = max(env, a2)
                 if env < _SILENCE_THRESH:
                     if not seen_sound:
                         leading += 1
@@ -340,7 +342,7 @@ def analyze_rich(path: str, *, max_seconds: float | None = None) -> dict[str, An
         "band_energy": {"low": low, "mid": mid, "high": high},
         "bands": bands,
         "estimated_tempo_bpm": tempo_bpm,
-        "onset_count": int(len(onset_times)),
+        "onset_count": len(onset_times),
         "onset_rate_per_s": onset_rate,
         # Actual onset positions (seconds), so an agent can place slices/chops
         # directly instead of re-guessing with Live's transient sensitivity.

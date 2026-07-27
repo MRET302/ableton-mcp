@@ -23,8 +23,8 @@ def get_track_info(ctx: Context, track_index: int) -> str:
         result = send(CommandName.GET_TRACK_INFO, {"track_index": track_index})
         return json.dumps(result, indent=2)
     except Exception as e:
-        logger.error(f"Error getting track info from Ableton: {str(e)}")
-        return f"Error getting track info: {str(e)}"
+        logger.error(f"Error getting track info from Ableton: {e!s}")
+        return f"Error getting track info: {e!s}"
 
 
 @mcp.tool()
@@ -39,8 +39,8 @@ def create_midi_track(ctx: Context, index: int = -1) -> str:
         result = send(CommandName.CREATE_MIDI_TRACK, {"index": index})
         return f"Created new MIDI track: {result.get('name', 'unknown')}"
     except Exception as e:
-        logger.error(f"Error creating MIDI track: {str(e)}")
-        return f"Error creating MIDI track: {str(e)}"
+        logger.error(f"Error creating MIDI track: {e!s}")
+        return f"Error creating MIDI track: {e!s}"
 
 
 @mcp.tool()
@@ -55,8 +55,8 @@ def create_audio_track(ctx: Context, index: int = -1) -> str:
         result = send(CommandName.CREATE_AUDIO_TRACK, {"index": index})
         return f"Created audio track: {result.get('name', 'unknown')}"
     except Exception as e:
-        logger.error(f"Error creating audio track: {str(e)}")
-        return f"Error creating audio track: {str(e)}"
+        logger.error(f"Error creating audio track: {e!s}")
+        return f"Error creating audio track: {e!s}"
 
 
 @mcp.tool()
@@ -66,8 +66,8 @@ def create_return_track(ctx: Context) -> str:
         result = send(CommandName.CREATE_RETURN_TRACK)
         return f"Created return track: {result.get('name', 'unknown')}"
     except Exception as e:
-        logger.error(f"Error creating return track: {str(e)}")
-        return f"Error creating return track: {str(e)}"
+        logger.error(f"Error creating return track: {e!s}")
+        return f"Error creating return track: {e!s}"
 
 
 @mcp.tool()
@@ -83,8 +83,8 @@ def set_track_name(ctx: Context, track_index: int, name: str) -> str:
         result = send(CommandName.SET_TRACK_NAME, {"track_index": track_index, "name": name})
         return f"Renamed track to: {result.get('name', name)}"
     except Exception as e:
-        logger.error(f"Error setting track name: {str(e)}")
-        return f"Error setting track name: {str(e)}"
+        logger.error(f"Error setting track name: {e!s}")
+        return f"Error setting track name: {e!s}"
 
 
 @mcp.tool()
@@ -99,8 +99,8 @@ def delete_track(ctx: Context, track_index: int) -> str:
         result = send(CommandName.DELETE_TRACK, {"track_index": track_index})
         return f"Deleted track '{result.get('deleted_track', '')}'"
     except Exception as e:
-        logger.error(f"Error deleting track: {str(e)}")
-        return f"Error deleting track: {str(e)}"
+        logger.error(f"Error deleting track: {e!s}")
+        return f"Error deleting track: {e!s}"
 
 
 @mcp.tool()
@@ -115,8 +115,8 @@ def duplicate_track(ctx: Context, track_index: int) -> str:
         result = send(CommandName.DUPLICATE_TRACK, {"track_index": track_index})
         return f"Duplicated track {track_index} -> '{result.get('name', '')}' at index {result.get('new_index')}"
     except Exception as e:
-        logger.error(f"Error duplicating track: {str(e)}")
-        return f"Error duplicating track: {str(e)}"
+        logger.error(f"Error duplicating track: {e!s}")
+        return f"Error duplicating track: {e!s}"
 
 
 @mcp.tool()
@@ -132,8 +132,8 @@ def set_track_volume(ctx: Context, track_index: int, value: float) -> str:
         result = send(CommandName.SET_TRACK_VOLUME, {"track_index": track_index, "value": value})
         return f"Set track {track_index} volume to {result.get('volume', value):.3f}"
     except Exception as e:
-        logger.error(f"Error setting track volume: {str(e)}")
-        return f"Error setting track volume: {str(e)}"
+        logger.error(f"Error setting track volume: {e!s}")
+        return f"Error setting track volume: {e!s}"
 
 
 @mcp.tool()
@@ -149,8 +149,8 @@ def set_track_pan(ctx: Context, track_index: int, pan: float) -> str:
         result = send(CommandName.SET_TRACK_PAN, {"track_index": track_index, "pan": pan})
         return f"Set track {track_index} pan to {result.get('panning', pan):.3f}"
     except Exception as e:
-        logger.error(f"Error setting track pan: {str(e)}")
-        return f"Error setting track pan: {str(e)}"
+        logger.error(f"Error setting track pan: {e!s}")
+        return f"Error setting track pan: {e!s}"
 
 
 @mcp.tool()
@@ -170,8 +170,8 @@ def set_track_send(ctx: Context, track_index: int, send_index: int, value: float
         )
         return f"Set track {track_index} send {send_index} to {result.get('value', value):.3f}"
     except Exception as e:
-        logger.error(f"Error setting track send: {str(e)}")
-        return f"Error setting track send: {str(e)}"
+        logger.error(f"Error setting track send: {e!s}")
+        return f"Error setting track send: {e!s}"
 
 
 @mcp.tool()
@@ -187,8 +187,8 @@ def set_track_mute(ctx: Context, track_index: int, mute: bool = True) -> str:
         result = send(CommandName.SET_TRACK_MUTE, {"track_index": track_index, "mute": mute})
         return _confirm(result, "mute", mute, f"track {track_index}", "Muted", "Unmuted")
     except Exception as e:
-        logger.error(f"Error setting track mute: {str(e)}")
-        return f"Error setting track mute: {str(e)}"
+        logger.error(f"Error setting track mute: {e!s}")
+        return f"Error setting track mute: {e!s}"
 
 
 @mcp.tool()
@@ -204,8 +204,8 @@ def set_track_solo(ctx: Context, track_index: int, solo: bool = True) -> str:
         result = send(CommandName.SET_TRACK_SOLO, {"track_index": track_index, "solo": solo})
         return _confirm(result, "solo", solo, f"track {track_index}", "Soloed", "Unsoloed")
     except Exception as e:
-        logger.error(f"Error setting track solo: {str(e)}")
-        return f"Error setting track solo: {str(e)}"
+        logger.error(f"Error setting track solo: {e!s}")
+        return f"Error setting track solo: {e!s}"
 
 
 @mcp.tool()
@@ -221,8 +221,8 @@ def set_track_arm(ctx: Context, track_index: int, arm: bool = True) -> str:
         send(CommandName.SET_TRACK_ARM, {"track_index": track_index, "arm": arm})
         return f"{'Armed' if arm else 'Disarmed'} track {track_index}"
     except Exception as e:
-        logger.error(f"Error setting track arm: {str(e)}")
-        return f"Error setting track arm: {str(e)}"
+        logger.error(f"Error setting track arm: {e!s}")
+        return f"Error setting track arm: {e!s}"
 
 
 @mcp.tool()
@@ -238,8 +238,8 @@ def set_track_color(ctx: Context, track_index: int, color: int) -> str:
         send(CommandName.SET_TRACK_COLOR, {"track_index": track_index, "color": color})
         return f"Set track {track_index} color to #{color & 0xFFFFFF:06X}"
     except Exception as e:
-        logger.error(f"Error setting track color: {str(e)}")
-        return f"Error setting track color: {str(e)}"
+        logger.error(f"Error setting track color: {e!s}")
+        return f"Error setting track color: {e!s}"
 
 
 @mcp.tool()
@@ -255,8 +255,8 @@ def get_track_routing(ctx: Context, track_index: int) -> str:
         result = send(CommandName.GET_TRACK_ROUTING, {"track_index": track_index})
         return json.dumps(result, indent=2)
     except Exception as e:
-        logger.error(f"Error getting track routing: {str(e)}")
-        return f"Error getting track routing: {str(e)}"
+        logger.error(f"Error getting track routing: {e!s}")
+        return f"Error getting track routing: {e!s}"
 
 
 @mcp.tool()
@@ -275,8 +275,8 @@ def set_track_input_routing(ctx: Context, track_index: int, routing_name: str) -
         )
         return f"Set track {track_index} input to '{result.get('input_routing', routing_name)}'"
     except Exception as e:
-        logger.error(f"Error setting track input routing: {str(e)}")
-        return f"Error setting track input routing: {str(e)}"
+        logger.error(f"Error setting track input routing: {e!s}")
+        return f"Error setting track input routing: {e!s}"
 
 
 @mcp.tool()
@@ -295,8 +295,8 @@ def set_track_output_routing(ctx: Context, track_index: int, routing_name: str) 
         )
         return f"Set track {track_index} output to '{result.get('output_routing', routing_name)}'"
     except Exception as e:
-        logger.error(f"Error setting track output routing: {str(e)}")
-        return f"Error setting track output routing: {str(e)}"
+        logger.error(f"Error setting track output routing: {e!s}")
+        return f"Error setting track output routing: {e!s}"
 
 
 @mcp.tool()
@@ -318,8 +318,8 @@ def set_track_monitoring(
         )
         return f"Set track {track_index} monitoring to {state}"
     except Exception as e:
-        logger.error(f"Error setting track monitoring: {str(e)}")
-        return f"Error setting track monitoring: {str(e)}"
+        logger.error(f"Error setting track monitoring: {e!s}")
+        return f"Error setting track monitoring: {e!s}"
 
 
 @mcp.tool()
@@ -335,8 +335,8 @@ def set_group_fold(ctx: Context, track_index: int, folded: bool = True) -> str:
         send(CommandName.SET_GROUP_FOLD, {"track_index": track_index, "folded": folded})
         return f"{'Folded' if folded else 'Unfolded'} group track {track_index}"
     except Exception as e:
-        logger.error(f"Error setting group fold: {str(e)}")
-        return f"Error setting group fold: {str(e)}"
+        logger.error(f"Error setting group fold: {e!s}")
+        return f"Error setting group fold: {e!s}"
 
 
 @mcp.tool()
@@ -351,8 +351,8 @@ def set_master_volume(ctx: Context, value: float) -> str:
         result = send(CommandName.SET_MASTER_VOLUME, {"value": value})
         return f"Set master volume to {result.get('volume', value):.3f}"
     except Exception as e:
-        logger.error(f"Error setting master volume: {str(e)}")
-        return f"Error setting master volume: {str(e)}"
+        logger.error(f"Error setting master volume: {e!s}")
+        return f"Error setting master volume: {e!s}"
 
 
 @mcp.tool()
@@ -367,8 +367,8 @@ def set_master_pan(ctx: Context, pan: float) -> str:
         result = send(CommandName.SET_MASTER_PAN, {"pan": pan})
         return f"Set master pan to {result.get('panning', pan):.3f}"
     except Exception as e:
-        logger.error(f"Error setting master pan: {str(e)}")
-        return f"Error setting master pan: {str(e)}"
+        logger.error(f"Error setting master pan: {e!s}")
+        return f"Error setting master pan: {e!s}"
 
 
 @mcp.tool()
@@ -384,8 +384,8 @@ def set_return_volume(ctx: Context, return_index: int, value: float) -> str:
         result = send(CommandName.SET_RETURN_VOLUME, {"return_index": return_index, "value": value})
         return f"Set return {return_index} volume to {result.get('volume', value):.3f}"
     except Exception as e:
-        logger.error(f"Error setting return volume: {str(e)}")
-        return f"Error setting return volume: {str(e)}"
+        logger.error(f"Error setting return volume: {e!s}")
+        return f"Error setting return volume: {e!s}"
 
 
 @mcp.tool()
@@ -401,5 +401,5 @@ def set_return_pan(ctx: Context, return_index: int, pan: float) -> str:
         result = send(CommandName.SET_RETURN_PAN, {"return_index": return_index, "pan": pan})
         return f"Set return {return_index} pan to {result.get('panning', pan):.3f}"
     except Exception as e:
-        logger.error(f"Error setting return pan: {str(e)}")
-        return f"Error setting return pan: {str(e)}"
+        logger.error(f"Error setting return pan: {e!s}")
+        return f"Error setting return pan: {e!s}"

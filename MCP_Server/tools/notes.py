@@ -25,8 +25,8 @@ def get_clip_notes(ctx: Context, track_index: int, clip_index: int) -> str:
         )
         return json.dumps(result, indent=2)
     except Exception as e:
-        logger.error(f"Error getting clip notes: {str(e)}")
-        return f"Error getting clip notes: {str(e)}"
+        logger.error(f"Error getting clip notes: {e!s}")
+        return f"Error getting clip notes: {e!s}"
 
 
 @mcp.tool()
@@ -42,8 +42,8 @@ def remove_clip_notes(ctx: Context, track_index: int, clip_index: int) -> str:
         send(CommandName.REMOVE_CLIP_NOTES, {"track_index": track_index, "clip_index": clip_index})
         return f"Cleared notes in clip at track {track_index}, slot {clip_index}"
     except Exception as e:
-        logger.error(f"Error removing clip notes: {str(e)}")
-        return f"Error removing clip notes: {str(e)}"
+        logger.error(f"Error removing clip notes: {e!s}")
+        return f"Error removing clip notes: {e!s}"
 
 
 @mcp.tool()
@@ -65,8 +65,8 @@ def add_notes_to_clip(
         )
         return f"Added {len(notes)} notes to clip at track {track_index}, slot {clip_index}"
     except Exception as e:
-        logger.error(f"Error adding notes to clip: {str(e)}")
-        return f"Error adding notes to clip: {str(e)}"
+        logger.error(f"Error adding notes to clip: {e!s}")
+        return f"Error adding notes to clip: {e!s}"
 
 
 @mcp.tool()
@@ -93,8 +93,8 @@ def add_notes_extended(
         )
         return f"Added {result.get('note_count', len(notes))} notes (extended)"
     except Exception as e:
-        logger.error(f"Error adding extended notes: {str(e)}")
-        return f"Error adding extended notes: {str(e)}"
+        logger.error(f"Error adding extended notes: {e!s}")
+        return f"Error adding extended notes: {e!s}"
 
 
 @mcp.tool()
@@ -132,8 +132,8 @@ def remove_notes_range(
         )
         return f"Removed notes in range on clip at track {track_index}, slot {clip_index}"
     except Exception as e:
-        logger.error(f"Error removing notes range: {str(e)}")
-        return f"Error removing notes range: {str(e)}"
+        logger.error(f"Error removing notes range: {e!s}")
+        return f"Error removing notes range: {e!s}"
 
 
 @mcp.tool()
@@ -175,5 +175,5 @@ def transpose_clip_notes(
         )
         return f"Transposed {result.get('transposed', '?')} notes by {semitones:+d} semitones"
     except Exception as e:
-        logger.error(f"Error transposing clip notes: {str(e)}")
-        return f"Error transposing clip notes: {str(e)}"
+        logger.error(f"Error transposing clip notes: {e!s}")
+        return f"Error transposing clip notes: {e!s}"

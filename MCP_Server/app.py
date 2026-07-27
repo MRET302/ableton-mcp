@@ -30,7 +30,7 @@ async def server_lifespan(server: FastMCP) -> AsyncIterator[dict[str, Any]]:
             logger.info("Successfully connected to Ableton on startup")
             log_capability_handshake()
         except Exception as e:
-            logger.warning(f"Could not connect to Ableton on startup: {str(e)}")
+            logger.warning(f"Could not connect to Ableton on startup: {e!s}")
             logger.warning("Make sure the Ableton Remote Script is running")
 
         yield {}

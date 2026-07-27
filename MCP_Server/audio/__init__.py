@@ -30,12 +30,12 @@ from .sources import AudioSource, LoopbackSource, ResamplingSource
 
 __all__ = [
     "RICH_AVAILABLE",
+    "AudioSource",
+    "LoopbackSource",
+    "ResamplingSource",
     "analyze",
     "analyze_basic",
     "compare",
     "compare_analyses",
     "spectrogram_png",
-    "AudioSource",
-    "LoopbackSource",
-    "ResamplingSource",
 ]

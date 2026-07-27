@@ -34,8 +34,8 @@ def analyze_audio(ctx: Context, path: str, rich: bool = True) -> str:
             return f"Error: file not found: {path}"
         return json.dumps(audio.analyze(path, rich=rich), indent=2)
     except Exception as e:
-        logger.error(f"Error analyzing audio: {str(e)}")
-        return f"Error analyzing audio: {str(e)}"
+        logger.error(f"Error analyzing audio: {e!s}")
+        return f"Error analyzing audio: {e!s}"
 
 
 @mcp.tool()
@@ -82,8 +82,8 @@ def compare_audio(
         result = audio.compare(path_a, path_b, rich=rich, label_a=label_a, label_b=label_b)
         return json.dumps(result, indent=2)
     except Exception as e:
-        logger.error(f"Error comparing audio: {str(e)}")
-        return f"Error comparing audio: {str(e)}"
+        logger.error(f"Error comparing audio: {e!s}")
+        return f"Error comparing audio: {e!s}"
 
 
 @mcp.tool()
@@ -157,8 +157,8 @@ def capture_and_analyze(
             result["routing_restored"] = False
         return json.dumps(result, indent=2)
     except Exception as e:
-        logger.error(f"Error in capture_and_analyze: {str(e)}")
-        return f"Error in capture_and_analyze: {str(e)}"
+        logger.error(f"Error in capture_and_analyze: {e!s}")
+        return f"Error in capture_and_analyze: {e!s}"
 
 
 @mcp.tool()
@@ -181,8 +181,8 @@ def get_clip_file_path(ctx: Context, track_index: int, clip_index: int) -> str:
         )
         return json.dumps(result, indent=2)
     except Exception as e:
-        logger.error(f"Error getting clip file path: {str(e)}")
-        return f"Error getting clip file path: {str(e)}"
+        logger.error(f"Error getting clip file path: {e!s}")
+        return f"Error getting clip file path: {e!s}"
 
 
 @mcp.tool()

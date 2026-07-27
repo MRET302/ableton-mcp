@@ -27,7 +27,17 @@ This module is the single place those integers are named.
 
 from __future__ import annotations
 
+import sys
 from enum import Enum
+
+# `typing.Self` is 3.11+; this package supports 3.10, so fall back to the
+# backport there (already present via pydantic, as in schemas.py). Written as a
+# version check rather than try/except so type checkers resolve the right branch
+# for the configured Python version.
+if sys.version_info >= (3, 11):
+    from typing import Self
+else:
+    from typing_extensions import Self
 
 
 class LiveEnum(str, Enum):
@@ -40,7 +50,7 @@ class LiveEnum(str, Enum):
 
     live_value: int
 
-    def __new__(cls, label: str, live_value: int) -> LiveEnum:
+    def __new__(cls, label: str, live_value: int) -> Self:
         obj = str.__new__(cls, label)
         obj._value_ = label
         obj.live_value = live_value

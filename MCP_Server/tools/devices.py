@@ -29,8 +29,8 @@ def get_device_parameters(ctx: Context, track_index: int, device_index: int) -> 
         )
         return json.dumps(result, indent=2)
     except Exception as e:
-        logger.error(f"Error getting device parameters: {str(e)}")
-        return f"Error getting device parameters: {str(e)}"
+        logger.error(f"Error getting device parameters: {e!s}")
+        return f"Error getting device parameters: {e!s}"
 
 
 @mcp.tool()
@@ -65,8 +65,8 @@ def set_device_parameter(
             f"({result.get('display_value', '')})"
         )
     except Exception as e:
-        logger.error(f"Error setting device parameter: {str(e)}")
-        return f"Error setting device parameter: {str(e)}"
+        logger.error(f"Error setting device parameter: {e!s}")
+        return f"Error setting device parameter: {e!s}"
 
 
 @mcp.tool()
@@ -97,8 +97,8 @@ def set_device_parameter_by_name(
             f"({result.get('display_value', '')})"
         )
     except Exception as e:
-        logger.error(f"Error setting device parameter by name: {str(e)}")
-        return f"Error setting device parameter by name: {str(e)}"
+        logger.error(f"Error setting device parameter by name: {e!s}")
+        return f"Error setting device parameter by name: {e!s}"
 
 
 @mcp.tool()
@@ -116,8 +116,8 @@ def delete_device(ctx: Context, track_index: int, device_index: int) -> str:
         )
         return f"Deleted device '{result.get('deleted_device', '')}' from track {track_index}"
     except Exception as e:
-        logger.error(f"Error deleting device: {str(e)}")
-        return f"Error deleting device: {str(e)}"
+        logger.error(f"Error deleting device: {e!s}")
+        return f"Error deleting device: {e!s}"
 
 
 @mcp.tool()
@@ -143,8 +143,8 @@ def load_instrument_or_effect(ctx: Context, track_index: int, uri: str) -> str:
         else:
             return f"Failed to load instrument with URI '{uri}'"
     except Exception as e:
-        logger.error(f"Error loading instrument by URI: {str(e)}")
-        return f"Error loading instrument by URI: {str(e)}"
+        logger.error(f"Error loading instrument by URI: {e!s}")
+        return f"Error loading instrument by URI: {e!s}"
 
 
 @mcp.tool()
@@ -162,8 +162,8 @@ def get_rack_chains(ctx: Context, track_index: int, device_index: int) -> str:
         )
         return json.dumps(result, indent=2)
     except Exception as e:
-        logger.error(f"Error getting rack chains: {str(e)}")
-        return f"Error getting rack chains: {str(e)}"
+        logger.error(f"Error getting rack chains: {e!s}")
+        return f"Error getting rack chains: {e!s}"
 
 
 @mcp.tool()
@@ -181,8 +181,8 @@ def get_drum_pads(ctx: Context, track_index: int, device_index: int) -> str:
         )
         return json.dumps(result, indent=2)
     except Exception as e:
-        logger.error(f"Error getting drum pads: {str(e)}")
-        return f"Error getting drum pads: {str(e)}"
+        logger.error(f"Error getting drum pads: {e!s}")
+        return f"Error getting drum pads: {e!s}"
 
 
 @mcp.tool()
@@ -210,8 +210,8 @@ def set_chain_mute(
         )
         return _confirm(result, "mute", mute, f"chain {chain_index}", "Muted", "Unmuted")
     except Exception as e:
-        logger.error(f"Error setting chain mute: {str(e)}")
-        return f"Error setting chain mute: {str(e)}"
+        logger.error(f"Error setting chain mute: {e!s}")
+        return f"Error setting chain mute: {e!s}"
 
 
 @mcp.tool()
@@ -239,8 +239,8 @@ def set_chain_solo(
         )
         return _confirm(result, "solo", solo, f"chain {chain_index}", "Soloed", "Unsoloed")
     except Exception as e:
-        logger.error(f"Error setting chain solo: {str(e)}")
-        return f"Error setting chain solo: {str(e)}"
+        logger.error(f"Error setting chain solo: {e!s}")
+        return f"Error setting chain solo: {e!s}"
 
 
 @mcp.tool()
@@ -268,8 +268,8 @@ def set_chain_name(
         )
         return f"Renamed chain {chain_index} to '{name}'"
     except Exception as e:
-        logger.error(f"Error setting chain name: {str(e)}")
-        return f"Error setting chain name: {str(e)}"
+        logger.error(f"Error setting chain name: {e!s}")
+        return f"Error setting chain name: {e!s}"
 
 
 @mcp.tool()
@@ -297,8 +297,8 @@ def set_chain_color(
         )
         return f"Set chain {chain_index} color"
     except Exception as e:
-        logger.error(f"Error setting chain color: {str(e)}")
-        return f"Error setting chain color: {str(e)}"
+        logger.error(f"Error setting chain color: {e!s}")
+        return f"Error setting chain color: {e!s}"
 
 
 @mcp.tool()
@@ -326,8 +326,8 @@ def set_chain_volume(
         )
         return f"Set chain {chain_index} volume to {result.get('volume', value):.3f}"
     except Exception as e:
-        logger.error(f"Error setting chain volume: {str(e)}")
-        return f"Error setting chain volume: {str(e)}"
+        logger.error(f"Error setting chain volume: {e!s}")
+        return f"Error setting chain volume: {e!s}"
 
 
 @mcp.tool()
@@ -355,8 +355,8 @@ def set_chain_pan(
         )
         return f"Set chain {chain_index} pan to {result.get('panning', pan):.3f}"
     except Exception as e:
-        logger.error(f"Error setting chain pan: {str(e)}")
-        return f"Error setting chain pan: {str(e)}"
+        logger.error(f"Error setting chain pan: {e!s}")
+        return f"Error setting chain pan: {e!s}"
 
 
 @mcp.tool()
@@ -385,8 +385,8 @@ def set_drum_pad_mute(
         subject = f"pad '{result.get('name', pad_note)}'"
         return _confirm(result, "mute", mute, subject, "Muted", "Unmuted")
     except Exception as e:
-        logger.error(f"Error setting drum pad mute: {str(e)}")
-        return f"Error setting drum pad mute: {str(e)}"
+        logger.error(f"Error setting drum pad mute: {e!s}")
+        return f"Error setting drum pad mute: {e!s}"
 
 
 @mcp.tool()
@@ -415,8 +415,8 @@ def set_drum_pad_solo(
         subject = f"pad '{result.get('name', pad_note)}'"
         return _confirm(result, "solo", solo, subject, "Soloed", "Unsoloed")
     except Exception as e:
-        logger.error(f"Error setting drum pad solo: {str(e)}")
-        return f"Error setting drum pad solo: {str(e)}"
+        logger.error(f"Error setting drum pad solo: {e!s}")
+        return f"Error setting drum pad solo: {e!s}"
 
 
 @mcp.tool()
@@ -434,8 +434,8 @@ def randomize_macros(ctx: Context, track_index: int, device_index: int) -> str:
         )
         return f"Randomized macros of device {device_index} on track {track_index}"
     except Exception as e:
-        logger.error(f"Error randomizing macros: {str(e)}")
-        return f"Error randomizing macros: {str(e)}"
+        logger.error(f"Error randomizing macros: {e!s}")
+        return f"Error randomizing macros: {e!s}"
 
 
 @mcp.tool()
@@ -453,8 +453,8 @@ def get_variations(ctx: Context, track_index: int, device_index: int) -> str:
         )
         return json.dumps(result, indent=2)
     except Exception as e:
-        logger.error(f"Error getting variations: {str(e)}")
-        return f"Error getting variations: {str(e)}"
+        logger.error(f"Error getting variations: {e!s}")
+        return f"Error getting variations: {e!s}"
 
 
 @mcp.tool()
@@ -472,8 +472,8 @@ def store_variation(ctx: Context, track_index: int, device_index: int) -> str:
         )
         return f"Stored variation; now {result.get('variation_count', '?')} variations"
     except Exception as e:
-        logger.error(f"Error storing variation: {str(e)}")
-        return f"Error storing variation: {str(e)}"
+        logger.error(f"Error storing variation: {e!s}")
+        return f"Error storing variation: {e!s}"
 
 
 @mcp.tool()
@@ -499,8 +499,8 @@ def recall_variation(
         )
         return f"Recalled variation {variation_index}"
     except Exception as e:
-        logger.error(f"Error recalling variation: {str(e)}")
-        return f"Error recalling variation: {str(e)}"
+        logger.error(f"Error recalling variation: {e!s}")
+        return f"Error recalling variation: {e!s}"
 
 
 @mcp.tool()
@@ -526,5 +526,5 @@ def delete_variation(
         )
         return f"Deleted variation {variation_index}"
     except Exception as e:
-        logger.error(f"Error deleting variation: {str(e)}")
-        return f"Error deleting variation: {str(e)}"
+        logger.error(f"Error deleting variation: {e!s}")
+        return f"Error deleting variation: {e!s}"

@@ -16,8 +16,8 @@ def switch_to_arrangement_view(ctx: Context) -> str:
         send(CommandName.SWITCH_TO_ARRANGEMENT_VIEW)
         return "Switched to Arrangement view"
     except Exception as e:
-        logger.error(f"Error switching to arrangement view: {str(e)}")
-        return f"Error switching to arrangement view: {str(e)}"
+        logger.error(f"Error switching to arrangement view: {e!s}")
+        return f"Error switching to arrangement view: {e!s}"
 
 
 @mcp.tool()
@@ -32,8 +32,8 @@ def set_arrangement_time(ctx: Context, time: float) -> str:
         result = send(CommandName.SET_CURRENT_SONG_TIME, {"time": time})
         return f"Playhead moved to beat {result.get('current_song_time', time)}"
     except Exception as e:
-        logger.error(f"Error setting arrangement time: {str(e)}")
-        return f"Error setting arrangement time: {str(e)}"
+        logger.error(f"Error setting arrangement time: {e!s}")
+        return f"Error setting arrangement time: {e!s}"
 
 
 @mcp.tool()
@@ -50,8 +50,8 @@ def get_arrangement_clips(ctx: Context, track_index: int) -> str:
         result = send(CommandName.GET_ARRANGEMENT_CLIPS, {"track_index": track_index})
         return json.dumps(result, indent=2)
     except Exception as e:
-        logger.error(f"Error getting arrangement clips: {str(e)}")
-        return f"Error getting arrangement clips: {str(e)}"
+        logger.error(f"Error getting arrangement clips: {e!s}")
+        return f"Error getting arrangement clips: {e!s}"
 
 
 @mcp.tool()
@@ -92,8 +92,8 @@ def duplicate_to_arrangement(
             f"on '{track_name}' to arrangement at beat {destination_time}"
         )
     except Exception as e:
-        logger.error(f"Error duplicating clip to arrangement: {str(e)}")
-        return f"Error duplicating clip to arrangement: {str(e)}"
+        logger.error(f"Error duplicating clip to arrangement: {e!s}")
+        return f"Error duplicating clip to arrangement: {e!s}"
 
 
 @mcp.tool()
@@ -115,8 +115,8 @@ def create_arrangement_midi_clip(
         )
         return f"Created arrangement MIDI clip '{result.get('name', '')}' at beat {start_time}"
     except Exception as e:
-        logger.error(f"Error creating arrangement MIDI clip: {str(e)}")
-        return f"Error creating arrangement MIDI clip: {str(e)}"
+        logger.error(f"Error creating arrangement MIDI clip: {e!s}")
+        return f"Error creating arrangement MIDI clip: {e!s}"
 
 
 @mcp.tool()
@@ -138,8 +138,8 @@ def create_arrangement_audio_clip(
         )
         return f"Placed audio clip '{result.get('name', '')}' at beat {position}"
     except Exception as e:
-        logger.error(f"Error creating arrangement audio clip: {str(e)}")
-        return f"Error creating arrangement audio clip: {str(e)}"
+        logger.error(f"Error creating arrangement audio clip: {e!s}")
+        return f"Error creating arrangement audio clip: {e!s}"
 
 
 @mcp.tool()
@@ -149,8 +149,8 @@ def get_cue_points(ctx: Context) -> str:
         result = send(CommandName.GET_CUE_POINTS)
         return json.dumps(result, indent=2)
     except Exception as e:
-        logger.error(f"Error getting cue points: {str(e)}")
-        return f"Error getting cue points: {str(e)}"
+        logger.error(f"Error getting cue points: {e!s}")
+        return f"Error getting cue points: {e!s}"
 
 
 @mcp.tool()
@@ -160,8 +160,8 @@ def jump_to_next_cue(ctx: Context) -> str:
         send(CommandName.JUMP_TO_NEXT_CUE)
         return "Jumped to next cue point"
     except Exception as e:
-        logger.error(f"Error jumping to next cue: {str(e)}")
-        return f"Error jumping to next cue: {str(e)}"
+        logger.error(f"Error jumping to next cue: {e!s}")
+        return f"Error jumping to next cue: {e!s}"
 
 
 @mcp.tool()
@@ -171,8 +171,8 @@ def jump_to_prev_cue(ctx: Context) -> str:
         send(CommandName.JUMP_TO_PREV_CUE)
         return "Jumped to previous cue point"
     except Exception as e:
-        logger.error(f"Error jumping to previous cue: {str(e)}")
-        return f"Error jumping to previous cue: {str(e)}"
+        logger.error(f"Error jumping to previous cue: {e!s}")
+        return f"Error jumping to previous cue: {e!s}"
 
 
 @mcp.tool()
@@ -182,5 +182,5 @@ def set_or_delete_cue(ctx: Context) -> str:
         result = send(CommandName.SET_OR_DELETE_CUE)
         return f"Toggled cue; now {result.get('cue_count', '?')} cue points"
     except Exception as e:
-        logger.error(f"Error setting/deleting cue: {str(e)}")
-        return f"Error setting/deleting cue: {str(e)}"
+        logger.error(f"Error setting/deleting cue: {e!s}")
+        return f"Error setting/deleting cue: {e!s}"

@@ -6,6 +6,7 @@ separate from ``app`` so the FastMCP instance can be built on top of it without
 a cycle.
 """
 
+import contextlib
 import json
 import logging
 import os
@@ -51,6 +52,16 @@ class AbletonError(Exception):
     """
 
 
+class AbletonTransportError(Exception):
+    """The socket link itself failed: connect, send, receive, or decode.
+
+    Deliberately *not* a subclass of :class:`AbletonError`. ``send_command``
+    re-raises ``AbletonError`` early to keep a healthy socket alive; a transport
+    failure must fall through to the handlers below it that clear ``self.sock``,
+    so the next call reconnects instead of reusing a dead socket.
+    """
+
+
 @dataclass
 class AbletonConnection:
     host: str
@@ -70,7 +81,7 @@ class AbletonConnection:
             logger.info(f"Connected to Ableton at {self.host}:{self.port}")
             return True
         except Exception as e:
-            logger.error(f"Failed to connect to Ableton at {self.host}:{self.port}: {str(e)}")
+            logger.error(f"Failed to connect to Ableton at {self.host}:{self.port}: {e!s}")
             self.sock = None
             return False
 
@@ -80,7 +91,7 @@ class AbletonConnection:
             try:
                 self.sock.close()
             except Exception as e:
-                logger.error(f"Error disconnecting from Ableton: {str(e)}")
+                logger.error(f"Error disconnecting from Ableton: {e!s}")
             finally:
                 self.sock = None
 
@@ -106,7 +117,9 @@ class AbletonConnection:
                     chunk = sock.recv(buffer_size)
                     if not chunk:
                         if not chunks:
-                            raise Exception("Connection closed before receiving any data")
+                            raise AbletonTransportError(
+                                "Connection closed before receiving any data"
+                            )
                         break
 
                     chunks.append(chunk)
@@ -124,10 +137,10 @@ class AbletonConnection:
                     logger.warning("Socket timeout during chunked receive")
                     break
                 except (ConnectionError, BrokenPipeError, ConnectionResetError) as e:
-                    logger.error(f"Socket connection error during receive: {str(e)}")
+                    logger.error(f"Socket connection error during receive: {e!s}")
                     raise
         except Exception as e:
-            logger.error(f"Error during receive: {str(e)}")
+            logger.error(f"Error during receive: {e!s}")
             raise
 
         # If we get here, we either timed out or broke out of the loop
@@ -138,9 +151,9 @@ class AbletonConnection:
                 json.loads(data.decode("utf-8"))
                 return data
             except json.JSONDecodeError:
-                raise Exception("Incomplete JSON response received") from None
+                raise AbletonTransportError("Incomplete JSON response received") from None
         else:
-            raise Exception("No data received")
+            raise AbletonTransportError("No data received")
 
     def send_command(
         self, command_type: CommandName, params: dict[str, Any] | None = None
@@ -191,21 +204,21 @@ class AbletonConnection:
         except TimeoutError:
             logger.error("Socket timeout while waiting for response from Ableton")
             self.sock = None
-            raise Exception("Timeout waiting for Ableton response") from None
+            raise AbletonTransportError("Timeout waiting for Ableton response") from None
         except (ConnectionError, BrokenPipeError, ConnectionResetError) as e:
-            logger.error(f"Socket connection error: {str(e)}")
+            logger.error(f"Socket connection error: {e!s}")
             self.sock = None
-            raise Exception(f"Connection to Ableton lost: {str(e)}") from e
+            raise AbletonTransportError(f"Connection to Ableton lost: {e!s}") from e
         except json.JSONDecodeError as e:
-            logger.error(f"Invalid JSON response from Ableton: {str(e)}")
+            logger.error(f"Invalid JSON response from Ableton: {e!s}")
             if response_data:
                 logger.error(f"Raw response (first 200 bytes): {response_data[:200]}")
             self.sock = None
-            raise Exception(f"Invalid response from Ableton: {str(e)}") from e
+            raise AbletonTransportError(f"Invalid response from Ableton: {e!s}") from e
         except Exception as e:
-            logger.error(f"Error communicating with Ableton: {str(e)}")
+            logger.error(f"Error communicating with Ableton: {e!s}")
             self.sock = None
-            raise Exception(f"Communication error with Ableton: {str(e)}") from e
+            raise AbletonTransportError(f"Communication error with Ableton: {e!s}") from e
 
 
 _ableton_connection: AbletonConnection | None = None
@@ -231,11 +244,12 @@ def get_ableton_connection() -> AbletonConnection:
                 _ableton_connection.sock.setblocking(True)
             return _ableton_connection
         except Exception as e:
-            logger.warning(f"Existing connection is no longer valid: {str(e)}")
-            try:
+            logger.warning(f"Existing connection is no longer valid: {e!s}")
+            # Best-effort close of a socket already known to be broken; whatever
+            # disconnect() hits here is not worth reporting over the failure
+            # above, and we drop the connection either way.
+            with contextlib.suppress(Exception):
                 _ableton_connection.disconnect()
-            except Exception:
-                pass
             _ableton_connection = None
 
     # Connection doesn't exist or is invalid, create a new one
@@ -253,7 +267,7 @@ def get_ableton_connection() -> AbletonConnection:
                 else:
                     _ableton_connection = None
             except Exception as e:
-                logger.error(f"Connection attempt {attempt} failed: {str(e)}")
+                logger.error(f"Connection attempt {attempt} failed: {e!s}")
                 if _ableton_connection:
                     _ableton_connection.disconnect()
                     _ableton_connection = None
@@ -264,7 +278,9 @@ def get_ableton_connection() -> AbletonConnection:
         # If we get here, all connection attempts failed
         if _ableton_connection is None:
             logger.error("Failed to connect to Ableton after multiple attempts")
-            raise Exception("Could not connect to Ableton. Make sure the Remote Script is running.")
+            raise AbletonTransportError(
+                "Could not connect to Ableton. Make sure the Remote Script is running."
+            )
 
     return _ableton_connection
 

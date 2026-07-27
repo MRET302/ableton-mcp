@@ -20,8 +20,8 @@ def set_session_record(ctx: Context, on: bool = True) -> str:
         result = send(CommandName.SET_SESSION_RECORD, {"on": on})
         return f"Session record {'on' if result.get('session_record') else 'off'}"
     except Exception as e:
-        logger.error(f"Error setting session record: {str(e)}")
-        return f"Error setting session record: {str(e)}"
+        logger.error(f"Error setting session record: {e!s}")
+        return f"Error setting session record: {e!s}"
 
 
 @mcp.tool()
@@ -36,8 +36,8 @@ def trigger_session_record(ctx: Context, record_length: float = 0.0) -> str:
         send(CommandName.TRIGGER_SESSION_RECORD, {"record_length": record_length})
         return "Triggered session record"
     except Exception as e:
-        logger.error(f"Error triggering session record: {str(e)}")
-        return f"Error triggering session record: {str(e)}"
+        logger.error(f"Error triggering session record: {e!s}")
+        return f"Error triggering session record: {e!s}"
 
 
 @mcp.tool()
@@ -52,8 +52,8 @@ def set_arrangement_overdub(ctx: Context, on: bool = True) -> str:
         result = send(CommandName.SET_ARRANGEMENT_OVERDUB, {"on": on})
         return f"Arrangement overdub {'on' if result.get('arrangement_overdub') else 'off'}"
     except Exception as e:
-        logger.error(f"Error setting arrangement overdub: {str(e)}")
-        return f"Error setting arrangement overdub: {str(e)}"
+        logger.error(f"Error setting arrangement overdub: {e!s}")
+        return f"Error setting arrangement overdub: {e!s}"
 
 
 @mcp.tool()
@@ -68,8 +68,8 @@ def set_overdub(ctx: Context, on: bool = True) -> str:
         result = send(CommandName.SET_OVERDUB, {"on": on})
         return f"Overdub {'on' if result.get('overdub') else 'off'}"
     except Exception as e:
-        logger.error(f"Error setting overdub: {str(e)}")
-        return f"Error setting overdub: {str(e)}"
+        logger.error(f"Error setting overdub: {e!s}")
+        return f"Error setting overdub: {e!s}"
 
 
 @mcp.tool()
@@ -85,8 +85,8 @@ def set_punch(ctx: Context, punch_in: bool = True, punch_out: bool = True) -> st
         send(CommandName.SET_PUNCH, {"punch_in": punch_in, "punch_out": punch_out})
         return f"Punch in={punch_in}, out={punch_out}"
     except Exception as e:
-        logger.error(f"Error setting punch: {str(e)}")
-        return f"Error setting punch: {str(e)}"
+        logger.error(f"Error setting punch: {e!s}")
+        return f"Error setting punch: {e!s}"
 
 
 @mcp.tool()
@@ -101,8 +101,8 @@ def set_record_mode(ctx: Context, on: bool = True) -> str:
         result = send(CommandName.SET_RECORD_MODE, {"on": on})
         return f"Record mode {'on' if result.get('record_mode') else 'off'}"
     except Exception as e:
-        logger.error(f"Error setting record mode: {str(e)}")
-        return f"Error setting record mode: {str(e)}"
+        logger.error(f"Error setting record mode: {e!s}")
+        return f"Error setting record mode: {e!s}"
 
 
 @mcp.tool()
@@ -112,8 +112,8 @@ def re_enable_automation(ctx: Context) -> str:
         send(CommandName.RE_ENABLE_AUTOMATION)
         return "Re-enabled automation"
     except Exception as e:
-        logger.error(f"Error re-enabling automation: {str(e)}")
-        return f"Error re-enabling automation: {str(e)}"
+        logger.error(f"Error re-enabling automation: {e!s}")
+        return f"Error re-enabling automation: {e!s}"
 
 
 @mcp.tool()
@@ -129,8 +129,8 @@ def set_session_automation_record(ctx: Context, on: bool = True) -> str:
         state = "on" if result.get("session_automation_record") else "off"
         return f"Session automation record {state}"
     except Exception as e:
-        logger.error(f"Error setting session automation record: {str(e)}")
-        return f"Error setting session automation record: {str(e)}"
+        logger.error(f"Error setting session automation record: {e!s}")
+        return f"Error setting session automation record: {e!s}"
 
 
 @mcp.tool()
@@ -145,8 +145,8 @@ def set_clip_trigger_quantization(ctx: Context, value: Quantization) -> str:
         send(CommandName.SET_CLIP_TRIGGER_QUANTIZATION, {"value": value.live_value})
         return f"Set clip trigger quantization to {value}"
     except Exception as e:
-        logger.error(f"Error setting clip trigger quantization: {str(e)}")
-        return f"Error setting clip trigger quantization: {str(e)}"
+        logger.error(f"Error setting clip trigger quantization: {e!s}")
+        return f"Error setting clip trigger quantization: {e!s}"
 
 
 @mcp.tool()
@@ -161,5 +161,5 @@ def set_midi_recording_quantization(ctx: Context, value: RecordingQuantization) 
         send(CommandName.SET_MIDI_RECORDING_QUANTIZATION, {"value": value.live_value})
         return f"Set MIDI recording quantization to {value}"
     except Exception as e:
-        logger.error(f"Error setting MIDI recording quantization: {str(e)}")
-        return f"Error setting MIDI recording quantization: {str(e)}"
+        logger.error(f"Error setting MIDI recording quantization: {e!s}")
+        return f"Error setting MIDI recording quantization: {e!s}"

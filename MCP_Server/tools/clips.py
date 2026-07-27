@@ -28,8 +28,8 @@ def create_clip(ctx: Context, track_index: int, clip_index: int, length: float =
             f"Created new clip at track {track_index}, slot {clip_index} with length {length} beats"
         )
     except Exception as e:
-        logger.error(f"Error creating clip: {str(e)}")
-        return f"Error creating clip: {str(e)}"
+        logger.error(f"Error creating clip: {e!s}")
+        return f"Error creating clip: {e!s}"
 
 
 @mcp.tool()
@@ -54,8 +54,8 @@ def create_audio_clip(ctx: Context, track_index: int, clip_index: int, path: str
         )
         return f"Created audio clip '{result.get('name', 'clip')}' at track {track_index}, slot {clip_index} (length {result.get('length', '?')} beats)"
     except Exception as e:
-        logger.error(f"Error creating audio clip: {str(e)}")
-        return f"Error creating audio clip: {str(e)}"
+        logger.error(f"Error creating audio clip: {e!s}")
+        return f"Error creating audio clip: {e!s}"
 
 
 @mcp.tool()
@@ -75,8 +75,8 @@ def set_clip_name(ctx: Context, track_index: int, clip_index: int, name: str) ->
         )
         return f"Renamed clip at track {track_index}, slot {clip_index} to '{name}'"
     except Exception as e:
-        logger.error(f"Error setting clip name: {str(e)}")
-        return f"Error setting clip name: {str(e)}"
+        logger.error(f"Error setting clip name: {e!s}")
+        return f"Error setting clip name: {e!s}"
 
 
 @mcp.tool()
@@ -92,8 +92,8 @@ def fire_clip(ctx: Context, track_index: int, clip_index: int) -> str:
         send(CommandName.FIRE_CLIP, {"track_index": track_index, "clip_index": clip_index})
         return f"Started playing clip at track {track_index}, slot {clip_index}"
     except Exception as e:
-        logger.error(f"Error firing clip: {str(e)}")
-        return f"Error firing clip: {str(e)}"
+        logger.error(f"Error firing clip: {e!s}")
+        return f"Error firing clip: {e!s}"
 
 
 @mcp.tool()
@@ -109,8 +109,8 @@ def stop_clip(ctx: Context, track_index: int, clip_index: int) -> str:
         send(CommandName.STOP_CLIP, {"track_index": track_index, "clip_index": clip_index})
         return f"Stopped clip at track {track_index}, slot {clip_index}"
     except Exception as e:
-        logger.error(f"Error stopping clip: {str(e)}")
-        return f"Error stopping clip: {str(e)}"
+        logger.error(f"Error stopping clip: {e!s}")
+        return f"Error stopping clip: {e!s}"
 
 
 @mcp.tool()
@@ -148,8 +148,8 @@ def set_clip_loop(
             f"looping={result.get('looping')}"
         )
     except Exception as e:
-        logger.error(f"Error setting clip loop: {str(e)}")
-        return f"Error setting clip loop: {str(e)}"
+        logger.error(f"Error setting clip loop: {e!s}")
+        return f"Error setting clip loop: {e!s}"
 
 
 @mcp.tool()
@@ -173,8 +173,8 @@ def duplicate_clip(ctx: Context, track_index: int, clip_index: int, target_clip_
         )
         return f"Duplicated clip {clip_index} -> {target_clip_index} on track {track_index}"
     except Exception as e:
-        logger.error(f"Error duplicating clip: {str(e)}")
-        return f"Error duplicating clip: {str(e)}"
+        logger.error(f"Error duplicating clip: {e!s}")
+        return f"Error duplicating clip: {e!s}"
 
 
 @mcp.tool()
@@ -190,8 +190,8 @@ def delete_clip(ctx: Context, track_index: int, clip_index: int) -> str:
         send(CommandName.DELETE_CLIP, {"track_index": track_index, "clip_index": clip_index})
         return f"Deleted clip at track {track_index}, slot {clip_index}"
     except Exception as e:
-        logger.error(f"Error deleting clip: {str(e)}")
-        return f"Error deleting clip: {str(e)}"
+        logger.error(f"Error deleting clip: {e!s}")
+        return f"Error deleting clip: {e!s}"
 
 
 @mcp.tool()
@@ -224,8 +224,8 @@ def quantize_clip(
         )
         return f"Quantized clip at track {track_index}, slot {clip_index} to {quantization}"
     except Exception as e:
-        logger.error(f"Error quantizing clip: {str(e)}")
-        return f"Error quantizing clip: {str(e)}"
+        logger.error(f"Error quantizing clip: {e!s}")
+        return f"Error quantizing clip: {e!s}"
 
 
 @mcp.tool()
@@ -245,8 +245,8 @@ def set_clip_gain(ctx: Context, track_index: int, clip_index: int, gain: float) 
         )
         return f"Set clip gain to {result.get('gain', gain):.3f}"
     except Exception as e:
-        logger.error(f"Error setting clip gain: {str(e)}")
-        return f"Error setting clip gain: {str(e)}"
+        logger.error(f"Error setting clip gain: {e!s}")
+        return f"Error setting clip gain: {e!s}"
 
 
 @mcp.tool()
@@ -269,8 +269,8 @@ def set_clip_pitch(
         )
         return f"Set clip pitch to {coarse:+d} st, {fine:+.0f} cents"
     except Exception as e:
-        logger.error(f"Error setting clip pitch: {str(e)}")
-        return f"Error setting clip pitch: {str(e)}"
+        logger.error(f"Error setting clip pitch: {e!s}")
+        return f"Error setting clip pitch: {e!s}"
 
 
 @mcp.tool()
@@ -290,8 +290,8 @@ def set_clip_warping(ctx: Context, track_index: int, clip_index: int, warping: b
         )
         return f"Set clip warping to {warping}"
     except Exception as e:
-        logger.error(f"Error setting clip warping: {str(e)}")
-        return f"Error setting clip warping: {str(e)}"
+        logger.error(f"Error setting clip warping: {e!s}")
+        return f"Error setting clip warping: {e!s}"
 
 
 @mcp.tool()
@@ -307,8 +307,8 @@ def crop_clip(ctx: Context, track_index: int, clip_index: int) -> str:
         send(CommandName.CROP_CLIP, {"track_index": track_index, "clip_index": clip_index})
         return f"Cropped clip at track {track_index}, slot {clip_index}"
     except Exception as e:
-        logger.error(f"Error cropping clip: {str(e)}")
-        return f"Error cropping clip: {str(e)}"
+        logger.error(f"Error cropping clip: {e!s}")
+        return f"Error cropping clip: {e!s}"
 
 
 @mcp.tool()
@@ -326,8 +326,8 @@ def duplicate_clip_loop(ctx: Context, track_index: int, clip_index: int) -> str:
         )
         return f"Duplicated loop; new length {result.get('length', '?')} beats"
     except Exception as e:
-        logger.error(f"Error duplicating clip loop: {str(e)}")
-        return f"Error duplicating clip loop: {str(e)}"
+        logger.error(f"Error duplicating clip loop: {e!s}")
+        return f"Error duplicating clip loop: {e!s}"
 
 
 @mcp.tool()
@@ -347,8 +347,8 @@ def set_clip_color(ctx: Context, track_index: int, clip_index: int, color: int) 
         )
         return f"Set clip color to #{color & 0xFFFFFF:06X}"
     except Exception as e:
-        logger.error(f"Error setting clip color: {str(e)}")
-        return f"Error setting clip color: {str(e)}"
+        logger.error(f"Error setting clip color: {e!s}")
+        return f"Error setting clip color: {e!s}"
 
 
 @mcp.tool()
@@ -375,8 +375,8 @@ def set_clip_launch_quantization(
         )
         return f"Set clip launch quantization to {value}"
     except Exception as e:
-        logger.error(f"Error setting clip launch quantization: {str(e)}")
-        return f"Error setting clip launch quantization: {str(e)}"
+        logger.error(f"Error setting clip launch quantization: {e!s}")
+        return f"Error setting clip launch quantization: {e!s}"
 
 
 @mcp.tool()
@@ -397,8 +397,8 @@ def set_clip_launch_mode(ctx: Context, track_index: int, clip_index: int, value:
         )
         return f"Set clip launch mode to {value}"
     except Exception as e:
-        logger.error(f"Error setting clip launch mode: {str(e)}")
-        return f"Error setting clip launch mode: {str(e)}"
+        logger.error(f"Error setting clip launch mode: {e!s}")
+        return f"Error setting clip launch mode: {e!s}"
 
 
 @mcp.tool()
@@ -418,8 +418,8 @@ def set_clip_legato(ctx: Context, track_index: int, clip_index: int, on: bool = 
         )
         return f"Set clip legato to {on}"
     except Exception as e:
-        logger.error(f"Error setting clip legato: {str(e)}")
-        return f"Error setting clip legato: {str(e)}"
+        logger.error(f"Error setting clip legato: {e!s}")
+        return f"Error setting clip legato: {e!s}"
 
 
 @mcp.tool()
@@ -457,8 +457,8 @@ def set_clip_envelope(
         )
         return f"Wrote {result.get('point_count', len(points))}-point envelope for '{result.get('parameter', '')}'"
     except Exception as e:
-        logger.error(f"Error setting clip envelope: {str(e)}")
-        return f"Error setting clip envelope: {str(e)}"
+        logger.error(f"Error setting clip envelope: {e!s}")
+        return f"Error setting clip envelope: {e!s}"
 
 
 @mcp.tool()
@@ -486,5 +486,5 @@ def clear_clip_envelope(
         )
         return "Cleared clip envelope"
     except Exception as e:
-        logger.error(f"Error clearing clip envelope: {str(e)}")
-        return f"Error clearing clip envelope: {str(e)}"
+        logger.error(f"Error clearing clip envelope: {e!s}")
+        return f"Error clearing clip envelope: {e!s}"

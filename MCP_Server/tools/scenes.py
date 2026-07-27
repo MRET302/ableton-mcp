@@ -16,8 +16,8 @@ def get_scenes(ctx: Context) -> str:
         result = send(CommandName.GET_SCENES)
         return json.dumps(result, indent=2)
     except Exception as e:
-        logger.error(f"Error getting scenes: {str(e)}")
-        return f"Error getting scenes: {str(e)}"
+        logger.error(f"Error getting scenes: {e!s}")
+        return f"Error getting scenes: {e!s}"
 
 
 @mcp.tool()
@@ -32,8 +32,8 @@ def create_scene(ctx: Context, index: int = -1) -> str:
         result = send(CommandName.CREATE_SCENE, {"index": index})
         return f"Created scene at index {result.get('index')}"
     except Exception as e:
-        logger.error(f"Error creating scene: {str(e)}")
-        return f"Error creating scene: {str(e)}"
+        logger.error(f"Error creating scene: {e!s}")
+        return f"Error creating scene: {e!s}"
 
 
 @mcp.tool()
@@ -48,8 +48,8 @@ def delete_scene(ctx: Context, scene_index: int) -> str:
         send(CommandName.DELETE_SCENE, {"scene_index": scene_index})
         return f"Deleted scene {scene_index}"
     except Exception as e:
-        logger.error(f"Error deleting scene: {str(e)}")
-        return f"Error deleting scene: {str(e)}"
+        logger.error(f"Error deleting scene: {e!s}")
+        return f"Error deleting scene: {e!s}"
 
 
 @mcp.tool()
@@ -64,8 +64,8 @@ def fire_scene(ctx: Context, scene_index: int) -> str:
         send(CommandName.FIRE_SCENE, {"scene_index": scene_index})
         return f"Fired scene {scene_index}"
     except Exception as e:
-        logger.error(f"Error firing scene: {str(e)}")
-        return f"Error firing scene: {str(e)}"
+        logger.error(f"Error firing scene: {e!s}")
+        return f"Error firing scene: {e!s}"
 
 
 @mcp.tool()
@@ -81,8 +81,8 @@ def set_scene_name(ctx: Context, scene_index: int, name: str) -> str:
         send(CommandName.SET_SCENE_NAME, {"scene_index": scene_index, "name": name})
         return f"Renamed scene {scene_index} to '{name}'"
     except Exception as e:
-        logger.error(f"Error setting scene name: {str(e)}")
-        return f"Error setting scene name: {str(e)}"
+        logger.error(f"Error setting scene name: {e!s}")
+        return f"Error setting scene name: {e!s}"
 
 
 @mcp.tool()
@@ -98,5 +98,5 @@ def set_scene_tempo(ctx: Context, scene_index: int, tempo: float) -> str:
         send(CommandName.SET_SCENE_TEMPO, {"scene_index": scene_index, "tempo": tempo})
         return f"Set scene {scene_index} tempo to {tempo} BPM"
     except Exception as e:
-        logger.error(f"Error setting scene tempo: {str(e)}")
-        return f"Error setting scene tempo: {str(e)}"
+        logger.error(f"Error setting scene tempo: {e!s}")
+        return f"Error setting scene tempo: {e!s}"

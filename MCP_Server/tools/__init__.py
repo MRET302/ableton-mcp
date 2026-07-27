@@ -21,16 +21,16 @@ from . import (
 )
 
 __all__ = [
+    "arrangement",
+    "browser",
+    "clips",
+    "devices",
+    "listening",
+    "notes",
+    "recording",
+    "scenes",
+    "simpler",
     "song",
     "tracks",
-    "clips",
-    "notes",
-    "scenes",
-    "arrangement",
-    "devices",
-    "simpler",
-    "browser",
-    "recording",
     "view",
-    "listening",
 ]

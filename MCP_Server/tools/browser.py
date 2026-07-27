@@ -142,8 +142,8 @@ def search_browser(
         )
         return json.dumps(result, indent=2)
     except Exception as e:
-        logger.error(f"Error searching browser: {str(e)}")
-        return f"Error searching browser: {str(e)}"
+        logger.error(f"Error searching browser: {e!s}")
+        return f"Error searching browser: {e!s}"
 
 
 @mcp.tool()
@@ -158,8 +158,8 @@ def preview_browser_item(ctx: Context, uri: str) -> str:
         result = send(CommandName.PREVIEW_BROWSER_ITEM, {"uri": uri})
         return f"Previewing '{result.get('previewing', uri)}'"
     except Exception as e:
-        logger.error(f"Error previewing browser item: {str(e)}")
-        return f"Error previewing browser item: {str(e)}"
+        logger.error(f"Error previewing browser item: {e!s}")
+        return f"Error previewing browser item: {e!s}"
 
 
 @mcp.tool()
@@ -169,5 +169,5 @@ def stop_preview(ctx: Context) -> str:
         send(CommandName.STOP_PREVIEW)
         return "Stopped preview"
     except Exception as e:
-        logger.error(f"Error stopping preview: {str(e)}")
-        return f"Error stopping preview: {str(e)}"
+        logger.error(f"Error stopping preview: {e!s}")
+        return f"Error stopping preview: {e!s}"
