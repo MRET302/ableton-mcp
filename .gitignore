@@ -57,3 +57,13 @@ logs/
 
 # Lock files (optional - uncomment if you don't want to track)
 # uv.lock
+
+# Audio/video dropped in the working tree — never commit recordings.
+*.webm
+*.mp4
+*.mp3
+*.m4a
+*.flac
+*.aif
+*.aiff
+*.wav

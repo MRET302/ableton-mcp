@@ -5,7 +5,7 @@ from mcp.server.fastmcp import Context
 from ..app import mcp
 from ..commands import CommandName
 from ..connection import logger, send
-from ..live_enums import Quantization, RecordingQuantization
+from ..live_enums import Quantization, RecordingQuantization, coerce
 
 
 @mcp.tool()
@@ -142,7 +142,10 @@ def set_clip_trigger_quantization(ctx: Context, value: Quantization) -> str:
     - value: Grid to snap launches to, e.g. '1 bar', '1/4', '1/8T', or 'none'
     """
     try:
-        send(CommandName.SET_CLIP_TRIGGER_QUANTIZATION, {"value": value.live_value})
+        send(
+            CommandName.SET_CLIP_TRIGGER_QUANTIZATION,
+            {"value": coerce(Quantization, value).live_value},
+        )
         return f"Set clip trigger quantization to {value}"
     except Exception as e:
         logger.error(f"Error setting clip trigger quantization: {e!s}")
@@ -158,7 +161,10 @@ def set_midi_recording_quantization(ctx: Context, value: RecordingQuantization) 
     - value: Grid to record onto, e.g. '1/16', '1/8T', '1/16 + 1/16T', or 'none'
     """
     try:
-        send(CommandName.SET_MIDI_RECORDING_QUANTIZATION, {"value": value.live_value})
+        send(
+            CommandName.SET_MIDI_RECORDING_QUANTIZATION,
+            {"value": coerce(RecordingQuantization, value).live_value},
+        )
         return f"Set MIDI recording quantization to {value}"
     except Exception as e:
         logger.error(f"Error setting MIDI recording quantization: {e!s}")

@@ -36,6 +36,7 @@ class CommandName(str, Enum):
     GET_DRUM_PADS = "get_drum_pads"
     GET_VARIATIONS = "get_variations"
     GET_CUE_POINTS = "get_cue_points"
+    GET_RETURN_TRACKS = "get_return_tracks"
     GET_TRACK_ROUTING = "get_track_routing"
     GET_CAPABILITIES = "get_capabilities"
     GET_METERS = "get_meters"

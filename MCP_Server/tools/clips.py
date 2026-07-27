@@ -5,7 +5,7 @@ from mcp.server.fastmcp import Context
 from ..app import mcp
 from ..commands import CommandName
 from ..connection import logger, send
-from ..live_enums import ClipLaunchQuantization, GridQuantization, LaunchMode
+from ..live_enums import ClipLaunchQuantization, GridQuantization, LaunchMode, coerce
 from ..schemas import EnvelopePoint
 
 
@@ -218,7 +218,7 @@ def quantize_clip(
             {
                 "track_index": track_index,
                 "clip_index": clip_index,
-                "quantization": quantization.live_value,
+                "quantization": coerce(GridQuantization, quantization).live_value,
                 "amount": amount,
             },
         )
@@ -371,7 +371,11 @@ def set_clip_launch_quantization(
     try:
         send(
             CommandName.SET_CLIP_LAUNCH_QUANTIZATION,
-            {"track_index": track_index, "clip_index": clip_index, "value": value.live_value},
+            {
+                "track_index": track_index,
+                "clip_index": clip_index,
+                "value": coerce(ClipLaunchQuantization, value).live_value,
+            },
         )
         return f"Set clip launch quantization to {value}"
     except Exception as e:
@@ -393,7 +397,11 @@ def set_clip_launch_mode(ctx: Context, track_index: int, clip_index: int, value:
     try:
         send(
             CommandName.SET_CLIP_LAUNCH_MODE,
-            {"track_index": track_index, "clip_index": clip_index, "value": value.live_value},
+            {
+                "track_index": track_index,
+                "clip_index": clip_index,
+                "value": coerce(LaunchMode, value).live_value,
+            },
         )
         return f"Set clip launch mode to {value}"
     except Exception as e:

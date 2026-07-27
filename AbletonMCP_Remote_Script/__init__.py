@@ -24,7 +24,7 @@ _Command = namedtuple("_Command", ["func", "main_thread", "timeout"])
 # Bumped whenever the command set changes. Exposed via get_capabilities so a
 # client can detect when the installed Remote Script is older than the MCP
 # server's tool list (reinstall the Remote Script after updating).
-REMOTE_SCRIPT_VERSION = "2.6.0"
+REMOTE_SCRIPT_VERSION = "2.7.0"
 
 # Constants for socket communication
 DEFAULT_PORT = 9877
@@ -785,6 +785,7 @@ class AbletonMCP(ControlSurface):
                 main_thread=True,
             ),
             # ── Track routing / grouping ──────────────────────────────────────
+            "get_return_tracks": cmd(lambda p: self._get_return_tracks()),
             "get_track_routing": cmd(lambda p: self._get_track_routing(p.get("track_index", 0))),
             "set_track_input_routing": cmd(
                 lambda p: self._set_track_input_routing(
@@ -1002,6 +1003,12 @@ class AbletonMCP(ControlSurface):
                     {"index": slot_index, "has_clip": slot.has_clip, "clip": clip_info}
                 )
 
+            # Send levels, one per return track. Previously unreadable from the
+            # server: set_track_send could write them but nothing reported them.
+            sends = []
+            for send_index, send in enumerate(track.mixer_device.sends):
+                sends.append({"index": send_index, "value": send.value})
+
             # Get devices
             devices = []
             for device_index, device in enumerate(track.devices):
@@ -1024,6 +1031,7 @@ class AbletonMCP(ControlSurface):
                 "arm": track.arm,
                 "volume": track.mixer_device.volume.value,
                 "panning": track.mixer_device.panning.value,
+                "sends": sends,
                 "clip_slots": clip_slots,
                 "devices": devices,
             }
@@ -2188,6 +2196,32 @@ class AbletonMCP(ControlSurface):
         track = self._get_return_track(return_index)
         track.mixer_device.panning.value = float(pan)
         return {"return_index": return_index, "panning": track.mixer_device.panning.value}
+
+    def _get_return_tracks(self):
+        """List the return tracks with their mixer state and devices."""
+        returns = []
+        for index, track in enumerate(self._song.return_tracks):
+            devices = []
+            for device_index, device in enumerate(track.devices):
+                devices.append(
+                    {
+                        "index": device_index,
+                        "name": device.name,
+                        "class_name": device.class_name,
+                        "type": self._get_device_type(device),
+                    }
+                )
+            returns.append(
+                {
+                    "index": index,
+                    "name": track.name,
+                    "volume": track.mixer_device.volume.value,
+                    "panning": track.mixer_device.panning.value,
+                    "mute": track.mute,
+                    "devices": devices,
+                }
+            )
+        return {"return_track_count": len(returns), "return_tracks": returns}
 
     # ── Track routing / grouping implementations ──────────────────────────────
 

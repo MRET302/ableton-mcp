@@ -16,11 +16,15 @@ device (BlackHole / VB-Cable) for continuous realtime capture.
 
 from __future__ import annotations
 
+import logging
 import time
 from pathlib import Path
 from typing import Any, Protocol
 
 from ..commands import CommandName
+
+# Same logger name as the server, without importing it (keeps this module a leaf).
+logger = logging.getLogger("AbletonMCPServer")
 
 
 class SendFn(Protocol):
@@ -158,6 +162,7 @@ class ResamplingSource:
         path_timeout_s: float = 5.0,
         file_ready_timeout_s: float = 10.0,
     ) -> Path:
+        self._check_preconditions(track_index, clip_index)
         started = self.send(
             CommandName.RECORD_RESAMPLE,
             {
@@ -212,17 +217,77 @@ class ResamplingSource:
                 time.sleep(0.2)
 
         if not file_path:
+            # Preconditions were checked before recording, so by elimination the
+            # likely cause is silence on the master. Say that, rather than the
+            # old catch-all that asked whether the slot was empty — it sent
+            # people to check the one thing already known to be fine.
             raise RuntimeError(
-                "Resampling recording produced no file path — is the slot empty and "
-                "is audio playing on the master bus?"
+                "Resampling recorded nothing. The clip slot was empty before recording, "
+                "so the most likely cause is silence on the master bus: check that clips "
+                "are actually playing (a fired clip whose playing_slot_index stays -2 has "
+                "not launched) and that the master meter is above zero."
             )
 
         path = Path(file_path)
         if not _wait_for_readable_wav(path, file_ready_timeout_s):
+            # Live wrote a partial file and left a clip in the slot. Leaving both
+            # behind makes the *next* capture fail with a misleading "slot not
+            # empty", so clean up before surfacing the real error.
+            self._discard_partial(track_index, clip_index)
             raise RuntimeError(
-                f"Recorded file never became a readable WAV within {file_ready_timeout_s}s: {path}"
+                f"Recorded file never became a readable WAV within {file_ready_timeout_s}s: "
+                f"{path}. The partial recording has been removed from slot {clip_index}; "
+                "retry, or raise file_ready_timeout_s if the disk is slow."
             )
         return path
+
+    def _check_preconditions(self, track_index: int, clip_index: int) -> None:
+        """Fail early and specifically, instead of after a silent recording.
+
+        Distinguishing "slot occupied" from "nothing is playing" up front is the
+        whole point: both used to surface as one ambiguous message *after* the
+        recording attempt, which cost a session real time when the slot was in
+        fact empty and the master was silent.
+        """
+        try:
+            info = self.send(CommandName.GET_TRACK_INFO, {"track_index": track_index})
+        except Exception:
+            return  # Don't block a capture on a failed pre-flight check.
+        for slot in info.get("clip_slots", []):
+            if slot.get("index") == clip_index and slot.get("has_clip"):
+                name = (slot.get("clip") or {}).get("name", "?")
+                raise RuntimeError(
+                    f"Clip slot {clip_index} on track {track_index} already holds "
+                    f"'{name}'. Resampling records into an EMPTY slot — pick another, "
+                    "or delete that clip first."
+                )
+
+        try:
+            meters = self.send(CommandName.GET_METERS)
+        except Exception:
+            return
+        master = meters.get("master") or {}
+        level = master.get("output_level")
+        if isinstance(level, (int, float)) and level <= 0.0:
+            raise RuntimeError(
+                "The master bus is silent — a capture would record nothing. Start "
+                "playback and confirm clips have actually launched (a fired clip whose "
+                "playing_slot_index stays -2 never started; Arrangement playback can "
+                "also stop Session clips)."
+            )
+
+    def _discard_partial(self, track_index: int, clip_index: int) -> None:
+        """Best-effort removal of a half-written recording.
+
+        Failure here is not worth masking the timeout it is cleaning up after,
+        so it is logged rather than raised.
+        """
+        try:
+            self.send(
+                CommandName.DELETE_CLIP, {"track_index": track_index, "clip_index": clip_index}
+            )
+        except Exception as e:
+            logger.warning(f"Could not remove partial recording from slot {clip_index}: {e}")
 
 
 class LoopbackSource:

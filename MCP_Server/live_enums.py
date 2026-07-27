@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import sys
 from enum import Enum
+from typing import Any, TypeVar
 
 # `typing.Self` is 3.11+; this package supports 3.10, so fall back to the
 # backport there (already present via pydantic, as in schemas.py). Written as a
@@ -249,3 +250,29 @@ HIDEABLE_VIEWS = frozenset(
         ViewName.DETAIL_DEVICE_CHAIN,
     }
 )
+
+
+_E = TypeVar("_E", bound=Enum)
+
+
+def coerce(enum_cls: type[_E], value: Any) -> _E:
+    """Return ``value`` as a member of ``enum_cls``, accepting a plain string.
+
+    Tool functions annotate their parameters with these enums, and an MCP client
+    goes through Pydantic, which coerces for us. Calling the same function
+    directly from Python does not — a raw ``"Session"`` stayed a ``str`` and the
+    ``.value`` access blew up with ``'str' object has no attribute 'value'``,
+    far from the caller's mistake.
+
+    Coercing rather than merely tolerating keeps the validation: an unknown
+    string raises ``ValueError`` listing what is actually accepted.
+    """
+    if isinstance(value, enum_cls):
+        return value
+    try:
+        return enum_cls(value)
+    except ValueError:
+        allowed = ", ".join(repr(m.value) for m in enum_cls)
+        raise ValueError(
+            f"{value!r} is not a valid {enum_cls.__name__}. Expected one of: {allowed}"
+        ) from None

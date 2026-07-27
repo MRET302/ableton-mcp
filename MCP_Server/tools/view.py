@@ -7,7 +7,7 @@ from mcp.server.fastmcp import Context
 from ..app import mcp
 from ..commands import CommandName
 from ..connection import logger, send
-from ..live_enums import HIDEABLE_VIEWS, ViewName
+from ..live_enums import HIDEABLE_VIEWS, ViewName, coerce
 
 
 @mcp.tool()
@@ -98,6 +98,7 @@ def show_view(ctx: Context, view_name: ViewName) -> str:
     - view_name: The view to bring up
     """
     try:
+        view_name = coerce(ViewName, view_name)
         send(CommandName.SHOW_VIEW, {"view_name": view_name.value})
         return f"Showed view '{view_name}'"
     except Exception as e:
@@ -115,6 +116,7 @@ def hide_view(ctx: Context, view_name: ViewName) -> str:
       one of them is always showing — so those are rejected up front.
     """
     try:
+        view_name = coerce(ViewName, view_name)
         if view_name not in HIDEABLE_VIEWS:
             return (
                 f"Error: '{view_name}' cannot be hidden. Hideable views: "

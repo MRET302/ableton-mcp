@@ -8,7 +8,7 @@ from mcp.server.fastmcp import Context
 from ..app import mcp
 from ..commands import CommandName
 from ..connection import logger, send
-from ..live_enums import BrowserCategory
+from ..live_enums import BrowserCategory, coerce
 
 
 @mcp.tool()
@@ -20,7 +20,10 @@ def get_browser_tree(ctx: Context, category_type: BrowserCategory = BrowserCateg
     - category_type: Which browser section to walk ('all' for every section)
     """
     try:
-        result = send(CommandName.GET_BROWSER_TREE, {"category_type": category_type.value})
+        result = send(
+            CommandName.GET_BROWSER_TREE,
+            {"category_type": coerce(BrowserCategory, category_type).value},
+        )
 
         # Check if we got any categories
         if "available_categories" in result and len(result.get("categories", [])) == 0:
@@ -138,7 +141,8 @@ def search_browser(
     """
     try:
         result = send(
-            CommandName.SEARCH_BROWSER, {"query": query, "category": category.value, "limit": limit}
+            CommandName.SEARCH_BROWSER,
+            {"query": query, "category": coerce(BrowserCategory, category).value, "limit": limit},
         )
         return json.dumps(result, indent=2)
     except Exception as e:

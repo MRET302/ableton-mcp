@@ -8,7 +8,7 @@ from ..app import mcp
 from ..commands import CommandName
 from ..connection import confirm_toggle as _confirm
 from ..connection import logger, send
-from ..live_enums import MonitoringState
+from ..live_enums import MonitoringState, coerce
 
 
 @mcp.tool()
@@ -243,6 +243,23 @@ def set_track_color(ctx: Context, track_index: int, color: int) -> str:
 
 
 @mcp.tool()
+def get_return_tracks(ctx: Context) -> str:
+    """
+    List the return tracks: name, volume, pan, mute and the devices on each.
+
+    Return tracks are not addressable through get_track_info — their indices are
+    a separate space, so get_track_info(8) reports "out of range" even when two
+    returns exist. Use this to see what reverb/delay a send actually feeds, then
+    set_track_send to feed it and set_return_volume / set_return_pan to trim it.
+    """
+    try:
+        return json.dumps(send(CommandName.GET_RETURN_TRACKS), indent=2)
+    except Exception as e:
+        logger.error(f"Error getting return tracks: {e!s}")
+        return f"Error getting return tracks: {e!s}"
+
+
+@mcp.tool()
 def get_track_routing(ctx: Context, track_index: int) -> str:
     """
     Get a track's current input/output routing, the available options, and its
@@ -314,7 +331,7 @@ def set_track_monitoring(
     try:
         send(
             CommandName.SET_TRACK_MONITORING,
-            {"track_index": track_index, "state": state.live_value},
+            {"track_index": track_index, "state": coerce(MonitoringState, state).live_value},
         )
         return f"Set track {track_index} monitoring to {state}"
     except Exception as e:

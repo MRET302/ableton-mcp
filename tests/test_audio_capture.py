@@ -187,6 +187,17 @@ class _FakeSend:
             }
         return {}
 
+    def params_for(self, command):
+        """Params of the first call to `command` — order-independent lookup.
+
+        capture() now runs pre-flight checks before recording, so positional
+        indexing into `calls` is brittle.
+        """
+        for name, params in self.calls:
+            if name == command:
+                return params
+        raise AssertionError(f"{command} was never sent; got {[c for c, _ in self.calls]}")
+
 
 def test_resampling_source_orchestration(monkeypatch, tmp_path):
     # Don't actually sleep through the "recording".
@@ -200,13 +211,13 @@ def test_resampling_source_orchestration(monkeypatch, tmp_path):
 
     assert path == wav
     commands = [c for c, _ in send.calls]
-    # Full loop: start recording, poll for completion, then stop_resample.
-    assert commands[0] == "record_resample"
+    # Pre-flight checks run first, then the recording loop.
+    assert commands.index("record_resample") < commands.index("stop_resample")
     assert "stop_resample" in commands
     # Phase-locked capture polls session_record_status via get_clip_file_path.
     assert "get_clip_file_path" in commands
     # record_resample carries the exact length so Live times the recording.
-    assert send.calls[0][1]["record_length_beats"] == 4.0
+    assert send.params_for("record_resample")["record_length_beats"] == 4.0
 
 
 def test_phase_locked_capture_waits_for_completion(monkeypatch, tmp_path):
@@ -221,7 +232,7 @@ def test_phase_locked_capture_waits_for_completion(monkeypatch, tmp_path):
     src.capture(duration_beats=8.0, track_index=1, clip_index=0, quantize_start=True)
 
     # quantize_start is forwarded to the Remote Script.
-    assert send.calls[0][1]["quantize_start"] is True
+    assert send.params_for("record_resample")["quantize_start"] is True
     # It polled at least twice: saw "recording" (status 1) then "done" (status 0).
     polls = [c for c, _ in send.calls if c == "get_clip_file_path"]
     assert len(polls) >= 2
@@ -238,7 +249,7 @@ def test_start_quantum_bars_is_forwarded(monkeypatch, tmp_path):
 
     src.capture(duration_beats=8.0, track_index=1, clip_index=0, start_quantum_bars=2)
 
-    assert send.calls[0][1]["start_quantum_bars"] == 2
+    assert send.params_for("record_resample")["start_quantum_bars"] == 2
 
 
 def test_resampling_source_exposes_stop_result(monkeypatch, tmp_path):
@@ -266,7 +277,7 @@ def test_resampling_source_raises_without_file(monkeypatch):
     send = _FakeSend(file_path="")
     src = audio.ResamplingSource(send)
 
-    with pytest.raises(RuntimeError, match="no file path"):
+    with pytest.raises(RuntimeError, match="recorded nothing"):
         src.capture(
             duration_beats=1.0,
             track_index=0,
@@ -293,3 +304,85 @@ def test_resampling_source_raises_if_file_never_readable(monkeypatch, tmp_path):
 def test_loopback_source_not_implemented():
     with pytest.raises(NotImplementedError):
         audio.LoopbackSource().capture(duration_beats=4.0)
+
+
+# ── Pre-flight checks (field session 2026-07-27) ─────────────────────────────
+
+
+class _PreflightSend(_FakeSend):
+    """Fake that can report an occupied slot and/or a silent master."""
+
+    def __init__(self, file_path="", occupied=False, output_level=0.5):
+        super().__init__(file_path=file_path)
+        self._occupied = occupied
+        self._output_level = output_level
+
+    def __call__(self, command, params=None):
+        if command == "get_track_info":
+            self.calls.append((command, params or {}))
+            slot = {"index": 0, "has_clip": self._occupied}
+            if self._occupied:
+                slot["clip"] = {"name": "Capture 8"}
+            return {"clip_slots": [slot]}
+        if command == "get_meters":
+            self.calls.append((command, params or {}))
+            return {"master": {"output_level": self._output_level}}
+        return super().__call__(command, params)
+
+
+def test_occupied_slot_is_reported_before_recording(monkeypatch):
+    """Say which of the two causes it is, and say it up front."""
+    monkeypatch.setattr("MCP_Server.audio.sources.time.sleep", lambda *_: None)
+    send = _PreflightSend(occupied=True)
+    src = audio.ResamplingSource(send)
+
+    with pytest.raises(RuntimeError, match="already holds 'Capture 8'"):
+        src.capture(duration_beats=4.0, track_index=0, clip_index=0)
+
+    assert "record_resample" not in [c for c, _ in send.calls], "recorded anyway"
+
+
+def test_silent_master_is_reported_before_recording(monkeypatch):
+    """The failure that misdirected a whole session: the slot WAS empty, the
+    master was silent, and the error asked about the slot."""
+    monkeypatch.setattr("MCP_Server.audio.sources.time.sleep", lambda *_: None)
+    send = _PreflightSend(occupied=False, output_level=0.0)
+    src = audio.ResamplingSource(send)
+
+    with pytest.raises(RuntimeError, match="master bus is silent"):
+        src.capture(duration_beats=4.0, track_index=0, clip_index=0)
+
+    assert "record_resample" not in [c for c, _ in send.calls]
+
+
+def test_preflight_failure_does_not_block_capture(monkeypatch, tmp_path):
+    """A pre-flight check that itself errors must not prevent recording."""
+    monkeypatch.setattr("MCP_Server.audio.sources.time.sleep", lambda *_: None)
+    wav = tmp_path / "rec.wav"
+    _write_wav(wav, 8000, [1000] * 8000)
+
+    class _Grumpy(_FakeSend):
+        def __call__(self, command, params=None):
+            if command in ("get_track_info", "get_meters"):
+                raise RuntimeError("unsupported by this Remote Script")
+            return super().__call__(command, params)
+
+    send = _Grumpy(file_path=str(wav))
+    assert (
+        audio.ResamplingSource(send).capture(duration_beats=4.0, track_index=0, clip_index=0) == wav
+    )
+
+
+def test_partial_recording_is_cleaned_up_on_timeout(monkeypatch, tmp_path):
+    """A half-written file used to stay in the slot, so the NEXT capture failed
+    with a misleading 'slot not empty'."""
+    monkeypatch.setattr("MCP_Server.audio.sources.time.sleep", lambda *_: None)
+    truncated = tmp_path / "partial.wav"
+    truncated.write_bytes(b"RIFF")  # too small to ever look ready
+    send = _PreflightSend(file_path=str(truncated))
+    src = audio.ResamplingSource(send)
+
+    with pytest.raises(RuntimeError, match="never became a readable WAV"):
+        src.capture(duration_beats=1.0, track_index=0, clip_index=0, file_ready_timeout_s=0.0)
+
+    assert "delete_clip" in [c for c, _ in send.calls], "partial clip left behind"

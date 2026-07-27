@@ -7,7 +7,7 @@ from mcp.server.fastmcp import Context
 from ..app import mcp
 from ..commands import CommandName
 from ..connection import logger, send
-from ..live_enums import SimplerPlaybackMode, SlicingStyle, WarpMode
+from ..live_enums import SimplerPlaybackMode, SlicingStyle, WarpMode, coerce
 
 
 @mcp.tool()
@@ -44,7 +44,11 @@ def set_simpler_playback_mode(
     try:
         send(
             CommandName.SET_SIMPLER_PLAYBACK_MODE,
-            {"track_index": track_index, "device_index": device_index, "mode": mode.live_value},
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                "mode": coerce(SimplerPlaybackMode, mode).live_value,
+            },
         )
         return f"Set Simpler playback mode to {mode}"
     except Exception as e:
@@ -78,7 +82,7 @@ def slice_sample(
             {
                 "track_index": track_index,
                 "device_index": device_index,
-                "style": style.live_value,
+                "style": coerce(SlicingStyle, style).live_value,
                 "region_count": region_count,
                 "sensitivity": sensitivity,
             },
@@ -220,7 +224,7 @@ def set_simpler_warp(
                 "track_index": track_index,
                 "device_index": device_index,
                 "warping": warping,
-                "warp_mode": None if warp_mode is None else warp_mode.live_value,
+                "warp_mode": None if warp_mode is None else coerce(WarpMode, warp_mode).live_value,
             },
         )
         return f"Set Simpler warping to {result.get('warping', warping)}"

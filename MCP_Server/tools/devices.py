@@ -1,6 +1,8 @@
 """Devices, their parameters, and rack/drum-rack chains."""
 
 import json
+import re
+from typing import Any
 
 from mcp.server.fastmcp import Context
 
@@ -69,6 +71,44 @@ def set_device_parameter(
         return f"Error setting device parameter: {e!s}"
 
 
+def _device_parameters(track_index: int, device_index: int) -> list[dict[str, Any]]:
+    result = send(
+        CommandName.GET_DEVICE_PARAMETERS,
+        {"track_index": track_index, "device_index": device_index},
+    )
+    return result.get("parameters", [])
+
+
+def _resolve_parameter_name(track_index: int, device_index: int, wanted: str) -> str:
+    """Map a human-typed parameter name onto the device's exact spelling.
+
+    Live's factory devices include names with invisible padding ('Low Gain  ').
+    Those spaces don't survive being read out of a listing and retyped, so an
+    exact-match-only lookup rejected the very name it had just shown you. Exact
+    match wins; then whitespace-insensitive; then case-insensitive.
+    """
+    try:
+        params = _device_parameters(track_index, device_index)
+    except Exception:
+        return wanted  # let the Remote Script report the failure
+    names = [p.get("name", "") for p in params]
+    if wanted in names:
+        return wanted
+    for candidate in names:
+        if candidate.strip() == wanted.strip():
+            return candidate
+    for candidate in names:
+        if candidate.strip().casefold() == wanted.strip().casefold():
+            return candidate
+    return wanted
+
+
+def _display_number(display: str) -> float | None:
+    """Leading numeric part of a display value ('-7.60 dB' -> -7.6)."""
+    match = re.match(r"\s*(-?\d+(?:\.\d+)?)", display or "")
+    return float(match.group(1)) if match else None
+
+
 @mcp.tool()
 def set_device_parameter_by_name(
     ctx: Context, track_index: int, device_index: int, parameter_name: str, value: float
@@ -79,10 +119,16 @@ def set_device_parameter_by_name(
     Parameters:
     - track_index: The index of the track containing the device
     - device_index: The index of the device on that track
-    - parameter_name: The exact parameter name (see get_device_parameters)
-    - value: The new value, within the parameter's min..max range
+    - parameter_name: The parameter name (see get_device_parameters). Leading/
+      trailing whitespace is matched for you — several factory devices have
+      names like 'Low Gain  ' whose padding is invisible in any listing.
+    - value: The RAW value, within the parameter's min..max range. This is
+      usually normalized 0..1 and maps non-linearly to the displayed unit (on
+      EQ Three, 0.85 is 0 dB, not 0.5). If you want to set a real-world value,
+      use set_device_parameter_display instead.
     """
     try:
+        parameter_name = _resolve_parameter_name(track_index, device_index, parameter_name)
         result = send(
             CommandName.SET_DEVICE_PARAMETER_BY_NAME,
             {
@@ -99,6 +145,104 @@ def set_device_parameter_by_name(
     except Exception as e:
         logger.error(f"Error setting device parameter by name: {e!s}")
         return f"Error setting device parameter by name: {e!s}"
+
+
+@mcp.tool()
+def set_device_parameter_display(
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    parameter_name: str,
+    target: float,
+    tolerance: float = 0.05,
+) -> str:
+    """
+    Set a device parameter to a REAL-WORLD value (dB, Hz, %, ms) instead of a
+    raw normalized number.
+
+    Live exposes parameters as an opaque 0..1 value whose mapping to the
+    displayed unit is non-linear and differs per device — on EQ Three, unity
+    gain is 0.85, not 0.5, and 0.5 is actually -14 dB. Guessing gets you a large
+    cut when you wanted a small boost. This searches for the raw value whose
+    display matches ``target`` and reports what it achieved.
+
+    Give ``target`` in whatever unit the parameter already displays: check
+    get_device_parameters first, and match the unit it shows (if it reads
+    '3.08 kHz', pass 3.08 — not 3080).
+
+    Parameters:
+    - track_index: The index of the track containing the device
+    - device_index: The index of the device on that track
+    - parameter_name: The parameter name (whitespace-tolerant)
+    - target: Desired value in the parameter's own displayed unit
+    - tolerance: Accept once within this much of target (same unit)
+    """
+    try:
+        name = _resolve_parameter_name(track_index, device_index, parameter_name)
+        params = _device_parameters(track_index, device_index)
+        match = next((p for p in params if p.get("name") == name), None)
+        if match is None:
+            return f"Error: parameter '{parameter_name}' not found on that device"
+
+        lo, hi = float(match.get("min", 0.0)), float(match.get("max", 1.0))
+
+        def probe(raw: float) -> tuple[float | None, str]:
+            send(
+                CommandName.SET_DEVICE_PARAMETER_BY_NAME,
+                {
+                    "track_index": track_index,
+                    "device_index": device_index,
+                    "parameter_name": name,
+                    "value": raw,
+                },
+            )
+            current = next(
+                (p for p in _device_parameters(track_index, device_index) if p.get("name") == name),
+                {},
+            )
+            display = current.get("display_value", "")
+            return _display_number(display), display
+
+        lo_val, _ = probe(lo)
+        hi_val, _ = probe(hi)
+        if lo_val is None or hi_val is None:
+            return (
+                f"Error: '{name}' has a non-numeric display value, so it cannot be "
+                "searched by unit. Use set_device_parameter_by_name with a raw value."
+            )
+        # The mapping is monotonic but may run either way (a frequency knob can
+        # be inverted); orient the search off the measured endpoints.
+        ascending = hi_val >= lo_val
+        if not (min(lo_val, hi_val) - tolerance <= target <= max(lo_val, hi_val) + tolerance):
+            return (
+                f"Error: {target} is outside '{name}' range "
+                f"{min(lo_val, hi_val)}..{max(lo_val, hi_val)}"
+            )
+
+        best_raw, best_val, best_display = hi, hi_val, ""
+        # ~14 halvings resolves the 0..1 range to well under a display step.
+        for _ in range(14):
+            mid = (lo + hi) / 2.0
+            value, display = probe(mid)
+            if value is None:
+                break
+            if abs(value - target) < abs(best_val - target):
+                best_raw, best_val, best_display = mid, value, display
+            if abs(value - target) <= tolerance:
+                best_raw, best_val, best_display = mid, value, display
+                break
+            if (value < target) == ascending:
+                lo = mid
+            else:
+                hi = mid
+
+        final_value, final_display = probe(best_raw)
+        hit = abs((final_value if final_value is not None else best_val) - target) <= tolerance
+        verdict = "" if hit else f" (closest reachable; wanted {target})"
+        return f"Set '{name}' to {final_display or best_display} [raw {best_raw:.4f}]{verdict}"
+    except Exception as e:
+        logger.error(f"Error setting device parameter by display value: {e!s}")
+        return f"Error setting device parameter by display value: {e!s}"
 
 
 @mcp.tool()
