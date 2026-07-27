@@ -84,8 +84,21 @@ a producer should be able to tell it was played, not sampled.**
 | Riddim | "Stalag 17" — Ansel Collins, 1973, Winston Riley / Techniques |
 | Used by | Sister Nancy, "Bam Bam", 1982, Channel One, backing by The Revolutionaries |
 | Original players | Ansel Collins (organ), George Fullwood (bass), Earl "Chinna" Smith & Tony "Valentine" Chin (guitar), Bobby Ellis (trumpet), Tommy McCook (tenor sax) |
-| Tempo | Sources disagree: **83–90 BPM** (some report the double-time ~166). Start at **87**; if you have a reference, take the measured value instead. |
-| Key | Reported as C minor; chord sources converge on a **Cm → B♭ vamp** (i–♭VII). Verify against the reference if you have one. |
+| Tempo | **83.25 BPM.** Measured by onset-envelope autocorrelation over a 105 s window (166.5 strength 1.00, 83.25 strength 0.87). Web aggregators saying 87 are ~4.5% fast. |
+| Key | **C major / mixolydian — NOT C minor.** The vamp is **C → B♭ = I–♭VII**. |
+| Length | **198.3 s (3:18)** = 275 beats ≈ **69 bars** at 83.25. |
+
+**On the key — this one was wrong in earlier briefs and it matters.** C minor
+is ruled out by a robust negative: **E♭ is the weakest of all twelve pitch
+classes** (0.27 normalised). A C minor tonality cannot be missing its minor
+third. The strongest classes are C (1.00), B♭ (0.96), G (0.81), B (0.75),
+E (0.55) — C7 / Cmaj7 territory, i.e. mixolydian. Root histogram over the body:
+C 43, F 15, G♯ 9.
+
+Positive chord-quality estimates only reach ~0.7 confidence with disagreeing
+runners-up (expected, with a vocal over the mix), but the E♭ absence holds
+regardless. **Build it major/mixolydian.** An organ bubble voicing E♭ will be
+audibly wrong against the record.
 
 **Drums — one drop.** The defining move: **no kick on beat 1.** Kick and snare
 together on **beat 3**. Hats on 8ths, open hat on the offbeat. That hole on
@@ -130,8 +143,8 @@ this before programming, and write the transcription down in the report.
   where horns punctuate, where things drop out.
 - Band balance tells you the target mix before you've mixed anything.
 
-**Then build**, Session view, one 8-bar scene plus variations (organ out; bass
-out) so §5 has sections to compare. `set_scale` to the key.
+**Then build**, Session view first: one 8-bar scene plus the variations the
+structure needs (see §4b) so §5 has sections to compare. `set_scale` to the key.
 
 Drums → bass → organ → skank → horns → returns/FX → balance.
 
@@ -149,6 +162,60 @@ Match, in this order of importance:
 Get the balance right *before* §5: **bass loudest**, drums just under, organ
 and skank supporting, horns quietest. A previous build had the bass as the
 *quietest* melodic element, which is backwards and no EQ move fixes it.
+
+---
+
+## 4b. Full length and matching structure — required
+
+The deliverable is **the whole record, not a loop**: ~**198 s / 69 bars** at
+83.25 BPM, with the same sections in the same places.
+
+Section map, measured from the reference (band energies are what mark the
+boundaries — the arrangement is driven almost entirely by the bass dropping in
+and out):
+
+| Time (s) | ≈ Bars | Section |
+|---|---|---|
+| 0.7–12.8 | 1–5 | Intro, **no bass** (6% → 2%), mid-heavy |
+| 12.8–35 | 5–13 | Riddim builds, bass climbing 11% → 14% |
+| 35–56.6 | 13–20 | Full riddim — bass 43%, RMS jumps to −12.6 dB |
+| 56.6–63.8 | 20–23 | **Breakdown 1** — bass drops out (43% → 2.6%), high-mid up to 15% |
+| 63.8–152 | 23–54 | Main body, bass 45–51% |
+| 152–156 | 54–55 | Brief bass dip (8%) |
+| 156–172 | 55–61 | Bass partially back (26%) |
+| 172.3–179.5 | 61–63 | **Breakdown 2** — bass 8.7%, high-mid 13.7% |
+| 179.5–189.5 | 63–67 | Full again (35%) |
+| 189.5–end | 67+ | Fade out, −29 dB |
+
+**The single most transplantable detail:** both breakdowns are **7.20 s** —
+identical to within a frame. That is a deliberate, reused arrangement device,
+not a coincidence. Whatever bar length you settle on, **use the same one for
+both**.
+
+At 83.25 BPM, 7.20 s = 9.99 beats. That is almost certainly a **2-bar
+breakdown** plus boundary-detection slop (boundaries carry ±0.5 s, and see the
+phase caveat below) — 10 beats is not an idiomatic section length. Trust the
+music over the decimal, but decide once and apply it twice.
+
+**Phase caveat — treat bar numbers as ±2 beats.** Downbeat detection is
+genuinely ambiguous on this record: offset-0 scored 0.863, offset-2 scored
+0.836. That is the one-drop doing exactly what it is supposed to — with no kick
+on beat 1 and kick+snare together on beat 3, an onset detector cannot reliably
+tell bar-start from mid-bar. **Section *durations* are solid; absolute bar
+numbers may be off by half a bar.** Set your own downbeat by ear against the
+organ and skank, then lay the durations onto it.
+
+**Building it.** Session-view scenes first, one per distinct section, then
+`duplicate_to_arrangement` to lay them out. Expect this to be call-heavy — a
+previous session found song structure costs ~39 calls to express, and this
+arrangement is longer. Note the real cost in your report.
+
+Watch out: `set_or_delete_cue` places cues at the wrong time (see §6), so verify
+every section marker with `get_cue_points` rather than trusting placement.
+
+**Fade.** The record ends on a fade, not a cut. Use `set_clip_envelope` on the
+master or a volume ride across the last bars — and note that envelopes are
+written as steps, not curves (§6), so use enough points that it sounds smooth.
 
 ---
 
@@ -185,6 +252,9 @@ not an impression. Targets, in descending order of how much they matter:
 | Spectral centroid | within ~5% | overall brightness match |
 | Crest factor | within ~2 dB | density/compression match |
 | Stereo width | same ballpark | a mono-ish original shouldn't come back wide |
+| Total length | within ~1 s of 198.3 s | |
+| Section boundaries | within ~1 bar | durations matter more than absolute positions (§4b) |
+| Both breakdowns | identical to each other | they are 7.20 s apart-but-equal in the original |
 
 Ignore raw level entirely — `gain_match_db` tells you the offset and it is not
 a fidelity failure. If a band refuses to close, **name it and explain why**: a
@@ -195,6 +265,19 @@ a failure.
 takes dB/Hz/% directly and searches for the raw value. Do **not** guess raw
 0–1 numbers: on EQ Three, unity is 0.85 and 0.5 is −14 dB, and guessing 0.5 as
 "neutral" once silently cut three bands at once.
+
+**Compare section by section, not just the loop.** A whole-track average can
+look converged while every individual section is wrong in a different
+direction. Capture at least the intro, the full riddim, and a breakdown
+separately, and compare each against the matching stretch of the reference.
+
+**Known tool gap you will hit here.** `analyze_audio` has `max_seconds` but
+**no offset** — it always measures from the start of the file. There is no
+supported way to analyze "the passage from 56.6 s to 63.8 s", which is exactly
+what section-by-section comparison needs. Workarounds: analyze cumulative
+prefixes and difference them, or slice the reference into per-section WAVs
+outside the toolkit. Either way **log the cost** — an `offset_seconds`
+parameter is an obvious missing feature and this is the session that proves it.
 
 Also worth doing once: `get_spectrogram` on both reference and yours, and
 actually look at them.
@@ -224,6 +307,10 @@ Write `docs/riddim-rebuild-report.md`:
   predicted, what the numbers did. This is the primary result.
 - **Did it converge?** How close did you get, in gain-matched dB per band, and
   what was left over that you couldn't fix?
+- **The structure table**: your section boundaries next to the reference's, in
+  bars, with the discrepancy. Plus final length vs 198.3 s.
+- **Your transcription** — the actual parts you derived, so the next person
+  doesn't redo the work.
 - **Where the tools fought you** — same format as `docs/tools-wishlist.md`,
   ranked by time lost. Especially anything that forced a *musical* compromise.
 - **Which mode you ran in** (with reference / without) and the reference's
