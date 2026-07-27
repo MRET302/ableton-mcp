@@ -1,14 +1,25 @@
 # Build Brief: rebuild the Stalag riddim from an empty set, and measure it
 
 **To:** the agent with hands on Ableton
-**Mission:** from `File → New Live Set`, play the riddim behind Sister Nancy's
-"Bam Bam" — the 1973 Stalag 17 riddim — and then use the measurement tools to
-close the gap against a reference, iteratively, until the numbers stop moving.
+**Mission:** starting from `File → New Live Set`, **re-perform the instrumental
+of "Bam Bam" — the 1973 Stalag 17 riddim — as accurately as you can**, every
+part played from scratch into stock Live devices, and drive it as close to the
+reference as the measurements allow.
 
-This is an experiment, not a cover. The interesting part is **the loop**: does
-capture → compare → correct → recapture actually converge on a target? Nobody
-has run it end to end yet. Build the riddim well enough that the measurements
-mean something, then spend real effort on §5.
+**Accuracy is the goal, not a stylistic impression.** Transcribe the actual
+parts: the real bassline contour, the real organ figure, the real drum
+placement, the real arrangement. Then use capture → compare → correct to close
+the remaining gap until the numbers stop improving.
+
+Two hard constraints, and they are what make this a re-performance rather than
+a copy:
+
+- **Nothing is sampled from the original recording.** Not a drum hit, not a
+  bass note, not a one-shot. Every sound comes from Live's own devices,
+  triggered by MIDI you wrote.
+- **Instrumental only — no lyrics, no vocal line.** See §2.
+
+Within those, get as close as you possibly can.
 
 ---
 
@@ -41,18 +52,28 @@ against an unlicensed copy is not a result anyone can use.
 
 ---
 
-## 2. Scope — play it, don't copy it
+## 2. Scope — re-performance, not extraction
 
-- **Write every part yourself as MIDI**, played into stock Live instruments.
-  Do not sample the record. (The tools can't anyway — they write MIDI and load
-  devices.)
-- **Instrumental only. Do not reproduce the lyrics.** Sister Nancy's vocal is
-  the copyrighted performance and the thing that makes the record hers. The
-  riddim is what's being rebuilt.
-- Versioning a riddim is the tradition here — Stalag has carried 300+ releases.
-  You're adding an instrumental version, played by you.
+**Everything is played. Nothing is lifted.**
 
-Target: *unmistakably that riddim, obviously not that record.*
+- Every sound comes from a stock Live device driven by MIDI you wrote. No audio
+  from the original enters the project — no chopped break, no sampled bass
+  note, no lifted organ stab, not even "just the kick". If you catch yourself
+  wanting to slice the reference, that's the line.
+- The reference is for **listening and measuring only**: transcribe from it,
+  compare against it, and that's it. It never becomes source material.
+- **Instrumental only. Do not write the vocal line or reproduce any lyrics.**
+  The vocal is the copyrighted performance and the part that is distinctly
+  Sister Nancy's; the riddim is what's being rebuilt. If you want something in
+  that register, use a dub delay throw or an instrumental stab.
+
+Everything within those bounds is fair game, and you should push it hard —
+match the parts, the timbres, the arrangement, the mix balance. Versioning
+Stalag is the tradition; 300+ releases have done it. You're doing one more,
+played by you.
+
+Target: **a listener should recognise it immediately as the Stalag riddim, and
+a producer should be able to tell it was played, not sampled.**
 
 ---
 
@@ -90,16 +111,44 @@ the repeats so they darken as they decay — that darkening is what reads as dub
 
 ---
 
-## 4. Build order
+## 4. Transcribe first, then build
 
-Session view, one 8-bar scene, then variations (drop the organ; drop the bass)
-so §5 has sections to compare. `set_scale` to the key so the tools know it.
+The difference between "a reggae track" and "that riddim" is in the details of
+the actual parts. §3 gives the shapes; transcription gives the specifics. Do
+this before programming, and write the transcription down in the report.
+
+**If you have a reference**, use the tools to read it rather than guessing:
+
+- `analyze_audio` → `estimated_tempo_bpm` settles the tempo, `key_name` +
+  `key_confidence` the tonality. Trust a confident key estimate over the
+  aggregator sites, which disagree with each other.
+- `onset_times_s` is a transcription aid: those are the actual attack
+  positions. Convert to beats (`beats = seconds × BPM / 60`) and you have the
+  rhythmic skeleton of the whole loop, including where the bass lands off the
+  downbeat and whether the hats shuffle.
+- `get_spectrogram` shows you the arrangement visually — where the organ enters,
+  where horns punctuate, where things drop out.
+- Band balance tells you the target mix before you've mixed anything.
+
+**Then build**, Session view, one 8-bar scene plus variations (organ out; bass
+out) so §5 has sections to compare. `set_scale` to the key.
 
 Drums → bass → organ → skank → horns → returns/FX → balance.
 
+Match, in this order of importance:
+
+1. **Rhythmic placement** — the one-drop hole on beat 1, where the bass notes
+   fall relative to the beat, the offbeat skank. Wrong placement reads as wrong
+   immediately; wrong timbre just reads as a different production.
+2. **The bassline contour** — it's the hook. Get the actual note choices and
+   the rests, not a plausible substitute.
+3. **The organ figure** — the second most identifying element.
+4. **Timbre** — round fundamental-heavy bass, clipped bright skank, percussive
+   organ, spring-and-echo dub space.
+
 Get the balance right *before* §5: **bass loudest**, drums just under, organ
 and skank supporting, horns quietest. A previous build had the bass as the
-*quietest* melodic element, which is backwards and no amount of EQ fixes it.
+*quietest* melodic element, which is backwards and no EQ move fixes it.
 
 ---
 
@@ -124,6 +173,23 @@ This is the point of the exercise. Run it as a loop and **log every iteration**.
    stack is trustworthy.)
 5. Repeat until the summary goes quiet or you stop converging. If it stops
    converging, say so and diagnose why.
+
+**What "as close as possible" means, concretely.** Fidelity here is a number,
+not an impression. Targets, in descending order of how much they matter:
+
+| Target | Good | Notes |
+|---|---|---|
+| Tempo | within 0.5 BPM | set it from the reference, don't drift |
+| Key | same `key_name`, both confident | if either `key_confidence` < 0.7 the estimate is unreliable — say so rather than chasing it |
+| Every band, gain-matched | within **±2 dB** | this is the real fidelity measure; `relative_delta_db` per band |
+| Spectral centroid | within ~5% | overall brightness match |
+| Crest factor | within ~2 dB | density/compression match |
+| Stereo width | same ballpark | a mono-ish original shouldn't come back wide |
+
+Ignore raw level entirely — `gain_match_db` tells you the offset and it is not
+a fidelity failure. If a band refuses to close, **name it and explain why**: a
+band you cannot match because Live Intro lacks the instrument is a finding, not
+a failure.
 
 **Use `set_device_parameter_display` for anything with a real-world unit.** It
 takes dB/Hz/% directly and searches for the raw value. Do **not** guess raw
