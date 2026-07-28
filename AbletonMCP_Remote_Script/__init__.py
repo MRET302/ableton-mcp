@@ -24,7 +24,7 @@ _Command = namedtuple("_Command", ["func", "main_thread", "timeout"])
 # Bumped whenever the command set changes. Exposed via get_capabilities so a
 # client can detect when the installed Remote Script is older than the MCP
 # server's tool list (reinstall the Remote Script after updating).
-REMOTE_SCRIPT_VERSION = "2.7.0"
+REMOTE_SCRIPT_VERSION = "2.8.0"
 
 # Constants for socket communication
 DEFAULT_PORT = 9877
@@ -785,6 +785,12 @@ class AbletonMCP(ControlSurface):
                 main_thread=True,
             ),
             # ── Track routing / grouping ──────────────────────────────────────
+            "delete_arrangement_range": cmd(
+                lambda p: self._delete_arrangement_range(
+                    p.get("track_index", 0), p.get("start_time", 0.0), p.get("end_time", 0.0)
+                ),
+                main_thread=True,
+            ),
             "get_return_tracks": cmd(lambda p: self._get_return_tracks()),
             "get_track_routing": cmd(lambda p: self._get_track_routing(p.get("track_index", 0))),
             "set_track_input_routing": cmd(
@@ -2196,6 +2202,35 @@ class AbletonMCP(ControlSurface):
         track = self._get_return_track(return_index)
         track.mixer_device.panning.value = float(pan)
         return {"return_index": return_index, "panning": track.mixer_device.panning.value}
+
+    def _delete_arrangement_range(self, track_index, start_time, end_time):
+        """Delete every arrangement clip overlapping [start_time, end_time).
+
+        Arrangement editing was write-only: clips could be created and
+        duplicated but never removed, so any structural mistake was permanent
+        without going into the GUI by hand. Live exposes Track.delete_clip for
+        exactly this.
+        """
+        track = self._get_track(track_index)
+        start = float(start_time)
+        end = float(end_time)
+        doomed = []
+        for clip in track.arrangement_clips:
+            # Overlap test, not containment: a clip straddling the boundary
+            # still has to go or the hole is not clean.
+            if clip.start_time < end and clip.end_time > start:
+                doomed.append(clip)
+        deleted = []
+        for clip in doomed:
+            deleted.append({"start_time": clip.start_time, "end_time": clip.end_time})
+            track.delete_clip(clip)
+        return {
+            "track_index": track_index,
+            "start_time": start,
+            "end_time": end,
+            "deleted_count": len(deleted),
+            "deleted": deleted,
+        }
 
     def _get_return_tracks(self):
         """List the return tracks with their mixer state and devices."""

@@ -24,11 +24,11 @@ out["tuning"] = {
 # Restrict to the steady body of the track; a tiny BPM error accumulates
 # visibly over 100+ seconds, so this is far more precise than a local estimate.
 t0, t1 = 65.0, 170.0
-seg = y[int(t0 * sr):int(t1 * sr)]
+seg = y[int(t0 * sr) : int(t1 * sr)]
 hop = 256
 oe = librosa.onset.onset_strength(y=seg, sr=sr, hop_length=hop, aggregate=np.median)
 oe = (oe - oe.mean()) / (oe.std() + 1e-9)
-ac = np.correlate(oe, oe, mode="full")[len(oe) - 1:]
+ac = np.correlate(oe, oe, mode="full")[len(oe) - 1 :]
 frame_s = hop / sr
 
 
@@ -53,8 +53,7 @@ for i in order:
 out["tempo_autocorr"] = {
     "window_s": [t0, t1],
     "peaks": [
-        {"bpm": round(bpm_of_lag(l), 2), "strength": round(v / vals.max(), 3)}
-        for l, v in peaks
+        {"bpm": round(bpm_of_lag(l), 2), "strength": round(v / vals.max(), 3)} for l, v in peaks
     ],
 }
 
@@ -67,9 +66,9 @@ out["tempo_autocorr"]["refined_half"] = round(bpm_of_lag(best_lag + delta) / 2, 
 out["tempo_autocorr"]["refined_double"] = round(bpm_of_lag(best_lag + delta) * 2, 3)
 
 # ---- 3. key, per section, harmonic-only, with tuning correction ----------
-KS_MAJ = np.array([6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88])
-KS_MIN = np.array([6.33,2.68,3.52,5.38,2.60,3.53,2.54,4.75,3.98,2.69,3.34,3.17])
-P = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"]
+KS_MAJ = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88])
+KS_MIN = np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17])
+P = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
 
 def rank_keys(cv):
@@ -111,8 +110,7 @@ _, beats = librosa.beat.beat_track(y=y, sr=sr, trim=False)
 chroma_s = librosa.util.sync(chroma, beats, aggregate=np.median)
 mfcc = librosa.feature.mfcc(y=y, sr=sr, n_mfcc=20)
 mfcc_s = librosa.util.sync(mfcc, beats, aggregate=np.median)
-feat = np.vstack([librosa.util.normalize(chroma_s, axis=0),
-                  librosa.util.normalize(mfcc_s, axis=0)])
+feat = np.vstack([librosa.util.normalize(chroma_s, axis=0), librosa.util.normalize(mfcc_s, axis=0)])
 for k in (12, 16, 20):
     b = librosa.segment.agglomerative(feat, k)
     bt = librosa.frames_to_time(beats[np.clip(b, 0, len(beats) - 1)], sr=sr)

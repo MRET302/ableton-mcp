@@ -63,7 +63,8 @@ target-version = "py310"
 # The Remote Script runs inside Ableton's embedded interpreter (Python 2.7 on
 # Live 10, 3.7+ on Live 11/12). It is a standalone file that cannot import from
 # this package, so it is linted with a relaxed rule set (see per-file-ignores).
-extend-exclude = []
+# One-off analysis scripts, not part of the shipped package.
+extend-exclude = ["scratchpad"]
 
 [tool.ruff.lint]
 # No `select`: use Ruff's default rule set (~413 rules as of 0.16), rather than

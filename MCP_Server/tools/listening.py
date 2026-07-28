@@ -12,7 +12,13 @@ from ..connection import logger, send
 
 
 @mcp.tool()
-def analyze_audio(ctx: Context, path: str, rich: bool = True) -> str:
+def analyze_audio(
+    ctx: Context,
+    path: str,
+    rich: bool = True,
+    offset_seconds: float = 0.0,
+    max_seconds: float | None = None,
+) -> str:
     """
     Measure a WAV file on disk. Runs in the MCP server (no Ableton needed);
     useful for checking a sample before loading it or a bounce after recording.
@@ -26,13 +32,20 @@ def analyze_audio(ctx: Context, path: str, rich: bool = True) -> str:
     Parameters:
     - path: Absolute path to a WAV file (8/16/24/32-bit PCM)
     - rich: Include spectral/rhythmic features when the audio extra is available
+    - offset_seconds: Start measuring this far into the file. Use with
+      max_seconds to measure one section (e.g. offset 56.6, max 7.2 for a
+      breakdown) instead of the whole track.
+    - max_seconds: Measure only this many seconds from the offset
     """
     try:
         if not os.path.isabs(path):
             return f"Error: path must be absolute (got: {path})"
         if not os.path.exists(path):
             return f"Error: file not found: {path}"
-        return json.dumps(audio.analyze(path, rich=rich), indent=2)
+        return json.dumps(
+            audio.analyze(path, rich=rich, max_seconds=max_seconds, offset_seconds=offset_seconds),
+            indent=2,
+        )
     except Exception as e:
         logger.error(f"Error analyzing audio: {e!s}")
         return f"Error analyzing audio: {e!s}"
@@ -46,6 +59,9 @@ def compare_audio(
     rich: bool = True,
     label_a: str = "A",
     label_b: str = "B",
+    offset_a: float = 0.0,
+    offset_b: float = 0.0,
+    max_seconds: float | None = None,
 ) -> str:
     """
     A/B two WAV files and report what actually changed. Runs in the MCP server.
@@ -72,6 +88,9 @@ def compare_audio(
     - rich: Include spectral/stereo/tonal comparison (needs the 'audio' extra)
     - label_a: Name for A in the summary text (e.g. "before", "reference")
     - label_b: Name for B in the summary text (e.g. "after", "my mix")
+    - offset_a / offset_b: Start each file this far in, so you can line up the
+      same musical section in two files that don't start at the same place
+    - max_seconds: Compare only this long from each offset
     """
     try:
         for name, path in (("path_a", path_a), ("path_b", path_b)):
@@ -159,6 +178,71 @@ def capture_and_analyze(
     except Exception as e:
         logger.error(f"Error in capture_and_analyze: {e!s}")
         return f"Error in capture_and_analyze: {e!s}"
+
+
+@mcp.tool()
+def capture_track_and_analyze(
+    ctx: Context,
+    track_index: int,
+    capture_track_index: int,
+    clip_index: int,
+    duration_beats: float = 8.0,
+    rich: bool = True,
+    start_quantum_bars: int = 1,
+) -> str:
+    """
+    Capture and measure ONE track in isolation, by soloing it around the capture.
+
+    Resampling always records the master, so every measurement was a whole-mix
+    measurement — and diagnosing which element made a mix too dark or too
+    narrow meant muting things by hand and re-capturing repeatedly. This solos
+    the target, captures, and restores the previous solo state.
+
+    Use it to answer "is it the bass or the organ?" in one call instead of a
+    bisect.
+
+    Parameters:
+    - track_index: The track to measure
+    - capture_track_index: An audio track that supports 'Resampling' input
+    - clip_index: An EMPTY clip slot on the capture track
+    - duration_beats: Exact beats to record
+    - rich: Include spectral/rhythmic features
+    - start_quantum_bars: Set to your loop length for comparable short captures
+    """
+    previously_soloed: list[int] = []
+    try:
+        # Snapshot what is soloed so the session is left as we found it.
+        info = send(CommandName.GET_SESSION_INFO)
+        for index in range(int(info.get("track_count", 0))):
+            track = send(CommandName.GET_TRACK_INFO, {"track_index": index})
+            if track.get("solo"):
+                previously_soloed.append(index)
+
+        for index in previously_soloed:
+            send(CommandName.SET_TRACK_SOLO, {"track_index": index, "solo": False})
+        send(CommandName.SET_TRACK_SOLO, {"track_index": track_index, "solo": True})
+
+        result = capture_and_analyze(
+            ctx,
+            track_index=capture_track_index,
+            clip_index=clip_index,
+            duration_beats=duration_beats,
+            rich=rich,
+            start_quantum_bars=start_quantum_bars,
+        )
+        return result
+    except Exception as e:
+        logger.error(f"Error capturing track {track_index}: {e!s}")
+        return f"Error capturing track {track_index}: {e!s}"
+    finally:
+        # Restore solo state even if the capture blew up, so a failed
+        # measurement can't leave the session soloed.
+        try:
+            send(CommandName.SET_TRACK_SOLO, {"track_index": track_index, "solo": False})
+            for index in previously_soloed:
+                send(CommandName.SET_TRACK_SOLO, {"track_index": index, "solo": True})
+        except Exception as restore_error:
+            logger.warning(f"Could not restore solo state: {restore_error}")
 
 
 @mcp.tool()

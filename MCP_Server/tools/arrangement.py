@@ -143,6 +143,40 @@ def create_arrangement_audio_clip(
 
 
 @mcp.tool()
+def delete_arrangement_range(
+    ctx: Context, track_index: int, start_time: float, end_time: float
+) -> str:
+    """
+    Delete every arrangement clip overlapping a time range on one track.
+
+    Arrangement editing used to be write-only — clips could be created and
+    duplicated but never removed — so a mis-placed section was permanent
+    without editing by hand in Live. This clears a range so you can re-lay it.
+
+    Any clip that *overlaps* the range is removed, not just clips fully inside
+    it, so a clip straddling the boundary doesn't leave a ragged edge. Re-lay
+    the region afterwards with duplicate_to_arrangement.
+
+    Parameters:
+    - track_index: The index of the track to edit
+    - start_time: Range start in beats from the arrangement start
+    - end_time: Range end in beats
+    """
+    try:
+        result = send(
+            CommandName.DELETE_ARRANGEMENT_RANGE,
+            {"track_index": track_index, "start_time": start_time, "end_time": end_time},
+        )
+        return (
+            f"Deleted {result.get('deleted_count', 0)} arrangement clip(s) from "
+            f"track {track_index} between beats {start_time} and {end_time}"
+        )
+    except Exception as e:
+        logger.error(f"Error deleting arrangement range: {e!s}")
+        return f"Error deleting arrangement range: {e!s}"
+
+
+@mcp.tool()
 def get_cue_points(ctx: Context) -> str:
     """List the arrangement's cue points (locators) with their name and beat time."""
     try:

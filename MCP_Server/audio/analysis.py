@@ -54,7 +54,9 @@ def _dbfs(x: float) -> float:
     return 20.0 * math.log10(x) if x > 1e-12 else -120.0
 
 
-def analyze_basic(path: str, *, max_seconds: float | None = None) -> dict[str, Any]:
+def analyze_basic(
+    path: str, *, max_seconds: float | None = None, offset_seconds: float = 0.0
+) -> dict[str, Any]:
     """Measure a WAV file with the standard library (streaming, no numpy).
 
     Returns peak/RMS in linear and dBFS, DC offset, duration, and leading/
@@ -95,6 +97,13 @@ def analyze_basic(path: str, *, max_seconds: float | None = None) -> dict[str, A
         nframes = wf.getnframes()
         if fr <= 0 or nframes <= 0:
             return {"error": "Empty or invalid WAV", "path": path}
+        # Seek first, then cap: measuring an arbitrary passage (a breakdown, a
+        # chorus) is how you compare structure section by section, and without
+        # this every measurement had to start at the top of the file.
+        if offset_seconds > 0:
+            start_frame = min(int(offset_seconds * fr), nframes)
+            wf.setpos(start_frame)
+            nframes -= start_frame
         if max_seconds is not None and max_seconds > 0:
             nframes = min(nframes, int(max_seconds * fr))
         full_scale = float(1 << (8 * sw - 1))
@@ -163,6 +172,7 @@ def analyze_basic(path: str, *, max_seconds: float | None = None) -> dict[str, A
         "channels": nch,
         "bit_depth": sw * 8,
         "duration_s": nframes / float(fr),
+        "offset_s": offset_seconds,
         "peak": peak,
         "peak_dbfs": _dbfs(peak),
         "rms": rms,
@@ -267,7 +277,9 @@ def _loudness_lufs(data_for_lufs: Any, sr: int, np: Any) -> dict[str, Any]:
     return {"lufs_available": True, "lufs_integrated": val}
 
 
-def analyze_rich(path: str, *, max_seconds: float | None = None) -> dict[str, Any]:
+def analyze_rich(
+    path: str, *, max_seconds: float | None = None, offset_seconds: float = 0.0
+) -> dict[str, Any]:
     """Spectral, rhythmic, tonal, loudness and stereo features via numpy/librosa.
 
     Returns ``{"rich_available": False}`` if the optional deps are missing so
@@ -283,7 +295,9 @@ def analyze_rich(path: str, *, max_seconds: float | None = None) -> dict[str, An
 
     # Load stereo (keeps channels for width/LUFS); derive mono for the rest.
     load_duration = max_seconds if (max_seconds and max_seconds > 0) else None
-    y_stereo, sr = librosa.load(path, sr=None, mono=False, duration=load_duration)
+    y_stereo, sr = librosa.load(
+        path, sr=None, mono=False, duration=load_duration, offset=offset_seconds
+    )
     y = y_stereo if y_stereo.ndim == 1 else y_stereo.mean(axis=0)
     if y.size == 0:
         return {"rich_available": True, "error": "empty audio"}
@@ -354,17 +368,23 @@ def analyze_rich(path: str, *, max_seconds: float | None = None) -> dict[str, An
     return result
 
 
-def analyze(path: str, *, rich: bool = True, max_seconds: float | None = None) -> dict[str, Any]:
+def analyze(
+    path: str,
+    *,
+    rich: bool = True,
+    max_seconds: float | None = None,
+    offset_seconds: float = 0.0,
+) -> dict[str, Any]:
     """Full analysis: always the basic tier, plus the rich tier when available.
 
     ``max_seconds`` trims both tiers to the first N seconds so a capture's
     realtime-recording overshoot doesn't skew the measurements.
     """
-    result = analyze_basic(path, max_seconds=max_seconds)
+    result = analyze_basic(path, max_seconds=max_seconds, offset_seconds=offset_seconds)
     if "error" in result:
         return result
     if rich:
-        result.update(analyze_rich(path, max_seconds=max_seconds))
+        result.update(analyze_rich(path, max_seconds=max_seconds, offset_seconds=offset_seconds))
     return result
 
 
@@ -633,10 +653,17 @@ def compare(
     max_seconds: float | None = None,
     label_a: str = "A",
     label_b: str = "B",
+    offset_a: float = 0.0,
+    offset_b: float = 0.0,
 ) -> dict[str, Any]:
-    """Analyze two WAVs and diff them. See :func:`compare_analyses` for the shape."""
-    a = analyze(path_a, rich=rich, max_seconds=max_seconds)
-    b = analyze(path_b, rich=rich, max_seconds=max_seconds)
+    """Analyze two WAVs and diff them. See :func:`compare_analyses` for the shape.
+
+    ``offset_a`` / ``offset_b`` let you line up two passages that sit at
+    different positions in their files — comparing your bar 20 against the
+    reference's bar 20 without slicing either file first.
+    """
+    a = analyze(path_a, rich=rich, max_seconds=max_seconds, offset_seconds=offset_a)
+    b = analyze(path_b, rich=rich, max_seconds=max_seconds, offset_seconds=offset_b)
     result = compare_analyses(a, b, label_a=label_a, label_b=label_b)
     result.setdefault("labels", {})
     result["paths"] = {"a": path_a, "b": path_b}

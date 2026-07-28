@@ -132,6 +132,7 @@ class CommandName(str, Enum):
     SET_SESSION_AUTOMATION_RECORD = "set_session_automation_record"
     SET_CLIP_TRIGGER_QUANTIZATION = "set_clip_trigger_quantization"
     SET_MIDI_RECORDING_QUANTIZATION = "set_midi_recording_quantization"
+    DELETE_ARRANGEMENT_RANGE = "delete_arrangement_range"
     CREATE_ARRANGEMENT_MIDI_CLIP = "create_arrangement_midi_clip"
     CREATE_ARRANGEMENT_AUDIO_CLIP = "create_arrangement_audio_clip"
     ADD_NOTES_EXTENDED = "add_notes_extended"
@@ -260,6 +261,7 @@ MODIFYING_COMMANDS: frozenset[CommandName] = frozenset(
         CommandName.SET_SESSION_AUTOMATION_RECORD,
         CommandName.SET_CLIP_TRIGGER_QUANTIZATION,
         CommandName.SET_MIDI_RECORDING_QUANTIZATION,
+        CommandName.DELETE_ARRANGEMENT_RANGE,
         CommandName.CREATE_ARRANGEMENT_MIDI_CLIP,
         CommandName.CREATE_ARRANGEMENT_AUDIO_CLIP,
         CommandName.ADD_NOTES_EXTENDED,

@@ -275,3 +275,54 @@ def test_corrupt_wav_still_reports_the_underlying_problem(tmp_path):
     result = analysis.analyze_basic(str(broken))
 
     assert "Not a readable WAV" in result["error"]
+
+
+# ── Section-window analysis (added 2026-07-27 for structural comparison) ─────
+
+
+def _two_halves(path, fr=22050):
+    """2 s of 200 Hz then 2 s of 3000 Hz — halves are trivially distinguishable."""
+    frames = [math.sin(2 * math.pi * 200 * i / fr) * 0.4 for i in range(fr * 2)]
+    frames += [math.sin(2 * math.pi * 3000 * i / fr) * 0.4 for i in range(fr * 2)]
+    _write_wav(path, fr, [int(v * 32767) for v in frames])
+
+
+@pytest.mark.skipif(not RICH_AVAILABLE, reason="requires the 'audio' extra")
+def test_offset_isolates_a_section(tmp_path):
+    """Without an offset every measurement had to start at the top of the file,
+    so a specific passage (a breakdown, a chorus) could not be measured."""
+    path = tmp_path / "two.wav"
+    _two_halves(path)
+
+    first = analysis.analyze(str(path), max_seconds=2.0)
+    second = analysis.analyze(str(path), offset_seconds=2.0, max_seconds=2.0)
+
+    assert first["spectral_centroid_hz"] < 800
+    assert second["spectral_centroid_hz"] > 2000
+    assert second["offset_s"] == 2.0
+    assert first["duration_s"] == pytest.approx(2.0, abs=0.05)
+
+
+def test_offset_shortens_the_measured_window(tmp_path):
+    """Basic tier honours the offset too, not just the rich tier."""
+    path = tmp_path / "two.wav"
+    _two_halves(path)
+
+    whole = analysis.analyze_basic(str(path))
+    tail = analysis.analyze_basic(str(path), offset_seconds=3.0)
+
+    assert whole["duration_s"] == pytest.approx(4.0, abs=0.05)
+    assert tail["duration_s"] == pytest.approx(1.0, abs=0.05)
+
+
+@pytest.mark.skipif(not RICH_AVAILABLE, reason="requires the 'audio' extra")
+def test_compare_can_align_two_different_passages(tmp_path):
+    """The point: line up your bar 20 against a reference's bar 20 without
+    slicing either file first."""
+    path = tmp_path / "two.wav"
+    _two_halves(path)
+
+    result = analysis.compare(str(path), str(path), offset_a=0.0, offset_b=2.0, max_seconds=2.0)
+
+    assert result["bands"]["high_mid"]["relative_delta_db"] > 20
+    assert result["bands"]["bass"]["relative_delta_db"] < -20
