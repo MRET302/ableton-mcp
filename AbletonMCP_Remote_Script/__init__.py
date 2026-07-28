@@ -24,7 +24,7 @@ _Command = namedtuple("_Command", ["func", "main_thread", "timeout"])
 # Bumped whenever the command set changes. Exposed via get_capabilities so a
 # client can detect when the installed Remote Script is older than the MCP
 # server's tool list (reinstall the Remote Script after updating).
-REMOTE_SCRIPT_VERSION = "2.8.0"
+REMOTE_SCRIPT_VERSION = "2.9.0"
 
 # Constants for socket communication
 DEFAULT_PORT = 9877
@@ -788,6 +788,12 @@ class AbletonMCP(ControlSurface):
             "delete_arrangement_range": cmd(
                 lambda p: self._delete_arrangement_range(
                     p.get("track_index", 0), p.get("start_time", 0.0), p.get("end_time", 0.0)
+                ),
+                main_thread=True,
+            ),
+            "set_clip_tempo_envelope": cmd(
+                lambda p: self._set_clip_tempo_envelope(
+                    p.get("track_index", 0), p.get("clip_index", 0), p.get("points", [])
                 ),
                 main_thread=True,
             ),
@@ -2230,6 +2236,53 @@ class AbletonMCP(ControlSurface):
             "end_time": end,
             "deleted_count": len(deleted),
             "deleted": deleted,
+        }
+
+    def _song_tempo_parameter(self):
+        """The Song Tempo as an automatable DeviceParameter.
+
+        Tempo looks like a plain Song property, but the MAIN track's mixer
+        device also exposes it as a real DeviceParameter ("MainTrack only:
+        Const access to the Song's Tempo"). That distinction is the whole
+        difference between "tempo cannot be automated through the API" and
+        this method: because it is a DeviceParameter, it can be the target of
+        Clip.create_automation_envelope like any knob.
+        """
+        mixer = self._song.master_track.mixer_device
+        param = getattr(mixer, "song_tempo", None)
+        if param is None:
+            raise Exception(
+                "This Live version does not expose master_track.mixer_device.song_tempo"
+            )
+        return param
+
+    def _set_clip_tempo_envelope(self, track_index, clip_index, points):
+        """Write a tempo automation envelope into a clip.
+
+        Envelopes are per-clip, so the clip carrying this becomes the thing
+        that drives song tempo while it plays. Put it on an arrangement clip
+        spanning the region whose tempo should move.
+        """
+        clip = self._get_clip(track_index, clip_index)
+        param = self._song_tempo_parameter()
+        clip.clear_envelope(param)
+        envelope = clip.create_automation_envelope(param)
+        pts = list(points)
+        for i, point in enumerate(pts):
+            time = float(point.get("time", 0.0))
+            value = float(point.get("value", 120.0))
+            if i + 1 < len(pts):
+                length = float(pts[i + 1].get("time", time)) - time
+            else:
+                length = max(0.0, clip.length - time)
+            envelope.insert_step(time, length, value)
+        return {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "parameter": param.name,
+            "min": param.min,
+            "max": param.max,
+            "point_count": len(pts),
         }
 
     def _get_return_tracks(self):

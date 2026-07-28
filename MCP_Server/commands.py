@@ -145,6 +145,7 @@ class CommandName(str, Enum):
     SET_CLIP_LAUNCH_MODE = "set_clip_launch_mode"
     SET_CLIP_LEGATO = "set_clip_legato"
     SET_CLIP_ENVELOPE = "set_clip_envelope"
+    SET_CLIP_TEMPO_ENVELOPE = "set_clip_tempo_envelope"
     CLEAR_CLIP_ENVELOPE = "clear_clip_envelope"
     JUMP_TO_NEXT_CUE = "jump_to_next_cue"
     JUMP_TO_PREV_CUE = "jump_to_prev_cue"
@@ -274,6 +275,7 @@ MODIFYING_COMMANDS: frozenset[CommandName] = frozenset(
         CommandName.SET_CLIP_LAUNCH_MODE,
         CommandName.SET_CLIP_LEGATO,
         CommandName.SET_CLIP_ENVELOPE,
+        CommandName.SET_CLIP_TEMPO_ENVELOPE,
         CommandName.CLEAR_CLIP_ENVELOPE,
         CommandName.JUMP_TO_NEXT_CUE,
         CommandName.JUMP_TO_PREV_CUE,

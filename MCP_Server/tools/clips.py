@@ -470,6 +470,42 @@ def set_clip_envelope(
 
 
 @mcp.tool()
+def set_clip_tempo_envelope(
+    ctx: Context, track_index: int, clip_index: int, points: list[EnvelopePoint]
+) -> str:
+    """
+    Automate SONG TEMPO over the length of a clip.
+
+    Tempo looks like a plain song property, but the Main track's mixer device
+    also exposes it as a real automatable parameter — so it can carry a clip
+    envelope like any knob. Put this on an arrangement clip spanning the region
+    whose tempo should move, and the clip drives the song tempo while it plays.
+
+    Values are BPM. Points are written as steps between successive times (the
+    same shape set_clip_envelope uses), so use enough points that a ramp sounds
+    smooth rather than stepped.
+
+    Parameters:
+    - track_index: Track holding the clip that will carry the automation
+    - clip_index: The clip slot index
+    - points: [{"time": beats_from_clip_start, "value": bpm}, ...]
+    """
+    try:
+        result = send(
+            CommandName.SET_CLIP_TEMPO_ENVELOPE,
+            {"track_index": track_index, "clip_index": clip_index, "points": points},
+        )
+        return (
+            f"Wrote {result.get('point_count', 0)} tempo points to clip "
+            f"{clip_index} on track {track_index} "
+            f"(range {result.get('min')}-{result.get('max')} BPM)"
+        )
+    except Exception as e:
+        logger.error(f"Error setting clip tempo envelope: {e!s}")
+        return f"Error setting clip tempo envelope: {e!s}"
+
+
+@mcp.tool()
 def clear_clip_envelope(
     ctx: Context, track_index: int, clip_index: int, device_index: int, parameter_index: int
 ) -> str:
