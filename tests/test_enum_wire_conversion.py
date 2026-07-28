@@ -203,3 +203,18 @@ def test_boolean_setters_degrade_when_readback_is_absent(monkeypatch):
         for module in (devices, tracks):
             monkeypatch.setattr(module, "send", lambda *a, **k: {})
         assert expected in call(), label
+
+
+def test_display_number_scales_units():
+    """Live changes unit across a range — a filter reads '83.2 Hz' low and
+    '20.0 kHz' high. Comparing bare numbers made that range look like 20..20,
+    so every target was rejected as out of range."""
+    from MCP_Server.tools.devices import _display_number
+
+    assert _display_number("83.2 Hz") == 83.2
+    assert _display_number("20.0 kHz") == 20000.0
+    assert _display_number("-7.60 dB") == -7.6
+    assert _display_number("600 ms") == 0.6
+    assert _display_number("1.00 s") == 1.0
+    assert _display_number("0.41 ") == 0.41
+    assert _display_number("-inf dB") is None  # non-numeric endpoints stay unusable

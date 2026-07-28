@@ -103,10 +103,34 @@ def _resolve_parameter_name(track_index: int, device_index: int, wanted: str) ->
     return wanted
 
 
+# Live changes the UNIT across a parameter's range — a filter reads "83.2 Hz"
+# low and "20.0 kHz" high. Comparing the bare numbers made that range look like
+# 20..20, so every target was rejected as out of range. Normalise to a base
+# unit before comparing anything.
+_UNIT_SCALE = {
+    "khz": 1000.0,
+    "hz": 1.0,
+    "k": 1000.0,
+    "ms": 0.001,
+    "s": 1.0,
+    "db": 1.0,
+    "%": 1.0,
+    "": 1.0,
+}
+
+
 def _display_number(display: str) -> float | None:
-    """Leading numeric part of a display value ('-7.60 dB' -> -7.6)."""
-    match = re.match(r"\s*(-?\d+(?:\.\d+)?)", display or "")
-    return float(match.group(1)) if match else None
+    """Numeric part of a display value, scaled to a base unit.
+
+    '-7.60 dB' -> -7.6, '83.2 Hz' -> 83.2, '20.0 kHz' -> 20000.0, '600 ms' -> 0.6.
+    Unknown units are left unscaled rather than rejected.
+    """
+    match = re.match(r"\s*(-?\d+(?:\.\d+)?)\s*([^\s]*)", display or "")
+    if not match:
+        return None
+    value = float(match.group(1))
+    unit = (match.group(2) or "").strip().lower()
+    return value * _UNIT_SCALE.get(unit, 1.0)
 
 
 @mcp.tool()
