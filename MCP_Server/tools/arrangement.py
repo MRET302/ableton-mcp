@@ -211,10 +211,43 @@ def jump_to_prev_cue(ctx: Context) -> str:
 
 @mcp.tool()
 def set_or_delete_cue(ctx: Context) -> str:
-    """Add a cue point at the current playhead position, or delete the one there."""
+    """Toggle a cue point at the current playhead: add one, or delete the one there.
+
+    To place a locator at a specific beat, use `create_locator` instead. Moving
+    the playhead with `set_arrangement_time` and then calling this races: Live
+    can still act at the old playhead position, marking the wrong spot or
+    deleting a locator that was there.
+    """
     try:
         result = send(CommandName.SET_OR_DELETE_CUE)
         return f"Toggled cue; now {result.get('cue_count', '?')} cue points"
     except Exception as e:
         logger.error(f"Error setting/deleting cue: {e!s}")
         return f"Error setting/deleting cue: {e!s}"
+
+
+@mcp.tool()
+def create_locator(ctx: Context, time: float, name: str | None = None) -> str:
+    """
+    Place a named locator (Arrangement cue point) at a beat, safely.
+
+    Moves the playhead to `time`, waits until Live reports it there, toggles the
+    cue, waits for the new locator to appear, names it, and moves the playhead
+    back. If a locator already sits at `time` it is renamed, never deleted.
+
+    Transport must be stopped (the playhead moves while playing).
+
+    Parameters:
+    - time: Position in beats from the start of the Arrangement (0 = bar 1).
+    - name: Locator name; omit to keep Live's default.
+    """
+    try:
+        params: dict[str, object] = {"time": time}
+        if name is not None:
+            params["name"] = name
+        result = send(CommandName.CREATE_LOCATOR, params)
+        verb = "Created" if result.get("created") else "Renamed existing"
+        return f"{verb} locator {result.get('name')!r} at beat {result.get('time')}"
+    except Exception as e:
+        logger.error(f"Error creating locator: {e!s}")
+        return f"Error creating locator: {e!s}"

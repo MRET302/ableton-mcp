@@ -2,6 +2,7 @@
 from __future__ import absolute_import, print_function, unicode_literals
 
 import json
+import math
 import os
 import socket
 import threading
@@ -40,6 +41,52 @@ _NO_UNDO_STEP = frozenset(["undo", "redo"])
 # Browser nodes search_browser may visit before giving up (it runs on the
 # main thread). Narrow the query or category when this is hit.
 _BROWSER_SEARCH_NODE_BUDGET = 20000
+
+
+def _finite_number(value, name, minimum, maximum):
+    """``value`` as a float within [minimum, maximum], or a clear error.
+
+    Live clamps or rejects out-of-range values with errors that don't name the
+    parameter, and NaN or infinity can be accepted silently, so check first.
+    """
+    if isinstance(value, bool):
+        raise TypeError("%s must be a number, not a boolean" % name)
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise ValueError("%s must be a number, got %r" % (name, value))
+    if math.isnan(number) or math.isinf(number):
+        raise ValueError("%s must be finite" % name)
+    if not minimum <= number <= maximum:
+        raise ValueError("%s must be between %g and %g, got %g" % (name, minimum, maximum, number))
+    return number
+
+
+# Live's accepted ranges.
+_TEMPO_RANGE = (20.0, 999.0)
+_SIGNATURE_DENOMINATORS = (1, 2, 4, 8, 16)
+
+
+class _Deferred(object):
+    """A handler result that needs more of Live's ticks to finish.
+
+    Some Live state only settles on a later tick: after ``current_song_time``
+    is set, ``set_or_delete_cue`` still acts at the old playhead in the same
+    tick. A handler that must wait returns ``_Deferred(step)``; the dispatcher
+    calls ``step()`` once per tick until it returns something other than
+    ``_WAIT``, which becomes the command's result. ``cleanup(failed)`` runs
+    once at the end either way (``failed`` true on an error or on running out
+    of ticks), to put back anything the handler changed along the way.
+    """
+
+    def __init__(self, step, cleanup=None, max_ticks=20):
+        self.step = step
+        self.cleanup = cleanup
+        self.max_ticks = max_ticks
+
+
+# Returned by a _Deferred step that is still waiting for Live.
+_WAIT = object()
 
 
 def _parse_request(buffer):
@@ -761,6 +808,10 @@ class AbletonMCP(ControlSurface):
             "jump_to_next_cue": cmd(lambda p: self._jump_to_next_cue(), mutates=True),
             "jump_to_prev_cue": cmd(lambda p: self._jump_to_prev_cue(), mutates=True),
             "set_or_delete_cue": cmd(lambda p: self._set_or_delete_cue(), mutates=True),
+            "create_locator": cmd(
+                lambda p: self._create_locator(p.get("time"), p.get("name")),
+                mutates=True,
+            ),
             "set_groove_amount": cmd(
                 lambda p: self._set_groove_amount(p.get("amount", 0.0)), mutates=True
             ),
@@ -918,32 +969,71 @@ class AbletonMCP(ControlSurface):
         lock = threading.Lock()
         state = {"phase": "pending"}  # pending -> running -> done, or cancelled
 
+        def run_step(call):
+            """One tick of work inside its own undo step. Returns (result, error)."""
+            undo_open = False
+            try:
+                if undo_step:
+                    self._song.begin_undo_step()
+                    undo_open = True
+                return call(), None
+            except Exception as e:
+                self.log_message("Error in main thread task: " + str(e))
+                self.log_message(traceback.format_exc())
+                return None, e
+            finally:
+                if undo_open:
+                    try:
+                        self._song.end_undo_step()
+                    except Exception as e:
+                        self.log_message("end_undo_step failed: " + str(e))
+
+        def finish(response):
+            # Queue the response before marking done, so a waiter that sees
+            # "done" can always collect it.
+            response_queue.put(response)
+            with lock:
+                state["phase"] = "done"
+
+        def close_deferred(deferred, failed):
+            if deferred.cleanup is None:
+                return None
+            _, error = run_step(lambda: deferred.cleanup(failed))
+            return error
+
+        def poll(deferred, ticks):
+            result, error = run_step(deferred.step)
+            if error is None and result is _WAIT:
+                if ticks < deferred.max_ticks:
+                    self.schedule_message(1, lambda: poll(deferred, ticks + 1))
+                    return
+                error = RuntimeError(
+                    "Live did not settle within %d ticks; outcome unknown. Check the set "
+                    "before retrying." % deferred.max_ticks
+                )
+            cleanup_error = close_deferred(deferred, error is not None)
+            if error is None and cleanup_error is not None:
+                error = cleanup_error
+            if error is not None:
+                finish({"status": "error", "message": str(error)})
+            else:
+                finish({"status": "success", "result": result})
+
         def task():
             with lock:
                 if state["phase"] == "cancelled":
                     self.log_message("Skipping a command that timed out before it started")
                     return
                 state["phase"] = "running"
-            undo_open = False
-            try:
-                if undo_step:
-                    self._song.begin_undo_step()
-                    undo_open = True
-                response = {"status": "success", "result": func(params)}
-            except Exception as e:
-                self.log_message("Error in main thread task: " + str(e))
-                self.log_message(traceback.format_exc())
-                response = {"status": "error", "message": str(e)}
-            if undo_open:
-                try:
-                    self._song.end_undo_step()
-                except Exception as e:
-                    self.log_message("end_undo_step failed: " + str(e))
-            # Queue the response before marking done, so a waiter that sees
-            # "done" can always collect it.
-            response_queue.put(response)
-            with lock:
-                state["phase"] = "done"
+            result, error = run_step(lambda: func(params))
+            if error is not None:
+                finish({"status": "error", "message": str(error)})
+            elif isinstance(result, _Deferred):
+                # Continue on the next tick; this one has to end for Live to
+                # apply what the handler just set.
+                self.schedule_message(1, lambda: poll(result, 1))
+            else:
+                finish({"status": "success", "result": result})
 
         try:
             self.schedule_message(0, task)
@@ -1265,7 +1355,7 @@ class AbletonMCP(ControlSurface):
     def _set_tempo(self, tempo):
         """Set the tempo of the session"""
         try:
-            self._song.tempo = tempo
+            self._song.tempo = _finite_number(tempo, "tempo", *_TEMPO_RANGE)
 
             result = {"tempo": self._song.tempo}
             return result
@@ -1697,7 +1787,7 @@ class AbletonMCP(ControlSurface):
 
     def _set_scene_tempo(self, scene_index, tempo):
         scene = self._get_scene(scene_index)
-        scene.tempo = float(tempo)
+        scene.tempo = _finite_number(tempo, "tempo", *_TEMPO_RANGE)
         scene.tempo_enabled = True
         return {"scene_index": scene_index, "tempo": scene.tempo}
 
@@ -1735,6 +1825,17 @@ class AbletonMCP(ControlSurface):
         return {"captured": True}
 
     def _set_time_signature(self, numerator, denominator):
+        numerator = _finite_number(numerator, "numerator", 1, 99)
+        denominator = _finite_number(denominator, "denominator", 1, 16)
+        if (
+            numerator != int(numerator)
+            or denominator != int(denominator)
+            or int(denominator) not in _SIGNATURE_DENOMINATORS
+        ):
+            raise ValueError(
+                "Time signature must be a whole numerator 1-99 over one of %s"
+                % ", ".join(str(d) for d in _SIGNATURE_DENOMINATORS)
+            )
         self._song.signature_numerator = int(numerator)
         self._song.signature_denominator = int(denominator)
         return {
@@ -2232,6 +2333,70 @@ class AbletonMCP(ControlSurface):
     def _set_or_delete_cue(self):
         self._song.set_or_delete_cue()
         return {"cue_count": len(self._song.cue_points)}
+
+    def _create_locator(self, time_beats, name=None):
+        """Create (or rename) the locator at ``time_beats``, without the playhead race.
+
+        ``set_or_delete_cue`` acts at the playhead Live had at the start of the
+        tick, so moving the playhead and toggling in one go marks the old spot
+        (or deletes a locator there). This moves the playhead, waits until Live
+        reports it at the target, toggles, waits for the new cue to appear,
+        names it, and puts the playhead back. A locator already at the target
+        is renamed instead of toggled, so this never deletes one.
+        """
+        target = _finite_number(time_beats, "time", 0.0, 1e7)
+        if name is not None and (not isinstance(name, str) or len(name) > 256):
+            raise ValueError("Locator name must be a string of at most 256 characters")
+        song = self._song
+        if song.is_playing:
+            raise ValueError("Stop playback before creating a locator (the playhead moves)")
+
+        def at_target(cue):
+            return abs(cue.time - target) < 1e-3
+
+        existing = [cue for cue in song.cue_points if at_target(cue)]
+        if len(existing) > 1:
+            raise ValueError("Several locators already sit at beat %g" % target)
+        if existing:
+            if name is not None:
+                existing[0].name = name
+            return {"time": existing[0].time, "name": existing[0].name, "created": False}
+
+        original_time = float(song.current_song_time)
+        before = list(song.cue_points)
+        progress = {"toggled": False}
+
+        def step():
+            if song.is_playing:
+                raise RuntimeError("Playback started while creating the locator")
+            if not progress["toggled"]:
+                if abs(song.current_song_time - target) >= 1e-3:
+                    return _WAIT
+                if any(at_target(cue) for cue in song.cue_points):
+                    raise RuntimeError("A locator appeared at beat %g meanwhile" % target)
+                song.set_or_delete_cue()
+                progress["toggled"] = True
+                return _WAIT
+            new = [
+                cue
+                for cue in song.cue_points
+                if at_target(cue) and all(cue is not b for b in before)
+            ]
+            if not new:
+                return _WAIT
+            if len(new) > 1:
+                raise RuntimeError("Cannot tell which new locator is ours")
+            if name is not None:
+                new[0].name = name
+            return {"time": new[0].time, "name": new[0].name, "created": True}
+
+        def cleanup(_failed):
+            # Only move the playhead back if nobody else has moved it.
+            if not song.is_playing and abs(song.current_song_time - target) < 1e-3:
+                song.current_song_time = original_time
+
+        song.current_song_time = target
+        return _Deferred(step, cleanup)
 
     def _set_groove_amount(self, amount):
         self._song.groove_amount = float(amount)

@@ -404,3 +404,131 @@ def test_drift_is_quiet_when_versions_match():
 
     assert drift["stale"] is False
     assert "warning" not in drift
+
+
+# ── create_locator: no playhead race ────────────────────────────────────────
+
+
+class _Cue:
+    def __init__(self, time):
+        self.time = time
+        self.name = "Locator"
+
+
+class _LaggySong(FakeSong):
+    """Like Live: a new playhead position is visible only from the next tick,
+    and set_or_delete_cue acts at the position visible now."""
+
+    def __init__(self):
+        super().__init__()
+        self._visible_time = 0.0
+        self._pending_time = None
+
+    @property
+    def current_song_time(self):
+        return self._visible_time
+
+    @current_song_time.setter
+    def current_song_time(self, value):
+        self._pending_time = value
+
+    def tick(self):
+        if self._pending_time is not None:
+            self._visible_time, self._pending_time = self._pending_time, None
+
+    def set_or_delete_cue(self):
+        here = [c for c in self.cue_points if abs(c.time - self._visible_time) < 1e-3]
+        if here:
+            self.cue_points.remove(here[0])
+        else:
+            self.cue_points.append(_Cue(self._visible_time))
+
+
+@pytest.fixture
+def laggy(surface):
+    song = _LaggySong()
+    surface._song = song
+
+    def schedule(_delay, task):
+        song.tick()
+        task()
+
+    surface.schedule_message = schedule
+    return surface
+
+
+def test_create_locator_marks_the_target_not_the_old_playhead(laggy):
+    song = laggy._song
+    song.cue_points.append(_Cue(0.0))  # a locator at the old playhead
+
+    resp = laggy._process_command(
+        {"type": "create_locator", "params": {"time": 16.0, "name": "Chorus"}}
+    )
+
+    assert resp["status"] == "success", resp
+    assert resp["result"] == {"time": 16.0, "name": "Chorus", "created": True}
+    assert sorted(c.time for c in song.cue_points) == [0.0, 16.0]  # old one kept
+    song.tick()
+    assert song.current_song_time == 0.0  # playhead put back
+
+
+def test_create_locator_renames_an_existing_one_instead_of_deleting_it(laggy):
+    laggy._song.cue_points.append(_Cue(8.0))
+
+    resp = laggy._process_command(
+        {"type": "create_locator", "params": {"time": 8.0, "name": "Verse"}}
+    )
+
+    assert resp["result"]["created"] is False
+    assert [(c.time, c.name) for c in laggy._song.cue_points] == [(8.0, "Verse")]
+
+
+def test_create_locator_refuses_while_playing(laggy):
+    laggy._song.is_playing = True
+
+    resp = laggy._process_command({"type": "create_locator", "params": {"time": 4.0}})
+
+    assert resp["status"] == "error"
+    assert "Stop playback" in resp["message"]
+    assert laggy._song.cue_points == []
+
+
+def test_deferred_command_gives_up_after_max_ticks(surface):
+    calls = []
+    deferred = remote._Deferred(lambda: remote._WAIT, lambda failed: calls.append(failed), 3)
+
+    resp = surface._run_on_main_thread(lambda p: deferred, {}, 1.0)
+
+    assert resp["status"] == "error"
+    assert "outcome unknown" in resp["message"]
+    assert calls == [True]
+
+
+# ── Transport validation ────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("tempo", [0, 19.9, 1000, float("nan"), float("inf"), "fast", True])
+def test_set_tempo_rejects_values_live_cannot_take(surface, tempo):
+    resp = surface._process_command({"type": "set_tempo", "params": {"tempo": tempo}})
+
+    assert resp["status"] == "error"
+    assert "tempo" in resp["message"]
+    assert surface._song.tempo == 120.0
+
+
+@pytest.mark.parametrize(("num", "den"), [(0, 4), (4, 3), (4.5, 4), (4, 4.5), (100, 4)])
+def test_set_time_signature_rejects_invalid_signatures(surface, num, den):
+    resp = surface._process_command(
+        {"type": "set_time_signature", "params": {"numerator": num, "denominator": den}}
+    )
+
+    assert resp["status"] == "error"
+    assert (surface._song.signature_numerator, surface._song.signature_denominator) == (4, 4)
+
+
+def test_set_time_signature_accepts_seven_eight(surface):
+    resp = surface._process_command(
+        {"type": "set_time_signature", "params": {"numerator": 7, "denominator": 8}}
+    )
+
+    assert resp["result"] == {"numerator": 7, "denominator": 8}
