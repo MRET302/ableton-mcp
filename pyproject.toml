@@ -22,12 +22,14 @@ dependencies = [
 # the "listening" tools (analyze_audio rich tier, capture_and_analyze,
 # get_spectrogram). Optional so the base server stays lightweight; without them
 # analysis falls back to the stdlib basic tier. Install with: uv sync --extra audio
+# scipy is listed explicitly (librosa pulls it in anyway) because the BS.1770
+# loudness, stereo-band and groove modules call scipy.signal directly.
 audio = [
     "numpy>=1.24",
+    "scipy>=1.10",
     "librosa>=0.10",
     "soundfile>=0.12",
     "matplotlib>=3.7",
-    "pyloudnorm>=0.1",
 ]
 
 [project.scripts]

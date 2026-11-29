@@ -112,6 +112,14 @@ class ResamplingSource:
         # tempo), so callers can trim analysis to exactly the requested window.
         # None until first capture.
         self.last_duration_s: float | None = None
+        # The tempo of the most recent capture when the recording is known to
+        # start on a bar line (phase-locked AND quantized start), else None.
+        # Callers pass it to the analyzer as `bpm` with a beat offset of 0, which
+        # turns on the groove and chords-per-bar measurements. A free-running or
+        # unquantized capture starts at an arbitrary beat phase, and a tempo
+        # the Remote Script did not report is only a 120 BPM guess, so neither
+        # yields a grid.
+        self.last_grid_bpm: float | None = None
 
     def _wait_for_completion(
         self,
@@ -178,6 +186,8 @@ class ResamplingSource:
         tempo = float(started.get("tempo") or 120.0)
         record_seconds = duration_beats / tempo * 60.0
         self.last_duration_s = record_seconds
+        beat_locked = bool(started.get("phase_locked")) and quantize_start
+        self.last_grid_bpm = tempo if (beat_locked and started.get("tempo")) else None
 
         if started.get("phase_locked"):
             # The start waits up to one quantum for the grid boundary; size the

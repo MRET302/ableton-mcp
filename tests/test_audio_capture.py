@@ -252,6 +252,23 @@ def test_start_quantum_bars_is_forwarded(monkeypatch, tmp_path):
     assert send.params_for("record_resample")["start_quantum_bars"] == 2
 
 
+def test_beat_locked_capture_exposes_grid_tempo(monkeypatch, tmp_path):
+    """A phase-locked, quantized capture starts on a bar line, so its tempo is
+    a usable grid (downbeat at 0 s) for the groove/chords analysis."""
+    monkeypatch.setattr("MCP_Server.audio.sources.time.sleep", lambda *_: None)
+    wav = tmp_path / "recorded.wav"
+    _write_wav(wav, 8000, [1000] * 8000)
+    src = audio.ResamplingSource(_FakeSend(file_path=str(wav)))
+
+    src.capture(duration_beats=4.0, track_index=1, clip_index=0, quantize_start=True)
+    assert src.last_grid_bpm == 240.0
+
+    # An unquantized start lands at an arbitrary beat phase: no grid.
+    src = audio.ResamplingSource(_FakeSend(file_path=str(wav)))
+    src.capture(duration_beats=4.0, track_index=1, clip_index=0, quantize_start=False)
+    assert src.last_grid_bpm is None
+
+
 def test_resampling_source_exposes_stop_result(monkeypatch, tmp_path):
     """capture() stashes the stop_resample result so callers can see if state
     (notably input routing) was restored."""
