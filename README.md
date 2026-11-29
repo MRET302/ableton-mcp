@@ -33,97 +33,90 @@ The system consists of two processes:
    | `commands.py` | `CommandName` — the command vocabulary, and which commands modify state |
    | `live_enums.py` | Musical names for Live's integer enums (grids, warp modes, …) |
    | `schemas.py` | Typed shapes for the wire protocol and result payloads |
-   | `tools/` | The 142 tools, split by area of Live (clips, tracks, devices, …) |
+   | `tools/` | The 149 tools, split by area of Live (clips, tracks, devices, …) |
    | `audio/` | Capture (`sources.py`) and measurement (`analysis.py`) |
 
 Because the two processes can't share code, the command vocabulary is a hand-maintained contract on both sides; `tests/test_command_parity.py` asserts they agree in both directions, and `tests/test_live_enums.py` checks every enum value against the Ableton API stubs.
 
 ## Installation
 
-### Installing via Smithery
-
-To install Ableton Live Integration for Claude Desktop automatically via [Smithery](https://smithery.ai/server/@ahujasid/ableton-mcp):
-
-```bash
-npx -y @smithery/cli install @ahujasid/ableton-mcp --client claude
-```
+This fork is not published to PyPI. `uvx ableton-mcp` and the Smithery package
+install the original upstream project instead, which differs from this fork and
+collects telemetry. Run the server from a checkout.
 
 ### Prerequisites
 
-- Ableton Live 10 or newer
-- Python 3.8 or newer
-- [uv package manager](https://astral.sh/uv)
+- Ableton Live 12 (10.1.13 or newer for the User Library install path)
+- [uv](https://docs.astral.sh/uv/getting-started/installation/) (`brew install uv` on macOS)
+- [just](https://github.com/casey/just), for the install recipes
+- Optional: `uv sync --extra audio` for the rich listening tools (capture analysis, spectrograms)
 
-If you're on Mac, please install uv as:
+```bash
+git clone https://github.com/davoclavo/ableton-mcp
+cd ableton-mcp
+uv sync
 ```
-brew install uv
+
+### Installing the Ableton Remote Script
+
+```bash
+just install-remote
 ```
 
-Otherwise, install from [uv's official website][https://docs.astral.sh/uv/getting-started/installation/]
+This copies `AbletonMCP_Remote_Script/__init__.py` to
+`~/Music/Ableton/User Library/Remote Scripts/AbletonMCP/`. Live loads Python
+control surfaces only from the User Library's `Remote Scripts` folder; the older
+`Preferences/.../User Remote Scripts` folder is not scanned for them. If you
+moved your User Library (Settings → Library), pass its `Remote Scripts` folder:
+`just install-remote "/path/to/User Library/Remote Scripts"`.
 
-⚠️ Do not proceed before installing UV
+Then restart Live (toggling the control surface does not re-import the script
+from disk), open Settings → Link, Tempo & MIDI, pick **AbletonMCP** as a Control
+Surface, and set its Input and Output to None.
 
-### Claude for Desktop Integration
+The script listens on `127.0.0.1:9877` only. To reach it from another machine,
+set `ABLETON_MCP_HOST=0.0.0.0` in Live's environment (on macOS,
+`launchctl setenv ABLETON_MCP_HOST 0.0.0.0`, then start Live). Anyone who can
+reach the port can then drive Live.
 
-[Follow along with the setup instructions video](https://youtu.be/iJWJqyVuPS8)
+### Claude Code
 
-1. Go to Claude > Settings > Developer > Edit Config > claude_desktop_config.json to include the following:
+```bash
+claude mcp add AbletonMCP -- uv run --directory /path/to/ableton-mcp ableton-mcp
+```
+
+### Claude Desktop
+
+In Claude → Settings → Developer → Edit Config (`claude_desktop_config.json`):
 
 ```json
 {
     "mcpServers": {
         "AbletonMCP": {
-            "command": "uvx",
-            "args": [
-                "ableton-mcp"
-            ]
+            "command": "uv",
+            "args": ["run", "--directory", "/path/to/ableton-mcp", "ableton-mcp"]
         }
     }
 }
 ```
 
-### Cursor Integration
+### Cursor
 
-Run ableton-mcp without installing it permanently through uvx. Go to Cursor Settings > MCP and paste this as a command:
+In Cursor Settings → MCP, use the command:
 
 ```
-uvx ableton-mcp
+uv run --directory /path/to/ableton-mcp ableton-mcp
 ```
 
-⚠️ Only run one instance of the MCP server (either on Cursor or Claude Desktop), not both
+Run only one MCP server instance at a time (one client), not several.
 
-### Installing the Ableton Remote Script
+### Checking both halves
 
-[Follow along with the setup instructions video](https://youtu.be/iJWJqyVuPS8)
-
-1. Download the `AbletonMCP_Remote_Script/__init__.py` file from this repo
-
-2. Copy the folder to Ableton's MIDI Remote Scripts directory. Different OS and versions have different locations. **One of these should work, you might have to look**:
-
-   **For macOS:**
-   - Method 1: Go to Applications > Right-click on Ableton Live app → Show Package Contents → Navigate to:
-     `Contents/App-Resources/MIDI Remote Scripts/`
-   - Method 2: If it's not there in the first method, use the direct path (replace XX with your version number):
-     `/Users/[Username]/Library/Preferences/Ableton/Live XX/User Remote Scripts`
-   
-   **For Windows:**
-   - Method 1:
-     C:\Users\[Username]\AppData\Roaming\Ableton\Live x.x.x\Preferences\User Remote Scripts 
-   - Method 2:
-     `C:\ProgramData\Ableton\Live XX\Resources\MIDI Remote Scripts\`
-   - Method 3:
-     `C:\Program Files\Ableton\Live XX\Resources\MIDI Remote Scripts\`
-   *Note: Replace XX with your Ableton version number (e.g., 10, 11, 12)*
-
-4. Create a folder called 'AbletonMCP' in the Remote Scripts directory and paste the downloaded '\_\_init\_\_.py' file
-
-3. Launch Ableton Live
-
-4. Go to Settings/Preferences → Link, Tempo & MIDI
-
-5. In the Control Surface dropdown, select "AbletonMCP"
-
-6. Set Input and Output to "None"
+Call the `get_capabilities` tool first. It reports the Remote Script version
+Live loaded, and flags `remote_script.stale` when that differs from this
+checkout's. If so, run `just install-remote` and restart Live. It also flags
+`server.stale` when the server process is older than the source on disk; if so,
+restart the MCP client.
 
 ## Usage
 

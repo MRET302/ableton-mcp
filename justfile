@@ -49,39 +49,40 @@ test *args:
 # Everything CI should run
 check: fmt-check lint typecheck test
 
-# Copy the Remote Script into Ableton's MIDI Remote Scripts folder.
+# Copy the Remote Script into Ableton's User Library "Remote Scripts" folder.
 #
-# With no argument it auto-detects a macOS location. Override for any OS by
-# passing the folder as a positional argument:
-#   just install-remote "/path/to/User Remote Scripts"
+# Since Live 10.1.13, Live loads Python control surfaces only from
+# "<User Library>/Remote Scripts". The older "Preferences/.../User Remote
+# Scripts" folder is not scanned for them, so installing there looks like it
+# worked and the script never shows up; this recipe no longer falls back to it.
+#
+# With no argument it uses the default macOS User Library. If you moved your
+# User Library (Settings -> Library), pass its Remote Scripts folder:
+#   just install-remote "/path/to/User Library/Remote Scripts"
 install-remote dir="":
     #!/usr/bin/env bash
     set -euo pipefail
     dest="{{ dir }}"
     if [ -z "$dest" ]; then
-        # 1) Modern, version-independent user location.
-        if [ -d "$HOME/Music/Ableton/User Library" ]; then
-            dest="$HOME/Music/Ableton/User Library/Remote Scripts"
-        else
-            # 2) Fall back to the newest "Live XX" preferences folder.
-            shopt -s nullglob
-            candidates=("$HOME/Library/Preferences/Ableton/Live "*/"User Remote Scripts")
-            if [ ${#candidates[@]} -gt 0 ]; then
-                dest="${candidates[${#candidates[@]} - 1]}"
-            fi
+        lib="$HOME/Music/Ableton/User Library"
+        if [ ! -d "$lib" ]; then
+            echo "No User Library at: $lib" >&2
+            echo "Find yours in Live under Settings -> Library, then run:" >&2
+            echo "  just install-remote \"/path/to/User Library/Remote Scripts\"" >&2
+            exit 1
         fi
-    fi
-    if [ -z "$dest" ]; then
-        echo "Could not auto-detect an Ableton Remote Scripts folder." >&2
-        echo "Pass one explicitly, e.g.:" >&2
-        echo "  just install-remote dir=\"\$HOME/Music/Ableton/User Library/Remote Scripts\"" >&2
-        exit 1
+        dest="$lib/Remote Scripts"
     fi
     target="$dest/{{ remote_name }}"
     mkdir -p "$target"
     cp "{{ remote_script }}" "$target/__init__.py"
-    echo "Installed Remote Script -> $target/__init__.py"
-    echo "In Ableton: Settings -> Link, Tempo & MIDI -> Control Surface -> {{ remote_name }} (Input/Output: None)."
+    cmp -s "{{ remote_script }}" "$target/__init__.py" || { echo "Copy verification failed: $target/__init__.py" >&2; exit 1; }
+    # A stale bytecode cache next to the new source is never what you want.
+    rm -rf "$target/__pycache__"
+    version=$(sed -n 's/^REMOTE_SCRIPT_VERSION = "\(.*\)"/\1/p' "{{ remote_script }}")
+    echo "Installed Remote Script v$version -> $target/__init__.py"
+    echo "Restart Live (toggling the Control Surface does not re-import from disk), then:"
+    echo "  Settings -> Link, Tempo & MIDI -> Control Surface -> {{ remote_name }} (Input/Output: None)."
 
 # Remove the Remote Script from Ableton's folder (mirror of install-remote).
 uninstall-remote dir="":
@@ -89,20 +90,12 @@ uninstall-remote dir="":
     set -euo pipefail
     dest="{{ dir }}"
     if [ -z "$dest" ]; then
-        if [ -d "$HOME/Music/Ableton/User Library" ]; then
-            dest="$HOME/Music/Ableton/User Library/Remote Scripts"
-        else
-            shopt -s nullglob
-            candidates=("$HOME/Library/Preferences/Ableton/Live "*/"User Remote Scripts")
-            if [ ${#candidates[@]} -gt 0 ]; then
-                dest="${candidates[${#candidates[@]} - 1]}"
-            fi
-        fi
+        dest="$HOME/Music/Ableton/User Library/Remote Scripts"
     fi
-    target="${dest:-}/{{ remote_name }}"
-    if [ -n "${dest:-}" ] && [ -d "$target" ]; then
+    target="$dest/{{ remote_name }}"
+    if [ -d "$target" ]; then
         rm -rf "$target"
         echo "Removed $target"
     else
-        echo "Nothing to remove at: ${target:-<unknown>}"
+        echo "Nothing to remove at: $target"
     fi
