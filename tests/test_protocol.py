@@ -74,8 +74,8 @@ def test_send_command_raises_on_error_status():
 
 
 def test_timeout_tables_are_consistent():
-    # Long-running commands must also be considered state-modifying.
-    assert set(LONG_RUNNING_COMMAND_TIMEOUTS) <= MODIFYING_COMMANDS
+    # Long-running budgets only ever widen the standard ones.
+    assert all(t > MODIFYING_TIMEOUT for t in LONG_RUNNING_COMMAND_TIMEOUTS.values())
     assert MODIFYING_TIMEOUT > DEFAULT_TIMEOUT
     assert CommandName.CREATE_CLIP in MODIFYING_COMMANDS
     assert CommandName.GET_SESSION_INFO not in MODIFYING_COMMANDS

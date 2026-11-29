@@ -16,6 +16,8 @@ started is source this process is not running.
 from __future__ import annotations
 
 import pathlib
+import re
+import subprocess
 import time
 from typing import Any
 
@@ -25,6 +27,66 @@ from . import __version__
 _STARTED_AT = time.time()
 
 _PACKAGE_ROOT = pathlib.Path(__file__).parent
+_REPO_REMOTE_SCRIPT = _PACKAGE_ROOT.parent / "AbletonMCP_Remote_Script" / "__init__.py"
+
+
+def _git_revision() -> str | None:
+    """Short HEAD revision of the checkout this process loaded, plus ``-dirty``."""
+    cwd = _PACKAGE_ROOT.parent
+    try:
+        rev = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=True,
+        ).stdout.strip()
+        dirty = subprocess.run(
+            ["git", "diff", "--quiet", "HEAD"],
+            cwd=cwd,
+            capture_output=True,
+            timeout=2,
+            check=False,
+        ).returncode
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return rev + ("-dirty" if dirty else "") if rev else None
+
+
+# Also captured at import, for the same reason as _STARTED_AT.
+_GIT_REVISION = _git_revision()
+
+
+def expected_remote_script_version() -> str | None:
+    """REMOTE_SCRIPT_VERSION of the Remote Script in this checkout, read from disk.
+
+    This is the version ``just install-remote`` would install. When Live reports
+    a different one, the copy Live loaded is not this checkout's.
+    """
+    try:
+        source = _REPO_REMOTE_SCRIPT.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    match = re.search(r'^REMOTE_SCRIPT_VERSION = "([^"]+)"', source, re.MULTILINE)
+    return match.group(1) if match else None
+
+
+def remote_script_drift(installed: str | None) -> dict[str, Any]:
+    """Compare the Remote Script Live is running with the one in this checkout."""
+    expected = expected_remote_script_version()
+    drift: dict[str, Any] = {
+        "installed_version": installed,
+        "expected_version": expected,
+        "stale": bool(expected and installed and installed != expected),
+    }
+    if drift["stale"]:
+        drift["warning"] = (
+            f"Live is running Remote Script v{installed}, but this checkout has "
+            f"v{expected}. Run `just install-remote` and restart Live (toggling the "
+            "Control Surface does not re-import from disk)."
+        )
+    return drift
 
 
 def _newest_source_mtime() -> float:
@@ -53,6 +115,7 @@ def server_provenance() -> dict[str, Any]:
     stale = newest > _STARTED_AT
     provenance: dict[str, Any] = {
         "version": __version__,
+        "git_revision": _GIT_REVISION,
         "process_started_at": _iso(_STARTED_AT),
         "source_modified_at": _iso(newest) if newest else None,
         "stale": stale,

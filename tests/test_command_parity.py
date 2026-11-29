@@ -49,22 +49,22 @@ def test_every_remote_handler_is_reachable_from_the_server():
     )
 
 
-def test_modifying_commands_match_the_remote_main_thread_flags():
+def test_modifying_commands_match_the_remote_mutates_flags():
     """The send-side timeout must agree with how the Remote Script dispatches.
 
-    A command the Remote Script marshals onto Live's main thread does real work
-    there; if the server doesn't know it is modifying, it applies the short
-    read-only timeout and can give up while Live is still working.
+    A command the Remote Script marks as mutating does real work in Live (inside
+    its own undo step); if the server doesn't know it is modifying, it applies
+    the short read-only timeout and can give up while Live is still working.
     """
-    main_thread = {name for name, cmd in _dispatch_table().items() if cmd.main_thread}
+    mutating = {name for name, cmd in _dispatch_table().items() if cmd.mutates}
     ours = {c.value for c in MODIFYING_COMMANDS}
 
-    assert ours - main_thread == set(), (
-        f"Marked modifying but read-only in the Remote Script: {sorted(ours - main_thread)}"
+    assert ours - mutating == set(), (
+        f"Marked modifying but read-only in the Remote Script: {sorted(ours - mutating)}"
     )
-    assert main_thread - ours == set(), (
+    assert mutating - ours == set(), (
         f"Modifying in the Remote Script but not on the server (short timeout): "
-        f"{sorted(main_thread - ours)}"
+        f"{sorted(mutating - ours)}"
     )
 
 

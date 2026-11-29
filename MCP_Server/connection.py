@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .commands import MODIFYING_COMMANDS, CommandName
+from .provenance import remote_script_drift
 from .schemas import Command
 
 ABLETON_HOST = os.environ.get("ABLETON_HOST", "localhost")
@@ -27,18 +28,48 @@ logging.basicConfig(
 )
 logger = logging.getLogger("AbletonMCPServer")
 
-# Socket timeouts (seconds). Commands that mutate Live's state are dispatched
-# onto Live's main thread and may take a little longer, so they get a wider
-# budget than read-only queries.
-DEFAULT_TIMEOUT = 10.0
+# Socket timeouts (seconds). Every command runs on Live's main thread, and the
+# Remote Script gives each one its own budget (10s by default). The client must
+# wait a little longer than that, so the Remote Script's own timeout message —
+# which says whether the command was cancelled or may still have applied —
+# arrives instead of a bare socket timeout. Modifying commands get a wider
+# budget because they also open and close an undo step.
+DEFAULT_TIMEOUT = 12.0
 MODIFYING_TIMEOUT = 15.0
 
-# Commands whose Remote Script handler is unusually slow (file I/O, decoding),
-# so they need more than the standard modifying budget.
+# Commands whose Remote Script handler is unusually slow (file I/O, decoding,
+# a browser walk), so they need more than the standard budgets.
 LONG_RUNNING_COMMAND_TIMEOUTS: dict[CommandName, float] = {
     CommandName.CREATE_AUDIO_CLIP: 65.0,
     CommandName.CREATE_ARRANGEMENT_AUDIO_CLIP: 65.0,
+    CommandName.SEARCH_BROWSER: 35.0,
 }
+
+
+def _parse_response(data: bytes) -> dict[str, Any] | None:
+    """Parse a response from the bytes received so far.
+
+    Returns None while ``data`` is still a valid prefix of a response. A
+    multi-byte UTF-8 character split across two ``recv`` calls is such a
+    prefix, not an error: decoding per chunk used to turn it into a transport
+    failure. Raises :class:`AbletonTransportError` for bytes that can never
+    become a response.
+    """
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as e:
+        if e.end == len(data) and e.reason == "unexpected end of data":
+            return None
+        raise AbletonTransportError(f"Response from Ableton is not valid UTF-8: {e}") from e
+    try:
+        response = json.loads(text)
+    except json.JSONDecodeError as e:
+        if e.msg.startswith("Unterminated string") or e.pos >= len(text.rstrip()):
+            return None
+        raise AbletonTransportError(f"Invalid response from Ableton: {e}") from e
+    if not isinstance(response, dict):
+        raise AbletonTransportError("Response from Ableton is not a JSON object")
+    return response
 
 
 class AbletonError(Exception):
@@ -124,15 +155,10 @@ class AbletonConnection:
 
                     chunks.append(chunk)
 
-                    # Check if we've received a complete JSON object
-                    try:
-                        data = b"".join(chunks)
-                        json.loads(data.decode("utf-8"))
+                    data = b"".join(chunks)
+                    if _parse_response(data) is not None:
                         logger.info(f"Received complete response ({len(data)} bytes)")
                         return data
-                    except json.JSONDecodeError:
-                        # Incomplete JSON, continue receiving
-                        continue
                 except TimeoutError:
                     logger.warning("Socket timeout during chunked receive")
                     break
@@ -147,11 +173,9 @@ class AbletonConnection:
         if chunks:
             data = b"".join(chunks)
             logger.info(f"Returning data after receive completion ({len(data)} bytes)")
-            try:
-                json.loads(data.decode("utf-8"))
-                return data
-            except json.JSONDecodeError:
-                raise AbletonTransportError("Incomplete JSON response received") from None
+            if _parse_response(data) is None:
+                raise AbletonTransportError("Incomplete JSON response received")
+            return data
         else:
             raise AbletonTransportError("No data received")
 
@@ -188,8 +212,9 @@ class AbletonConnection:
             response_data = self.receive_full_response(self.sock, timeout=timeout)
             logger.info(f"Received {len(response_data)} bytes of data")
 
-            # Parse the response
-            response = json.loads(response_data.decode("utf-8"))
+            # receive_full_response only returns once this parses.
+            response = _parse_response(response_data)
+            assert response is not None
             logger.info(f"Response parsed, status: {response.get('status', 'unknown')}")
 
             if response.get("status") == "error":
@@ -203,21 +228,24 @@ class AbletonConnection:
             raise
         except TimeoutError:
             logger.error("Socket timeout while waiting for response from Ableton")
-            self.sock = None
+            self.disconnect()
             raise AbletonTransportError("Timeout waiting for Ableton response") from None
         except (ConnectionError, BrokenPipeError, ConnectionResetError) as e:
             logger.error(f"Socket connection error: {e!s}")
-            self.sock = None
+            self.disconnect()
             raise AbletonTransportError(f"Connection to Ableton lost: {e!s}") from e
-        except json.JSONDecodeError as e:
-            logger.error(f"Invalid JSON response from Ableton: {e!s}")
+        except AbletonTransportError as e:
+            logger.error(f"Transport error talking to Ableton: {e!s}")
             if response_data:
                 logger.error(f"Raw response (first 200 bytes): {response_data[:200]}")
-            self.sock = None
-            raise AbletonTransportError(f"Invalid response from Ableton: {e!s}") from e
+            # Close rather than just drop the socket: a dropped-but-open socket
+            # leaked its fd and left a Remote Script client thread blocked in
+            # recv() for the rest of the session.
+            self.disconnect()
+            raise
         except Exception as e:
             logger.error(f"Error communicating with Ableton: {e!s}")
-            self.sock = None
+            self.disconnect()
             raise AbletonTransportError(f"Communication error with Ableton: {e!s}") from e
 
 
@@ -313,6 +341,9 @@ def log_capability_handshake() -> None:
     # missing a read-only command is just as broken.
     missing = {c.value for c in CommandName} - remote_commands
     version = caps.get("version", "unknown")
+    drift = remote_script_drift(caps.get("version"))
+    if drift["stale"]:
+        logger.warning(drift["warning"])
     if missing:
         logger.warning(
             "Installed Ableton Remote Script (v%s) is missing %d command(s) this "

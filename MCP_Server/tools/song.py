@@ -7,7 +7,7 @@ from mcp.server.fastmcp import Context
 from ..app import mcp
 from ..commands import CommandName
 from ..connection import logger, send
-from ..provenance import server_provenance
+from ..provenance import remote_script_drift, server_provenance
 
 
 @mcp.tool()
@@ -190,6 +190,10 @@ def get_capabilities(ctx: Context) -> str:
     `server.stale: true` means this process started before the source on disk
     was last modified, so it is serving out-of-date signatures and defaults from
     memory. Restart the MCP server before trusting anything you measure.
+    `server.git_revision` is the checkout revision the process loaded.
+
+    `remote_script.stale: true` means the Remote Script Live loaded has a
+    different version from the one in this checkout: reinstall and restart Live.
     """
     try:
         result = send(CommandName.GET_CAPABILITIES)
@@ -201,6 +205,9 @@ def get_capabilities(ctx: Context) -> str:
         # The other half. This tool proved only the Remote Script's version,
         # which made a stale *server* process undetectable from the tools.
         result["server"] = server_provenance()
+        # And the reverse: a Remote Script in Live older (or newer) than the one
+        # in this checkout, which a complete command list does not reveal.
+        result["remote_script"] = remote_script_drift(result.get("version"))
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting capabilities: {e!s}")

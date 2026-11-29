@@ -18,17 +18,58 @@ except ImportError:
     import queue  # Python 3
 
 # A single command handler: the callable that runs it (taking the params dict),
-# whether it must run on Live's main thread, and how long to wait for it.
-_Command = namedtuple("_Command", ["func", "main_thread", "timeout"])
+# whether it changes the Live set (and so gets its own undo step), and how long
+# to wait for it. Every command runs on Live's main thread; the Live API is not
+# safe to touch from the socket thread, even for reads.
+_Command = namedtuple("_Command", ["func", "mutates", "timeout"])
 
 # Bumped whenever the command set changes. Exposed via get_capabilities so a
 # client can detect when the installed Remote Script is older than the MCP
 # server's tool list (reinstall the Remote Script after updating).
-REMOTE_SCRIPT_VERSION = "2.9.0"
+REMOTE_SCRIPT_VERSION = "2.10.0"
 
 # Constants for socket communication
 DEFAULT_PORT = 9877
-HOST = "0.0.0.0"
+# Loopback only by default: anyone who can reach this port can drive Live.
+# Set ABLETON_MCP_HOST (e.g. "0.0.0.0") to expose it deliberately.
+HOST = os.environ.get("ABLETON_MCP_HOST", "127.0.0.1")
+# A single request larger than this is refused and the connection closed.
+MAX_REQUEST_BYTES = 16 * 1024 * 1024
+# Commands that must not be wrapped in an undo step of their own.
+_NO_UNDO_STEP = frozenset(["undo", "redo"])
+# Browser nodes search_browser may visit before giving up (it runs on the
+# main thread). Narrow the query or category when this is hit.
+_BROWSER_SEARCH_NODE_BUDGET = 20000
+
+
+def _parse_request(buffer):
+    """Parse one request from the bytes received so far.
+
+    Returns the command dict, or None when the buffer is a valid prefix of a
+    request that is still arriving. Raises ValueError (TypeError for a JSON
+    value that is not an object) when the bytes can never become a valid
+    request, so the caller can drop the connection instead of waiting forever.
+    """
+    if len(buffer) > MAX_REQUEST_BYTES:
+        raise ValueError("Request exceeds %d bytes" % MAX_REQUEST_BYTES)
+    try:
+        text = buffer.decode("utf-8")
+    except UnicodeDecodeError as e:
+        # Only a sequence cut off at the very end is "still arriving".
+        if e.end == len(buffer) and e.reason == "unexpected end of data":
+            return None
+        raise ValueError("Request is not valid UTF-8")
+    try:
+        command = json.loads(text)
+    except ValueError as e:
+        msg = getattr(e, "msg", "")
+        pos = getattr(e, "pos", 0)
+        if msg.startswith("Unterminated string") or pos >= len(text.rstrip()):
+            return None
+        raise ValueError("Malformed request JSON: " + str(e))
+    if not isinstance(command, dict):
+        raise TypeError("Request must be a JSON object")
+    return command
 
 
 def create_instance(c_instance):
@@ -148,67 +189,33 @@ class AbletonMCP(ControlSurface):
         """Handle communication with a connected client"""
         self.log_message("Client handler started")
         client.settimeout(None)  # No timeout for client socket
-        buffer = ""  # Changed from b'' to '' for Python 2
+        # Raw bytes: a multi-byte UTF-8 character can straddle two recv() calls,
+        # so nothing is decoded until a whole JSON document has arrived.
+        buffer = b""
 
         try:
             while self.running:
+                data = client.recv(8192)
+                if not data:
+                    self.log_message("Client disconnected")
+                    break
+                buffer += data
+
                 try:
-                    # Receive data
-                    data = client.recv(8192)
-
-                    if not data:
-                        # Client disconnected
-                        self.log_message("Client disconnected")
-                        break
-
-                    # Accumulate data in buffer with explicit encoding/decoding
-                    try:
-                        # Python 3: data is bytes, decode to string
-                        buffer += data.decode("utf-8")
-                    except AttributeError:
-                        # Python 2: data is already string
-                        buffer += data
-
-                    try:
-                        # Try to parse command from buffer
-                        command = json.loads(buffer)  # Removed decode('utf-8')
-                        buffer = ""  # Clear buffer after successful parse
-
-                        self.log_message("Received command: " + str(command.get("type", "unknown")))
-
-                        # Process the command and get response
-                        response = self._process_command(command)
-
-                        # Send the response with explicit encoding
-                        try:
-                            # Python 3: encode string to bytes
-                            client.sendall(json.dumps(response).encode("utf-8"))
-                        except AttributeError:
-                            # Python 2: string is already bytes
-                            client.sendall(json.dumps(response))
-                    except ValueError:
-                        # Incomplete data, wait for more
-                        continue
-
+                    command = _parse_request(buffer)
                 except Exception as e:
-                    self.log_message("Error handling client data: " + str(e))
-                    self.log_message(traceback.format_exc())
+                    # Oversized or malformed: the stream can't be resynchronised,
+                    # so report once and drop the connection.
+                    self.log_message("Rejecting request: " + str(e))
+                    self._send_json(client, {"status": "error", "message": str(e)})
+                    break
+                if command is None:
+                    continue  # incomplete, wait for more bytes
+                buffer = b""
 
-                    # Send error response if possible
-                    error_response = {"status": "error", "message": str(e)}
-                    try:
-                        # Python 3: encode string to bytes
-                        client.sendall(json.dumps(error_response).encode("utf-8"))
-                    except AttributeError:
-                        # Python 2: string is already bytes
-                        client.sendall(json.dumps(error_response))
-                    except:
-                        # If we can't send the error, the connection is probably dead
-                        break
-
-                    # For serious errors, break the loop
-                    if not isinstance(e, ValueError):
-                        break
+                self.log_message("Received command: " + str(command.get("type", "unknown")))
+                response = self._process_command(command)
+                self._send_json(client, response)
         except Exception as e:
             self.log_message("Error in client handler: " + str(e))
         finally:
@@ -222,19 +229,19 @@ class AbletonMCP(ControlSurface):
         """Return the command dispatch table, building it once and caching it.
 
         Each entry maps a command name to a :class:`_Command` describing how to
-        run it. ``main_thread`` handlers mutate Live's state and must be marshalled
-        onto Live's main thread; read-only handlers run directly on the client
-        thread. Each handler takes the request's ``params`` dict.
+        run it. Every handler runs on Live's main thread; ``mutates`` handlers
+        change the set and each get one undo step. Each handler takes the
+        request's ``params`` dict.
         """
         handlers = getattr(self, "_command_handlers", None)
         if handlers is not None:
             return handlers
 
-        def cmd(func, main_thread=False, timeout=10.0):
-            return _Command(func, main_thread, timeout)
+        def cmd(func, mutates=False, timeout=10.0):
+            return _Command(func, mutates, timeout)
 
         handlers = {
-            # ── Read-only queries (run directly on the client thread) ─────────
+            # ── Read-only queries ─────────────────────────────────────────────
             "get_session_info": cmd(lambda p: self._get_session_info()),
             "get_track_info": cmd(lambda p: self._get_track_info(p.get("track_index", 0))),
             "get_browser_item": cmd(lambda p: self._get_browser_item(p.get("uri"), p.get("path"))),
@@ -247,23 +254,23 @@ class AbletonMCP(ControlSurface):
             ),
             # ── State-modifying commands (scheduled on Live's main thread) ────
             "create_midi_track": cmd(
-                lambda p: self._create_midi_track(p.get("index", -1)), main_thread=True
+                lambda p: self._create_midi_track(p.get("index", -1)), mutates=True
             ),
             "set_track_name": cmd(
                 lambda p: self._set_track_name(p.get("track_index", 0), p.get("name", "")),
-                main_thread=True,
+                mutates=True,
             ),
             "create_clip": cmd(
                 lambda p: self._create_clip(
                     p.get("track_index", 0), p.get("clip_index", 0), p.get("length", 4.0)
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "create_audio_clip": cmd(
                 lambda p: self._create_audio_clip(
                     p.get("track_index", 0), p.get("clip_index", 0), p.get("path", "")
                 ),
-                main_thread=True,
+                mutates=True,
                 # Decoding/importing an audio file on the main thread can take
                 # much longer than the default budget on large files.
                 timeout=60.0,
@@ -272,34 +279,34 @@ class AbletonMCP(ControlSurface):
                 lambda p: self._add_notes_to_clip(
                     p.get("track_index", 0), p.get("clip_index", 0), p.get("notes", [])
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "set_clip_name": cmd(
                 lambda p: self._set_clip_name(
                     p.get("track_index", 0), p.get("clip_index", 0), p.get("name", "")
                 ),
-                main_thread=True,
+                mutates=True,
             ),
-            "set_tempo": cmd(lambda p: self._set_tempo(p.get("tempo", 120.0)), main_thread=True),
+            "set_tempo": cmd(lambda p: self._set_tempo(p.get("tempo", 120.0)), mutates=True),
             "fire_clip": cmd(
                 lambda p: self._fire_clip(p.get("track_index", 0), p.get("clip_index", 0)),
-                main_thread=True,
+                mutates=True,
             ),
             "stop_clip": cmd(
                 lambda p: self._stop_clip(p.get("track_index", 0), p.get("clip_index", 0)),
-                main_thread=True,
+                mutates=True,
             ),
-            "start_playback": cmd(lambda p: self._start_playback(), main_thread=True),
-            "stop_playback": cmd(lambda p: self._stop_playback(), main_thread=True),
+            "start_playback": cmd(lambda p: self._start_playback(), mutates=True),
+            "stop_playback": cmd(lambda p: self._stop_playback(), mutates=True),
             "load_browser_item": cmd(
                 lambda p: self._load_browser_item(p.get("track_index", 0), p.get("item_uri", "")),
-                main_thread=True,
+                mutates=True,
             ),
             "switch_to_arrangement_view": cmd(
-                lambda p: self._switch_to_arrangement_view(), main_thread=True
+                lambda p: self._switch_to_arrangement_view(), mutates=True
             ),
             "set_current_song_time": cmd(
-                lambda p: self._set_current_song_time(p.get("time", 0.0)), main_thread=True
+                lambda p: self._set_current_song_time(p.get("time", 0.0)), mutates=True
             ),
             "duplicate_session_clip_to_arrangement": cmd(
                 lambda p: self._duplicate_session_clip_to_arrangement(
@@ -307,38 +314,38 @@ class AbletonMCP(ControlSurface):
                     p.get("clip_index", 0),
                     p.get("destination_time", 0.0),
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             # ── Mixer ─────────────────────────────────────────────────────────
             "set_track_volume": cmd(
                 lambda p: self._set_track_volume(p.get("track_index", 0), p.get("value", 0.85)),
-                main_thread=True,
+                mutates=True,
             ),
             "set_track_pan": cmd(
                 lambda p: self._set_track_pan(p.get("track_index", 0), p.get("pan", 0.0)),
-                main_thread=True,
+                mutates=True,
             ),
             "set_track_send": cmd(
                 lambda p: self._set_track_send(
                     p.get("track_index", 0), p.get("send_index", 0), p.get("value", 0.0)
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "set_track_mute": cmd(
                 lambda p: self._set_track_mute(p.get("track_index", 0), p.get("mute", True)),
-                main_thread=True,
+                mutates=True,
             ),
             "set_track_solo": cmd(
                 lambda p: self._set_track_solo(p.get("track_index", 0), p.get("solo", True)),
-                main_thread=True,
+                mutates=True,
             ),
             "set_track_arm": cmd(
                 lambda p: self._set_track_arm(p.get("track_index", 0), p.get("arm", True)),
-                main_thread=True,
+                mutates=True,
             ),
             "set_track_color": cmd(
                 lambda p: self._set_track_color(p.get("track_index", 0), p.get("color", 0)),
-                main_thread=True,
+                mutates=True,
             ),
             # ── Device parameters ─────────────────────────────────────────────
             "get_device_parameters": cmd(
@@ -353,7 +360,7 @@ class AbletonMCP(ControlSurface):
                     p.get("parameter_index", 0),
                     p.get("value", 0.0),
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "set_device_parameter_by_name": cmd(
                 lambda p: self._set_device_parameter_by_name(
@@ -362,22 +369,22 @@ class AbletonMCP(ControlSurface):
                     p.get("parameter_name", ""),
                     p.get("value", 0.0),
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "delete_device": cmd(
                 lambda p: self._delete_device(p.get("track_index", 0), p.get("device_index", 0)),
-                main_thread=True,
+                mutates=True,
             ),
             # ── Track management ──────────────────────────────────────────────
             "create_audio_track": cmd(
-                lambda p: self._create_audio_track(p.get("index", -1)), main_thread=True
+                lambda p: self._create_audio_track(p.get("index", -1)), mutates=True
             ),
-            "create_return_track": cmd(lambda p: self._create_return_track(), main_thread=True),
+            "create_return_track": cmd(lambda p: self._create_return_track(), mutates=True),
             "delete_track": cmd(
-                lambda p: self._delete_track(p.get("track_index", 0)), main_thread=True
+                lambda p: self._delete_track(p.get("track_index", 0)), mutates=True
             ),
             "duplicate_track": cmd(
-                lambda p: self._duplicate_track(p.get("track_index", 0)), main_thread=True
+                lambda p: self._duplicate_track(p.get("track_index", 0)), mutates=True
             ),
             # ── Clip editing ──────────────────────────────────────────────────
             "get_clip_notes": cmd(
@@ -385,7 +392,7 @@ class AbletonMCP(ControlSurface):
             ),
             "remove_clip_notes": cmd(
                 lambda p: self._remove_clip_notes(p.get("track_index", 0), p.get("clip_index", 0)),
-                main_thread=True,
+                mutates=True,
             ),
             "set_clip_loop": cmd(
                 lambda p: self._set_clip_loop(
@@ -395,17 +402,17 @@ class AbletonMCP(ControlSurface):
                     p.get("loop_end", 4.0),
                     p.get("looping", True),
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "duplicate_clip": cmd(
                 lambda p: self._duplicate_clip(
                     p.get("track_index", 0), p.get("clip_index", 0), p.get("target_clip_index", 0)
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "delete_clip": cmd(
                 lambda p: self._delete_clip(p.get("track_index", 0), p.get("clip_index", 0)),
-                main_thread=True,
+                mutates=True,
             ),
             "quantize_clip": cmd(
                 lambda p: self._quantize_clip(
@@ -414,48 +421,44 @@ class AbletonMCP(ControlSurface):
                     p.get("quantization", 5),
                     p.get("amount", 1.0),
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "set_clip_gain": cmd(
                 lambda p: self._set_clip_gain(
                     p.get("track_index", 0), p.get("clip_index", 0), p.get("gain", 0.5)
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             # ── Scenes ────────────────────────────────────────────────────────
             "get_scenes": cmd(lambda p: self._get_scenes()),
-            "create_scene": cmd(lambda p: self._create_scene(p.get("index", -1)), main_thread=True),
+            "create_scene": cmd(lambda p: self._create_scene(p.get("index", -1)), mutates=True),
             "delete_scene": cmd(
-                lambda p: self._delete_scene(p.get("scene_index", 0)), main_thread=True
+                lambda p: self._delete_scene(p.get("scene_index", 0)), mutates=True
             ),
-            "fire_scene": cmd(
-                lambda p: self._fire_scene(p.get("scene_index", 0)), main_thread=True
-            ),
+            "fire_scene": cmd(lambda p: self._fire_scene(p.get("scene_index", 0)), mutates=True),
             "set_scene_name": cmd(
                 lambda p: self._set_scene_name(p.get("scene_index", 0), p.get("name", "")),
-                main_thread=True,
+                mutates=True,
             ),
             "set_scene_tempo": cmd(
                 lambda p: self._set_scene_tempo(p.get("scene_index", 0), p.get("tempo", 120.0)),
-                main_thread=True,
+                mutates=True,
             ),
             # ── Transport / global ────────────────────────────────────────────
-            "undo": cmd(lambda p: self._undo(), main_thread=True),
-            "redo": cmd(lambda p: self._redo(), main_thread=True),
-            "set_metronome": cmd(
-                lambda p: self._set_metronome(p.get("on", True)), main_thread=True
-            ),
+            "undo": cmd(lambda p: self._undo(), mutates=True),
+            "redo": cmd(lambda p: self._redo(), mutates=True),
+            "set_metronome": cmd(lambda p: self._set_metronome(p.get("on", True)), mutates=True),
             "set_loop": cmd(
                 lambda p: self._set_loop(
                     p.get("loop_start", 0.0), p.get("loop_length", 4.0), p.get("enabled", True)
                 ),
-                main_thread=True,
+                mutates=True,
             ),
-            "stop_all_clips": cmd(lambda p: self._stop_all_clips(), main_thread=True),
-            "capture_midi": cmd(lambda p: self._capture_midi(), main_thread=True),
+            "stop_all_clips": cmd(lambda p: self._stop_all_clips(), mutates=True),
+            "capture_midi": cmd(lambda p: self._capture_midi(), mutates=True),
             "set_time_signature": cmd(
                 lambda p: self._set_time_signature(p.get("numerator", 4), p.get("denominator", 4)),
-                main_thread=True,
+                mutates=True,
             ),
             # ── Simpler / sample ──────────────────────────────────────────────
             "get_simpler_info": cmd(
@@ -465,7 +468,7 @@ class AbletonMCP(ControlSurface):
                 lambda p: self._set_simpler_playback_mode(
                     p.get("track_index", 0), p.get("device_index", 0), p.get("mode", 0)
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "slice_sample": cmd(
                 lambda p: self._slice_sample(
@@ -475,29 +478,29 @@ class AbletonMCP(ControlSurface):
                     p.get("region_count"),
                     p.get("sensitivity"),
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "add_slice": cmd(
                 lambda p: self._add_slice(
                     p.get("track_index", 0), p.get("device_index", 0), p.get("slice_time", 0)
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "remove_slice": cmd(
                 lambda p: self._remove_slice(
                     p.get("track_index", 0), p.get("device_index", 0), p.get("slice_time", 0)
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "clear_slices": cmd(
                 lambda p: self._clear_slices(p.get("track_index", 0), p.get("device_index", 0)),
-                main_thread=True,
+                mutates=True,
             ),
             "set_sample_gain": cmd(
                 lambda p: self._set_sample_gain(
                     p.get("track_index", 0), p.get("device_index", 0), p.get("gain", 0.0)
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             # ── Racks / drum racks ────────────────────────────────────────────
             "get_rack_chains": cmd(
@@ -513,7 +516,7 @@ class AbletonMCP(ControlSurface):
                     p.get("chain_index", 0),
                     p.get("mute", True),
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "set_chain_solo": cmd(
                 lambda p: self._set_chain_solo(
@@ -522,7 +525,7 @@ class AbletonMCP(ControlSurface):
                     p.get("chain_index", 0),
                     p.get("solo", True),
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "set_chain_name": cmd(
                 lambda p: self._set_chain_name(
@@ -531,7 +534,7 @@ class AbletonMCP(ControlSurface):
                     p.get("chain_index", 0),
                     p.get("name", ""),
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "set_chain_color": cmd(
                 lambda p: self._set_chain_color(
@@ -540,7 +543,7 @@ class AbletonMCP(ControlSurface):
                     p.get("chain_index", 0),
                     p.get("color", 0),
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "set_chain_volume": cmd(
                 lambda p: self._set_chain_volume(
@@ -549,7 +552,7 @@ class AbletonMCP(ControlSurface):
                     p.get("chain_index", 0),
                     p.get("value", 0.85),
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "set_chain_pan": cmd(
                 lambda p: self._set_chain_pan(
@@ -558,7 +561,7 @@ class AbletonMCP(ControlSurface):
                     p.get("chain_index", 0),
                     p.get("pan", 0.0),
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "set_drum_pad_mute": cmd(
                 lambda p: self._set_drum_pad_mute(
@@ -567,7 +570,7 @@ class AbletonMCP(ControlSurface):
                     p.get("pad_note", 36),
                     p.get("mute", True),
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "set_drum_pad_solo": cmd(
                 lambda p: self._set_drum_pad_solo(
@@ -576,114 +579,114 @@ class AbletonMCP(ControlSurface):
                     p.get("pad_note", 36),
                     p.get("solo", True),
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "randomize_macros": cmd(
                 lambda p: self._randomize_macros(p.get("track_index", 0), p.get("device_index", 0)),
-                main_thread=True,
+                mutates=True,
             ),
             "get_variations": cmd(
                 lambda p: self._get_variations(p.get("track_index", 0), p.get("device_index", 0))
             ),
             "store_variation": cmd(
                 lambda p: self._store_variation(p.get("track_index", 0), p.get("device_index", 0)),
-                main_thread=True,
+                mutates=True,
             ),
             "recall_variation": cmd(
                 lambda p: self._recall_variation(
                     p.get("track_index", 0), p.get("device_index", 0), p.get("variation_index", 0)
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "delete_variation": cmd(
                 lambda p: self._delete_variation(
                     p.get("track_index", 0), p.get("device_index", 0), p.get("variation_index", 0)
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             # ── Browser sample loading ────────────────────────────────────────
             "load_sample_to_device": cmd(
                 lambda p: self._load_sample_to_device(
                     p.get("track_index", 0), p.get("device_index", 0), p.get("sample_uri", "")
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "preview_browser_item": cmd(
-                lambda p: self._preview_browser_item(p.get("uri", "")), main_thread=True
+                lambda p: self._preview_browser_item(p.get("uri", "")), mutates=True
             ),
-            "stop_preview": cmd(lambda p: self._stop_preview(), main_thread=True),
+            "stop_preview": cmd(lambda p: self._stop_preview(), mutates=True),
             # ── Selection / navigation ────────────────────────────────────────
             "select_track": cmd(
-                lambda p: self._select_track(p.get("track_index", 0)), main_thread=True
+                lambda p: self._select_track(p.get("track_index", 0)), mutates=True
             ),
             "select_scene": cmd(
-                lambda p: self._select_scene(p.get("scene_index", 0)), main_thread=True
+                lambda p: self._select_scene(p.get("scene_index", 0)), mutates=True
             ),
             "select_clip": cmd(
                 lambda p: self._select_clip(p.get("track_index", 0), p.get("clip_index", 0)),
-                main_thread=True,
+                mutates=True,
             ),
             "select_device": cmd(
                 lambda p: self._select_device(p.get("track_index", 0), p.get("device_index", 0)),
-                main_thread=True,
+                mutates=True,
             ),
             "show_view": cmd(
-                lambda p: self._show_view(p.get("view_name", "Session")), main_thread=True
+                lambda p: self._show_view(p.get("view_name", "Session")), mutates=True
             ),
             "hide_view": cmd(
-                lambda p: self._hide_view(p.get("view_name", "Browser")), main_thread=True
+                lambda p: self._hide_view(p.get("view_name", "Browser")), mutates=True
             ),
             "set_follow_song": cmd(
-                lambda p: self._set_follow_song(p.get("on", True)), main_thread=True
+                lambda p: self._set_follow_song(p.get("on", True)), mutates=True
             ),
             # ── Recording / performance ───────────────────────────────────────
             "set_session_record": cmd(
-                lambda p: self._set_session_record(p.get("on", True)), main_thread=True
+                lambda p: self._set_session_record(p.get("on", True)), mutates=True
             ),
             "trigger_session_record": cmd(
                 lambda p: self._trigger_session_record(p.get("record_length", 0.0)),
-                main_thread=True,
+                mutates=True,
             ),
             "set_arrangement_overdub": cmd(
-                lambda p: self._set_arrangement_overdub(p.get("on", True)), main_thread=True
+                lambda p: self._set_arrangement_overdub(p.get("on", True)), mutates=True
             ),
-            "set_overdub": cmd(lambda p: self._set_overdub(p.get("on", True)), main_thread=True),
+            "set_overdub": cmd(lambda p: self._set_overdub(p.get("on", True)), mutates=True),
             "set_punch": cmd(
                 lambda p: self._set_punch(p.get("punch_in", True), p.get("punch_out", True)),
-                main_thread=True,
+                mutates=True,
             ),
             "set_record_mode": cmd(
-                lambda p: self._set_record_mode(p.get("on", True)), main_thread=True
+                lambda p: self._set_record_mode(p.get("on", True)), mutates=True
             ),
-            "re_enable_automation": cmd(lambda p: self._re_enable_automation(), main_thread=True),
+            "re_enable_automation": cmd(lambda p: self._re_enable_automation(), mutates=True),
             "set_session_automation_record": cmd(
-                lambda p: self._set_session_automation_record(p.get("on", True)), main_thread=True
+                lambda p: self._set_session_automation_record(p.get("on", True)), mutates=True
             ),
             "set_clip_trigger_quantization": cmd(
-                lambda p: self._set_clip_trigger_quantization(p.get("value", 0)), main_thread=True
+                lambda p: self._set_clip_trigger_quantization(p.get("value", 0)), mutates=True
             ),
             "set_midi_recording_quantization": cmd(
-                lambda p: self._set_midi_recording_quantization(p.get("value", 0)), main_thread=True
+                lambda p: self._set_midi_recording_quantization(p.get("value", 0)), mutates=True
             ),
             # ── Deep clip editing ─────────────────────────────────────────────
             "create_arrangement_midi_clip": cmd(
                 lambda p: self._create_arrangement_midi_clip(
                     p.get("track_index", 0), p.get("start_time", 0.0), p.get("length", 4.0)
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "create_arrangement_audio_clip": cmd(
                 lambda p: self._create_arrangement_audio_clip(
                     p.get("track_index", 0), p.get("path", ""), p.get("position", 0.0)
                 ),
-                main_thread=True,
+                mutates=True,
                 timeout=60.0,
             ),
             "add_notes_extended": cmd(
                 lambda p: self._add_notes_extended(
                     p.get("track_index", 0), p.get("clip_index", 0), p.get("notes", [])
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "set_clip_pitch": cmd(
                 lambda p: self._set_clip_pitch(
@@ -692,47 +695,47 @@ class AbletonMCP(ControlSurface):
                     p.get("coarse", 0),
                     p.get("fine", 0.0),
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "set_clip_warping": cmd(
                 lambda p: self._set_clip_warping(
                     p.get("track_index", 0), p.get("clip_index", 0), p.get("warping", True)
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "crop_clip": cmd(
                 lambda p: self._crop_clip(p.get("track_index", 0), p.get("clip_index", 0)),
-                main_thread=True,
+                mutates=True,
             ),
             "duplicate_clip_loop": cmd(
                 lambda p: self._duplicate_clip_loop(
                     p.get("track_index", 0), p.get("clip_index", 0)
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "set_clip_color": cmd(
                 lambda p: self._set_clip_color(
                     p.get("track_index", 0), p.get("clip_index", 0), p.get("color", 0)
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "set_clip_launch_quantization": cmd(
                 lambda p: self._set_clip_launch_quantization(
                     p.get("track_index", 0), p.get("clip_index", 0), p.get("value", 0)
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "set_clip_launch_mode": cmd(
                 lambda p: self._set_clip_launch_mode(
                     p.get("track_index", 0), p.get("clip_index", 0), p.get("value", 0)
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "set_clip_legato": cmd(
                 lambda p: self._set_clip_legato(
                     p.get("track_index", 0), p.get("clip_index", 0), p.get("on", True)
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "set_clip_envelope": cmd(
                 lambda p: self._set_clip_envelope(
@@ -742,7 +745,7 @@ class AbletonMCP(ControlSurface):
                     p.get("parameter_index", 0),
                     p.get("points", []),
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "clear_clip_envelope": cmd(
                 lambda p: self._clear_clip_envelope(
@@ -751,51 +754,49 @@ class AbletonMCP(ControlSurface):
                     p.get("device_index", 0),
                     p.get("parameter_index", 0),
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             # ── Cue points / groove / scale / master & returns ────────────────
             "get_cue_points": cmd(lambda p: self._get_cue_points()),
-            "jump_to_next_cue": cmd(lambda p: self._jump_to_next_cue(), main_thread=True),
-            "jump_to_prev_cue": cmd(lambda p: self._jump_to_prev_cue(), main_thread=True),
-            "set_or_delete_cue": cmd(lambda p: self._set_or_delete_cue(), main_thread=True),
+            "jump_to_next_cue": cmd(lambda p: self._jump_to_next_cue(), mutates=True),
+            "jump_to_prev_cue": cmd(lambda p: self._jump_to_prev_cue(), mutates=True),
+            "set_or_delete_cue": cmd(lambda p: self._set_or_delete_cue(), mutates=True),
             "set_groove_amount": cmd(
-                lambda p: self._set_groove_amount(p.get("amount", 0.0)), main_thread=True
+                lambda p: self._set_groove_amount(p.get("amount", 0.0)), mutates=True
             ),
             "set_swing_amount": cmd(
-                lambda p: self._set_swing_amount(p.get("amount", 0.0)), main_thread=True
+                lambda p: self._set_swing_amount(p.get("amount", 0.0)), mutates=True
             ),
             "set_scale": cmd(
                 lambda p: self._set_scale(
                     p.get("scale_name"), p.get("root_note"), p.get("scale_mode")
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "set_master_volume": cmd(
-                lambda p: self._set_master_volume(p.get("value", 0.85)), main_thread=True
+                lambda p: self._set_master_volume(p.get("value", 0.85)), mutates=True
             ),
-            "set_master_pan": cmd(
-                lambda p: self._set_master_pan(p.get("pan", 0.0)), main_thread=True
-            ),
+            "set_master_pan": cmd(lambda p: self._set_master_pan(p.get("pan", 0.0)), mutates=True),
             "set_return_volume": cmd(
                 lambda p: self._set_return_volume(p.get("return_index", 0), p.get("value", 0.85)),
-                main_thread=True,
+                mutates=True,
             ),
             "set_return_pan": cmd(
                 lambda p: self._set_return_pan(p.get("return_index", 0), p.get("pan", 0.0)),
-                main_thread=True,
+                mutates=True,
             ),
             # ── Track routing / grouping ──────────────────────────────────────
             "delete_arrangement_range": cmd(
                 lambda p: self._delete_arrangement_range(
                     p.get("track_index", 0), p.get("start_time", 0.0), p.get("end_time", 0.0)
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "set_clip_tempo_envelope": cmd(
                 lambda p: self._set_clip_tempo_envelope(
                     p.get("track_index", 0), p.get("clip_index", 0), p.get("points", [])
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "get_return_tracks": cmd(lambda p: self._get_return_tracks()),
             "get_track_routing": cmd(lambda p: self._get_track_routing(p.get("track_index", 0))),
@@ -803,21 +804,21 @@ class AbletonMCP(ControlSurface):
                 lambda p: self._set_track_input_routing(
                     p.get("track_index", 0), p.get("routing_name", "")
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "set_track_output_routing": cmd(
                 lambda p: self._set_track_output_routing(
                     p.get("track_index", 0), p.get("routing_name", "")
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "set_track_monitoring": cmd(
                 lambda p: self._set_track_monitoring(p.get("track_index", 0), p.get("state", 1)),
-                main_thread=True,
+                mutates=True,
             ),
             "set_group_fold": cmd(
                 lambda p: self._set_group_fold(p.get("track_index", 0), p.get("folded", True)),
-                main_thread=True,
+                mutates=True,
             ),
             # ── Capability discovery / observability ──────────────────────────
             "get_capabilities": cmd(lambda p: self._get_capabilities()),
@@ -834,11 +835,11 @@ class AbletonMCP(ControlSurface):
                     p.get("quantize_start", True),
                     p.get("start_quantum_bars", None),
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "stop_resample": cmd(
                 lambda p: self._stop_resample(p.get("track_index", 0), p.get("clip_index", 0)),
-                main_thread=True,
+                mutates=True,
             ),
             "get_transport_state": cmd(lambda p: self._get_transport_state()),
             "get_scale": cmd(lambda p: self._get_scale()),
@@ -846,7 +847,8 @@ class AbletonMCP(ControlSurface):
             "search_browser": cmd(
                 lambda p: self._search_browser(
                     p.get("query", ""), p.get("category", "all"), p.get("limit", 50)
-                )
+                ),
+                timeout=30.0,
             ),
             # ── Simpler sample range / warp ───────────────────────────────────
             "set_simpler_sample_range": cmd(
@@ -856,7 +858,7 @@ class AbletonMCP(ControlSurface):
                     p.get("start", 0),
                     p.get("end", 0),
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "set_simpler_warp": cmd(
                 lambda p: self._set_simpler_warp(
@@ -865,7 +867,7 @@ class AbletonMCP(ControlSurface):
                     p.get("warping", True),
                     p.get("warp_mode"),
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             # ── Selective note editing ────────────────────────────────────────
             "remove_notes_range": cmd(
@@ -877,7 +879,7 @@ class AbletonMCP(ControlSurface):
                     p.get("from_time", 0.0),
                     p.get("time_span"),
                 ),
-                main_thread=True,
+                mutates=True,
             ),
             "transpose_clip_notes": cmd(
                 lambda p: self._transpose_clip_notes(
@@ -889,26 +891,59 @@ class AbletonMCP(ControlSurface):
                     p.get("from_time", 0.0),
                     p.get("time_span"),
                 ),
-                main_thread=True,
+                mutates=True,
             ),
         }
         self._command_handlers = handlers
         return handlers
 
-    def _run_on_main_thread(self, func, params, timeout):
+    @staticmethod
+    def _send_json(client, payload):
+        client.sendall(json.dumps(payload).encode("utf-8"))
+
+    def _run_on_main_thread(self, func, params, timeout, undo_step=False):
         """Run ``func(params)`` on Live's main thread and return its response.
 
         Returns a response dict of the same shape as :meth:`_process_command`.
+
+        With ``undo_step`` the work is wrapped in one Live undo step, so a
+        command that makes several edits is undone by a single ``undo``.
+
+        If ``timeout`` passes before Live gets to the task, the task is cancelled
+        and will not run later; the caller can safely retry. If it passes while
+        the task is already running, the outcome is unknown and the error says
+        so, because a blind retry could apply the change twice.
         """
-        response_queue = queue.Queue()
+        response_queue = queue.Queue(maxsize=1)
+        lock = threading.Lock()
+        state = {"phase": "pending"}  # pending -> running -> done, or cancelled
 
         def task():
+            with lock:
+                if state["phase"] == "cancelled":
+                    self.log_message("Skipping a command that timed out before it started")
+                    return
+                state["phase"] = "running"
+            undo_open = False
             try:
-                response_queue.put({"status": "success", "result": func(params)})
+                if undo_step:
+                    self._song.begin_undo_step()
+                    undo_open = True
+                response = {"status": "success", "result": func(params)}
             except Exception as e:
                 self.log_message("Error in main thread task: " + str(e))
                 self.log_message(traceback.format_exc())
-                response_queue.put({"status": "error", "message": str(e)})
+                response = {"status": "error", "message": str(e)}
+            if undo_open:
+                try:
+                    self._song.end_undo_step()
+                except Exception as e:
+                    self.log_message("end_undo_step failed: " + str(e))
+            # Queue the response before marking done, so a waiter that sees
+            # "done" can always collect it.
+            response_queue.put(response)
+            with lock:
+                state["phase"] = "done"
 
         try:
             self.schedule_message(0, task)
@@ -919,7 +954,25 @@ class AbletonMCP(ControlSurface):
         try:
             return response_queue.get(timeout=timeout)
         except queue.Empty:
-            return {"status": "error", "message": "Timeout waiting for operation to complete"}
+            pass
+        with lock:
+            phase = state["phase"]
+            if phase == "pending":
+                state["phase"] = "cancelled"
+        if phase == "pending":
+            return {
+                "status": "error",
+                "message": "Timed out after %gs before Live ran the command; it was "
+                "cancelled and will not run, so it is safe to retry." % timeout,
+            }
+        if phase == "done":
+            # Finished in the instant between the timeout and the check.
+            return response_queue.get()
+        return {
+            "status": "error",
+            "message": "Timed out after %gs while Live was still running the command; "
+            "its outcome is unknown. Check the set's state before retrying." % timeout,
+        }
 
     def _process_command(self, command):
         """Process a command from the client and return a response"""
@@ -931,9 +984,12 @@ class AbletonMCP(ControlSurface):
             return {"status": "error", "message": "Unknown command: " + command_type}
 
         try:
-            if handler.main_thread:
-                return self._run_on_main_thread(handler.func, params, handler.timeout)
-            return {"status": "success", "result": handler.func(params)}
+            return self._run_on_main_thread(
+                handler.func,
+                params,
+                handler.timeout,
+                undo_step=handler.mutates and command_type not in _NO_UNDO_STEP,
+            )
         except Exception as e:
             self.log_message("Error processing command: " + str(e))
             self.log_message(traceback.format_exc())
@@ -948,6 +1004,19 @@ class AbletonMCP(ControlSurface):
             return cast(getattr(self._song, attr))
         except (AttributeError, TypeError, ValueError):
             return default
+
+    @staticmethod
+    def _safe_arm(track):
+        """A track's arm state, False for tracks that cannot be armed.
+
+        Live raises RuntimeError on reading ``arm`` from group, return and master
+        tracks; ``getattr(track, "arm", False)`` does not catch that, so a single
+        group track used to break get_track_info and abort capture setup.
+        """
+        try:
+            return bool(track.can_be_armed and track.arm)
+        except (AttributeError, RuntimeError):
+            return False
 
     def _get_track(self, track_index):
         """Return the track at track_index, or raise IndexError if out of range."""
@@ -1040,7 +1109,7 @@ class AbletonMCP(ControlSurface):
                 "is_midi_track": track.has_midi_input,
                 "mute": track.mute,
                 "solo": track.solo,
-                "arm": track.arm,
+                "arm": self._safe_arm(track),
                 "volume": track.mixer_device.volume.value,
                 "panning": track.mixer_device.panning.value,
                 "sends": sends,
@@ -2439,7 +2508,7 @@ class AbletonMCP(ControlSurface):
             "input_routing_type": track.input_routing_type,
             "input_routing_name": track.input_routing_type.display_name,
             "monitoring_state": track.current_monitoring_state,
-            "arm": track.arm,
+            "arm": self._safe_arm(track),
             "clip_trigger_quantization": self._song.clip_trigger_quantization,
             "other_armed": [],
             "highlighted_clip_slot": None,
@@ -2458,6 +2527,44 @@ class AbletonMCP(ControlSurface):
             self._resample_state = None
             raise Exception("Track %d cannot be armed" % track_index)
 
+        # From here on the track is already re-routed. Any failure must put it
+        # back, or the set is left on Resampling with monitoring and trigger
+        # quantization changed and other tracks disarmed (stop_resample only
+        # runs after a successful start).
+        try:
+            return self._start_resample(
+                track,
+                track_index,
+                clip_slot,
+                clip_index,
+                phase_locked,
+                start_playback,
+                record_length_beats,
+                quantize_start,
+                start_quantum_bars,
+            )
+        except Exception:
+            state = self._resample_state
+            self._resample_state = None
+            if state:
+                self._restore_resample_state(track, state)
+            raise
+
+    def _start_resample(
+        self,
+        track,
+        track_index,
+        clip_slot,
+        clip_index,
+        phase_locked,
+        start_playback,
+        record_length_beats,
+        quantize_start,
+        start_quantum_bars,
+    ):
+        """The part of record_resample that runs after the routing switch."""
+        state = self._resample_state
+        assert state is not None  # set by _record_resample just before this call
         # Monitor Off (0=In, 1=Auto, 2=Off) avoids a resampling feedback loop.
         try:
             track.current_monitoring_state = 2
@@ -2499,8 +2606,8 @@ class AbletonMCP(ControlSurface):
             # trigger_session_record records into EVERY armed track's slot in the
             # highlighted scene. Disarm all others so only our resample lands.
             for i, other in enumerate(self._song.tracks):
-                if i != track_index and getattr(other, "arm", False):
-                    self._resample_state["other_armed"].append(i)
+                if i != track_index and self._safe_arm(other):
+                    state["other_armed"].append(i)
                     try:
                         other.arm = False
                     except Exception:
@@ -2510,7 +2617,7 @@ class AbletonMCP(ControlSurface):
             # Point session record at our slot (sets the highlighted scene/track).
             try:
                 view = self._song.view
-                self._resample_state["highlighted_clip_slot"] = view.highlighted_clip_slot
+                state["highlighted_clip_slot"] = view.highlighted_clip_slot
                 view.highlighted_clip_slot = clip_slot
             except Exception as e:
                 self.log_message("Could not set highlighted clip slot: " + str(e))
@@ -2577,65 +2684,68 @@ class AbletonMCP(ControlSurface):
         state = getattr(self, "_resample_state", None)
         if state and state.get("track_index") == track_index:
             track = self._get_track(track_index)
-            # Restore input routing: prefer a fresh object re-resolved by name
-            # from the CURRENT available list (Live rejects stale/foreign
-            # objects), then fall back to the held object. Some routings (e.g.
-            # "Ext. In" with no enabled audio input) simply aren't in the list
-            # and cannot be restored via the API — report that instead of
-            # failing silently.
-            wanted_name = state.get("input_routing_name")
-            result["input_routing_intended"] = wanted_name
-            routing_restored = False
-            fresh = None
-            for routing in track.available_input_routing_types:
-                if routing.display_name == wanted_name:
-                    fresh = routing
-                    break
-            for candidate in (fresh, state.get("input_routing_type")):
-                if candidate is None:
-                    continue
-                try:
-                    track.input_routing_type = candidate
-                    routing_restored = True
-                    break
-                except Exception as e:
-                    self.log_message("Could not restore input routing: " + str(e))
-            if not routing_restored:
-                self.log_message(
-                    "Input routing '%s' could not be restored (not selectable); "
-                    "left on Resampling" % wanted_name
-                )
-            for target, attr, key in (
-                (track, "current_monitoring_state", "monitoring_state"),
-                (track, "arm", "arm"),
-                (self._song, "clip_trigger_quantization", "clip_trigger_quantization"),
-            ):
-                try:
-                    setattr(target, attr, state[key])
-                except Exception as e:
-                    self.log_message("Could not restore %s: %s" % (attr, str(e)))
-
-            # Re-arm any tracks phase-locked mode temporarily disarmed.
-            for i in state.get("other_armed", []):
-                try:
-                    self._song.tracks[i].arm = True
-                except Exception:
-                    pass
-
-            # Restore the previously-highlighted clip slot (selection).
-            prev_slot = state.get("highlighted_clip_slot")
-            if prev_slot is not None:
-                try:
-                    self._song.view.highlighted_clip_slot = prev_slot
-                except Exception:
-                    pass
-
-            result["routing_restored"] = routing_restored
+            result["input_routing_intended"] = state.get("input_routing_name")
+            result["routing_restored"] = self._restore_resample_state(track, state)
             self._resample_state = None
 
         if clip_slot.has_clip and getattr(clip_slot.clip, "is_audio_clip", False):
             result["file_path"] = getattr(clip_slot.clip, "file_path", "")
         return result
+
+    def _restore_resample_state(self, track, state):
+        """Put back what record_resample changed. Returns whether routing came back."""
+        # Restore input routing: prefer a fresh object re-resolved by name
+        # from the CURRENT available list (Live rejects stale/foreign
+        # objects), then fall back to the held object. Some routings (e.g.
+        # "Ext. In" with no enabled audio input) simply aren't in the list
+        # and cannot be restored via the API — report that instead of
+        # failing silently.
+        wanted_name = state.get("input_routing_name")
+        routing_restored = False
+        fresh = None
+        for routing in track.available_input_routing_types:
+            if routing.display_name == wanted_name:
+                fresh = routing
+                break
+        for candidate in (fresh, state.get("input_routing_type")):
+            if candidate is None:
+                continue
+            try:
+                track.input_routing_type = candidate
+                routing_restored = True
+                break
+            except Exception as e:
+                self.log_message("Could not restore input routing: " + str(e))
+        if not routing_restored:
+            self.log_message(
+                "Input routing '%s' could not be restored (not selectable); "
+                "left on Resampling" % wanted_name
+            )
+        for target, attr, key in (
+            (track, "current_monitoring_state", "monitoring_state"),
+            (track, "arm", "arm"),
+            (self._song, "clip_trigger_quantization", "clip_trigger_quantization"),
+        ):
+            try:
+                setattr(target, attr, state[key])
+            except Exception as e:
+                self.log_message("Could not restore %s: %s" % (attr, str(e)))
+
+        # Re-arm any tracks phase-locked mode temporarily disarmed.
+        for i in state.get("other_armed", []):
+            try:
+                self._song.tracks[i].arm = True
+            except Exception:
+                pass
+
+        # Restore the previously-highlighted clip slot (selection).
+        prev_slot = state.get("highlighted_clip_slot")
+        if prev_slot is not None:
+            try:
+                self._song.view.highlighted_clip_slot = prev_slot
+            except Exception:
+                pass
+        return routing_restored
 
     def _get_clip_file_path(self, track_index, clip_index):
         """Return the on-disk sample path of an audio clip (e.g. a resampling).
@@ -2843,17 +2953,21 @@ class AbletonMCP(ControlSurface):
         needle = (query or "").lower()
         cap = int(limit) if limit else 50
         results = []
+        # The walk runs on Live's main thread, so bound the work as well as the
+        # results: a broad query over a large library must not freeze the UI.
+        budget = {"nodes": _BROWSER_SEARCH_NODE_BUDGET}
 
         def walk(item, depth):
-            if len(results) >= cap or depth > 8:
+            if len(results) >= cap or depth > 8 or budget["nodes"] <= 0:
                 return
             try:
                 children = item.children
             except (AttributeError, RuntimeError):
                 return
             for child in children:
-                if len(results) >= cap:
+                if len(results) >= cap or budget["nodes"] <= 0:
                     return
+                budget["nodes"] -= 1
                 name = getattr(child, "name", "")
                 if getattr(child, "is_loadable", False) and needle in name.lower():
                     results.append(
@@ -2873,7 +2987,8 @@ class AbletonMCP(ControlSurface):
             "query": query,
             "category": category or "all",
             "count": len(results),
-            "truncated": len(results) >= cap,
+            "truncated": len(results) >= cap or budget["nodes"] <= 0,
+            "search_budget_exhausted": budget["nodes"] <= 0,
             "results": results,
         }
 

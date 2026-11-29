@@ -354,6 +354,15 @@ class FakeSong:
         self.root_note = 0
         self.scale_mode = False
         self.jumped = None
+        # Undo-step bookkeeping: every mutating command must open and close one.
+        self.undo_steps_open = 0
+        self.undo_steps_closed = 0
+
+    def begin_undo_step(self):
+        self.undo_steps_open += 1
+
+    def end_undo_step(self):
+        self.undo_steps_closed += 1
 
     def trigger_session_record(self, length=None):
         self.session_triggered = True
@@ -418,11 +427,11 @@ def test_dispatch_table_shapes(surface):
     # Every handler is a _Command with a callable and sane flags.
     for name, handler in handlers.items():
         assert callable(handler.func), name
-        assert isinstance(handler.main_thread, bool)
+        assert isinstance(handler.mutates, bool)
         assert handler.timeout > 0
     # A representative read-only and modifying command are classified correctly.
-    assert handlers["get_session_info"].main_thread is False
-    assert handlers["set_tempo"].main_thread is True
+    assert handlers["get_session_info"].mutates is False
+    assert handlers["set_tempo"].mutates is True
     # create_audio_clip gets the extended timeout.
     assert handlers["create_audio_clip"].timeout == 60.0
 
