@@ -18,24 +18,45 @@ def analyze_audio(
     rich: bool = True,
     offset_seconds: float = 0.0,
     max_seconds: float | None = None,
+    bpm: float | None = None,
+    beat_offset_seconds: float = 0.0,
 ) -> str:
     """
-    Measure a WAV file on disk. Runs in the MCP server (no Ableton needed);
+    Measure an audio file on disk. Runs in the MCP server (no Ableton needed);
     useful for checking a sample before loading it or a bounce after recording.
 
-    Always returns the basic tier: peak/RMS (linear + dBFS), DC offset, duration,
-    and leading/trailing silence. When rich=True and the optional 'audio' extra
-    is installed (numpy/librosa), also returns spectral balance (centroid,
-    rolloff, bandwidth, flatness), low/mid/high band energy, an estimated tempo,
-    and onset density.
+    Always returns the basic tier: peak/RMS (linear + dBFS), crest factor, DC
+    offset, duration, and leading/trailing silence. When rich=True and the
+    optional 'audio' extra is installed, also returns:
+    - spectral balance (centroid, rolloff, bandwidth, flatness), low/mid/high
+      band energy and six mix bands with absolute levels
+    - octave_bands (31.5 Hz-16 kHz, dB relative to the total) and
+      tilt_db_per_oct (PSD slope: pink noise -3, typical mixes -4 to -6;
+      more negative = darker)
+    - BS.1770-4 loudness: lufs_integrated, lufs_short_term_max (loudest 3 s),
+      loudness_range_lu (EBU LRA, needs >= 3 s), true_peak_dbtp (4x oversampled)
+    - estimated tempo, onset times/density, key (key_name + key_confidence)
+      and key_candidates (top 3 from a bass-aware chroma; disagreement with
+      key_name means the key is uncertain)
+    - stereo: stereo_correlation, stereo_width, stereo_width_db, and
+      stereo_bands (<150 Hz, 150 Hz-5 kHz, >5 kHz: correlation + width_db)
+      with low_end_mono_compatible
+    - warnings: true peak above the ceiling, heavy limiting (crest < 6 dB),
+      phasey low end
+    With bpm, also returns groove (per band: swing_percent, timing_spread_ms,
+    on/off-16th offsets; kick_grid_offset_ms) and chords_per_bar (4/4 bars).
 
     Parameters:
-    - path: Absolute path to a WAV file (8/16/24/32-bit PCM)
+    - path: Absolute path to a WAV file (8/16/24/32-bit PCM). With the audio
+      extra installed, AIFF (.aif), FLAC and float WAV also work.
     - rich: Include spectral/rhythmic features when the audio extra is available
     - offset_seconds: Start measuring this far into the file. Use with
       max_seconds to measure one section (e.g. offset 56.6, max 7.2 for a
       breakdown) instead of the whole track.
     - max_seconds: Measure only this many seconds from the offset
+    - bpm: The song tempo, if known. Enables groove and chords_per_bar.
+    - beat_offset_seconds: Time of a downbeat, in seconds from the start of
+      the measured window (from offset_seconds). 0 if the window starts on a bar.
     """
     try:
         if not os.path.isabs(path):
@@ -43,7 +64,14 @@ def analyze_audio(
         if not os.path.exists(path):
             return f"Error: file not found: {path}"
         return json.dumps(
-            audio.analyze(path, rich=rich, max_seconds=max_seconds, offset_seconds=offset_seconds),
+            audio.analyze(
+                path,
+                rich=rich,
+                max_seconds=max_seconds,
+                offset_seconds=offset_seconds,
+                bpm=bpm,
+                beat_offset_seconds=beat_offset_seconds,
+            ),
             indent=2,
         )
     except Exception as e:
@@ -73,9 +101,11 @@ def compare_audio(
     - Before/after: capture, make a mix move, capture again, compare. A = before.
     - Reference matching: A = a reference track you like, B = your own mix.
 
-    Returns per-band level deltas, overall level/LUFS/crest deltas, stereo width,
-    tempo/key differences, warning flags (new clipping, silence, mono collapse,
-    phase problems), and a ranked plain-language `summary` of what to act on.
+    Returns per-band level deltas, overall level/LUFS/true-peak/LRA/crest
+    deltas, spectral tilt, stereo width (overall and per band), tempo/key
+    differences, warning flags (new clipping, silence, mono collapse, phase
+    problems, low end no longer mono-compatible), and a ranked plain-language
+    `summary` of what to act on.
 
     Band deltas are reported BOTH raw (`delta_db`) and gain-matched
     (`relative_delta_db`). Use the gain-matched number to judge tonal balance:
@@ -83,8 +113,9 @@ def compare_audio(
     nothing about tone. `level.gain_match_db` is how much to move B to match A.
 
     Parameters:
-    - path_a: Absolute path to the first/reference WAV
-    - path_b: Absolute path to the second/current WAV
+    - path_a: Absolute path to the first/reference file (WAV; AIFF/FLAC with
+      the audio extra)
+    - path_b: Absolute path to the second/current file
     - rich: Include spectral/stereo/tonal comparison (needs the 'audio' extra)
     - label_a: Name for A in the summary text (e.g. "before", "reference")
     - label_b: Name for B in the summary text (e.g. "after", "my mix")
@@ -98,7 +129,16 @@ def compare_audio(
                 return f"Error: {name} must be absolute (got: {path})"
             if not os.path.exists(path):
                 return f"Error: file not found: {path}"
-        result = audio.compare(path_a, path_b, rich=rich, label_a=label_a, label_b=label_b)
+        result = audio.compare(
+            path_a,
+            path_b,
+            rich=rich,
+            label_a=label_a,
+            label_b=label_b,
+            offset_a=offset_a,
+            offset_b=offset_b,
+            max_seconds=max_seconds,
+        )
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error comparing audio: {e!s}")
@@ -134,6 +174,11 @@ def capture_and_analyze(
     - Capture several loop passes: duration_beats >= 32 (averages the phase out).
     - Or set start_quantum_bars to your loop length (e.g. 2 for a 2-bar loop).
 
+    Returns the same fields as analyze_audio. When the capture is beat-locked
+    (quantize_start and a phase-locked recording), the live tempo is passed as
+    bpm with the downbeat at 0 s, so groove (swing, timing spread, kick grid
+    offset) and chords_per_bar are included too.
+
     Requirements: an audio track that supports the "Resampling" input routing,
     and (for rich analysis) the 'audio' extra installed.
 
@@ -161,7 +206,14 @@ def capture_and_analyze(
         # Trim analysis to exactly the requested window — a realtime capture runs
         # slightly long, and that variable tail otherwise adds noise between
         # otherwise-identical captures (a 6 dB fader move can hide under it).
-        result = audio.analyze(str(path), rich=rich, max_seconds=source.last_duration_s)
+        # A beat-locked capture starts on a bar line, so its tempo gives the
+        # analyzer a grid with the downbeat at 0 s (groove, chords per bar).
+        result = audio.analyze(
+            str(path),
+            rich=rich,
+            max_seconds=source.last_duration_s,
+            bpm=source.last_grid_bpm,
+        )
         # Surface track-state restoration so a silent routing failure (e.g. an
         # "Ext. In" input that Live won't let us re-select) is visible to the
         # agent, which can then warn the user to fix the routing by hand.

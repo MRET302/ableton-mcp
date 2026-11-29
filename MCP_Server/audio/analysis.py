@@ -4,14 +4,23 @@ Two tiers, so the server stays useful whether or not the optional analysis
 dependencies are installed:
 
 - **basic** (:func:`analyze_basic`): pure standard library. Peak/RMS in linear
-  and dBFS, DC offset, duration, leading/trailing silence. Always available.
-- **rich** (:func:`analyze_rich`): needs ``numpy`` + ``librosa`` (the ``audio``
-  extra). Adds spectral balance (centroid/rolloff/bandwidth/flatness), coarse
-  AND fine frequency bands (with absolute per-band levels), tempo, onset
-  positions, musical key (Krumhansl-Schmuckler), stereo width/correlation, and
-  integrated LUFS loudness (the last needs ``pyloudnorm``) — the stuff that lets
-  an agent say "the low-mids are muddy in G minor and it's too mono" instead of
-  just "it's -6 dBFS".
+  and dBFS, DC offset, duration, leading/trailing silence. Always available
+  for PCM WAV; with soundfile installed the same fields are also computed for
+  AIFF, FLAC and float WAV.
+- **rich** (:func:`analyze_rich`): needs the ``audio`` extra (numpy, scipy,
+  soundfile, librosa). Adds spectral balance (centroid/rolloff/bandwidth/
+  flatness), coarse AND fine frequency bands (with absolute per-band levels),
+  octave bands and spectral tilt, tempo, onset positions, musical key
+  (Krumhansl-Schmuckler, plus top-3 candidates), stereo width/correlation
+  overall and per band, and BS.1770-4 loudness (integrated, short-term max,
+  LRA, true peak) — the stuff that lets an agent say "the low-mids are muddy
+  in G minor and it's too mono" instead of just "it's -6 dBFS". Given the
+  tempo, it also measures groove (swing, timing spread) and chords per bar.
+
+The BS.1770 loudness, per-band stereo, groove, key-candidate/chord, octave
+band and loading code is ported from the upstream ``MCP_Server/ears``
+package, into :mod:`.loudness`, :mod:`.stereo`, :mod:`.groove`,
+:mod:`.tonal`, :mod:`.spectrum` and :mod:`.loading`.
 
 :func:`analyze` merges both, degrading gracefully to basic-only. Heavy imports
 are done lazily inside functions so importing this module (and starting the MCP
@@ -29,22 +38,24 @@ import wave
 from typing import Any
 
 
-def _rich_available() -> bool:
-    """Probe for the optional analysis deps by importing them.
+def _importable(*modules: str) -> bool:
+    """Probe for optional deps by importing them (the import is the test)."""
+    import importlib
 
-    The imports are the test — nothing uses the bound names — so both linters
-    are told so explicitly rather than left to guess.
-    """
     try:
-        import librosa  # noqa: F401  # pyright: ignore[reportUnusedImport]
-        import numpy  # noqa: F401  # pyright: ignore[reportUnusedImport]
+        for name in modules:
+            importlib.import_module(name)
     except Exception:
         return False
     return True
 
 
 # Probed once at import so callers/tools can advertise the capability cheaply.
-RICH_AVAILABLE: bool = _rich_available()
+# scipy and soundfile come with librosa, but the ported BS.1770 / stereo /
+# groove / tonal modules import them directly, so they are probed explicitly.
+RICH_AVAILABLE: bool = _importable("numpy", "scipy", "soundfile", "librosa")
+# Enough to decode non-WAV files (AIFF, FLAC, float WAV) for the basic tier.
+SOUNDFILE_AVAILABLE: bool = _importable("numpy", "soundfile")
 
 # -60 dBFS: below this a frame counts as silence for leading/trailing trims.
 _SILENCE_THRESH = 10 ** (-60.0 / 20.0)
@@ -83,7 +94,8 @@ def analyze_basic(
         if suffix and suffix != "wav":
             return {
                 "error": (
-                    f"Only WAV is supported, got .{suffix}. Convert it first "
+                    f"Only WAV is supported without the 'audio' extra, got .{suffix}. "
+                    "Install it (uv sync --extra audio) or convert the file first "
                     f"(e.g. `afconvert -f WAVE -d LEI16 in.{suffix} out.wav`)."
                 ),
                 "path": path,
@@ -191,6 +203,51 @@ def analyze_basic(
     }
 
 
+def _basic_from_frames(
+    x: Any, sr: int, path: str, *, offset_seconds: float, bit_depth: int | None
+) -> dict[str, Any]:
+    """The :func:`analyze_basic` fields, computed from decoded ``(n, channels)`` samples.
+
+    Used when the stdlib ``wave`` reader cannot open the file (AIFF, FLAC,
+    float WAV) but soundfile can, so the basic tier is not WAV-only whenever
+    the ``audio`` extra is installed.
+    """
+    import numpy as np
+
+    n, nch = x.shape
+    env = np.max(np.abs(x), axis=1)
+    peak = float(env.max())
+    rms = float(np.sqrt(np.mean(np.square(x))))
+    loud = np.flatnonzero(env >= _SILENCE_THRESH)
+    leading = int(loud[0]) if loud.size else n
+    trailing = int(n - 1 - loud[-1]) if loud.size else n
+    return {
+        "path": path,
+        "sample_rate": sr,
+        "channels": nch,
+        "bit_depth": bit_depth,
+        "duration_s": n / float(sr),
+        "offset_s": offset_seconds,
+        "peak": peak,
+        "peak_dbfs": _dbfs(peak),
+        "rms": rms,
+        "rms_dbfs": _dbfs(rms),
+        "crest_factor_db": _dbfs(peak) - _dbfs(rms),
+        "dc_offset": float(np.mean(x)),
+        "silent": peak < _SILENCE_THRESH,
+        "clipped": peak >= 0.999,
+        "leading_silence_s": leading / float(sr),
+        "trailing_silence_s": trailing / float(sr),
+    }
+
+
+def _window(offset_seconds: float, max_seconds: float | None) -> tuple[float | None, float | None]:
+    """``(start_s, end_s)`` for :func:`.loading.load_audio` from offset/length."""
+    start = offset_seconds if offset_seconds > 0 else None
+    end = (offset_seconds + max_seconds) if (max_seconds and max_seconds > 0) else None
+    return start, end
+
+
 # Krumhansl-Schmuckler key profiles (tonal hierarchy weights, tonic at index 0)
 # and the 12 pitch classes starting at C — used for key estimation from chroma.
 _KRUMHANSL_MAJOR = (6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88)
@@ -261,49 +318,85 @@ def _stereo_metrics(y_stereo: Any, np: Any) -> dict[str, Any]:
     }
 
 
-def _loudness_lufs(data_for_lufs: Any, sr: int, np: Any) -> dict[str, Any]:
-    """Integrated loudness (LUFS, ITU-R BS.1770) via pyloudnorm, if installed."""
-    try:
-        import pyloudnorm as pyln
-    except Exception:
-        return {"lufs_available": False}
-    try:
-        meter = pyln.Meter(sr)
-        loud = meter.integrated_loudness(data_for_lufs)
-        val = round(float(loud), 2) if np.isfinite(loud) else None
-    except Exception:
-        # Too short for a gating block, or otherwise unmeasurable.
-        val = None
-    return {"lufs_available": True, "lufs_integrated": val}
+def _loudness(x: Any, sr: int) -> dict[str, Any]:
+    """BS.1770-4 loudness, true peak and loudness range (see :mod:`.loudness`).
+
+    ``lufs_integrated`` keeps the name and meaning it had when pyloudnorm
+    computed it (gated integrated loudness, ``None`` for silence). A file
+    shorter than one 400 ms gating block is now measured as a single block
+    instead of coming back ``None``.
+    """
+    from . import loudness
+
+    m = loudness.measure(x, sr)
+    return {
+        "lufs_available": True,
+        "lufs_integrated": m["integrated_lufs"],
+        "lufs_short_term_max": m["short_term_max_lufs"],
+        "loudness_range_lu": m["loudness_range_lu"],
+        "true_peak_dbtp": m["true_peak_dbtp"],
+    }
+
+
+def _validate_bpm(bpm: float | None, beat_offset_seconds: float) -> None:
+    if bpm is not None and (
+        isinstance(bpm, bool)
+        or not isinstance(bpm, (int, float))
+        or not math.isfinite(bpm)
+        or not 20 <= bpm <= 400
+    ):
+        raise ValueError("bpm must be finite and within 20..400")
+    if not isinstance(beat_offset_seconds, (int, float)) or not math.isfinite(beat_offset_seconds):
+        raise ValueError("beat_offset_seconds must be finite")
 
 
 def analyze_rich(
-    path: str, *, max_seconds: float | None = None, offset_seconds: float = 0.0
+    path: str,
+    *,
+    max_seconds: float | None = None,
+    offset_seconds: float = 0.0,
+    bpm: float | None = None,
+    beat_offset_seconds: float = 0.0,
+    frames: tuple[Any, int] | None = None,
 ) -> dict[str, Any]:
-    """Spectral, rhythmic, tonal, loudness and stereo features via numpy/librosa.
+    """Spectral, rhythmic, tonal, loudness and stereo features via numpy/scipy/librosa.
 
     Returns ``{"rich_available": False}`` if the optional deps are missing so
     the caller can merge it in unconditionally. ``max_seconds`` trims analysis
-    to the first N seconds (see :func:`analyze_basic`). LUFS additionally needs
-    ``pyloudnorm``; without it the loudness field degrades gracefully.
+    to the first N seconds (see :func:`analyze_basic`). The file is decoded
+    with soundfile, so AIFF and FLAC work as well as WAV. A file this tier
+    cannot decode gives ``rich_error`` instead of failing the basic tier.
+
+    ``bpm`` (the song tempo) enables the ``groove`` section (swing, timing
+    spread, kick grid offset) and ``chords_per_bar``; ``beat_offset_seconds``
+    is the time of a downbeat from the start of the analysed window (0 for a
+    beat-locked capture). ``frames`` passes already-decoded ``(samples, sr)``
+    to skip a second read.
     """
     if not RICH_AVAILABLE:
         return {"rich_available": False}
+    _validate_bpm(bpm, beat_offset_seconds)
 
     import librosa
     import numpy as np
 
-    # Load stereo (keeps channels for width/LUFS); derive mono for the rest.
-    load_duration = max_seconds if (max_seconds and max_seconds > 0) else None
-    y_stereo, sr = librosa.load(
-        path, sr=None, mono=False, duration=load_duration, offset=offset_seconds
-    )
-    y = y_stereo if y_stereo.ndim == 1 else y_stereo.mean(axis=0)
-    if y.size == 0:
-        return {"rich_available": True, "error": "empty audio"}
+    from . import groove, spectrum, stereo, tonal
+    from .loading import load_audio
 
-    def f(x: Any) -> float:
-        return float(np.asarray(x).mean())
+    if frames is None:
+        try:
+            frames = load_audio(path, *_window(offset_seconds, max_seconds))
+        except ValueError as e:
+            return {"rich_available": True, "rich_error": str(e)}
+    x, sr = frames
+    # librosa's layout: (channels, samples), or 1-D for mono.
+    y_stereo = x[:, 0] if x.shape[1] == 1 else x.T
+    y = x.mean(axis=1)
+    if y.size == 0:
+        return {"rich_available": True, "rich_error": "empty audio"}
+
+    def f(v: Any) -> float:
+        return float(np.asarray(v).mean())
 
     stft = np.abs(librosa.stft(y))
     centroid = f(librosa.feature.spectral_centroid(S=stft, sr=sr))
@@ -343,9 +436,6 @@ def analyze_rich(
 
     chroma_mean = librosa.feature.chroma_cqt(y=y, sr=sr).mean(axis=1)
 
-    # pyloudnorm wants (samples,) mono or (samples, channels).
-    data_for_lufs = y if y_stereo.ndim == 1 else y_stereo.T
-
     result: dict[str, Any] = {
         "rich_available": True,
         "spectral_centroid_hz": centroid,
@@ -362,10 +452,51 @@ def analyze_rich(
         # directly instead of re-guessing with Live's transient sensitivity.
         "onset_times_s": [round(float(t), 4) for t in onset_times],
     }
+    # Octave bands (31.5 Hz-16 kHz, relative to the 20 Hz-20 kHz total) and the
+    # PSD slope in dB/octave: one brightness number that, unlike the centroid,
+    # is not dragged around by a single loud element.
+    result.update(spectrum.analyze_spectrum(y, sr))
     result.update(_estimate_key(chroma_mean, np))
+    result.update(tonal.analyze_tonal(y, sr, bpm, beat_offset_seconds))
     result.update(_stereo_metrics(y_stereo, np))
-    result.update(_loudness_lufs(data_for_lufs, int(sr), np))
+    if x.shape[1] >= 2:
+        result.update(stereo.analyze_stereo(x[:, :2], sr))
+    result.update(_loudness(x, int(sr)))
+    if bpm:
+        result["groove"] = groove.analyze_groove(y, sr, float(bpm), float(beat_offset_seconds))
     return result
+
+
+def build_warnings(result: dict[str, Any]) -> list[str]:
+    """Plain-language red flags for one :func:`analyze` result (ported from upstream).
+
+    True peak above the streaming ceiling, a crest factor that says the
+    material is heavily limited, and a low end that will not survive mono.
+    """
+    out: list[str] = []
+    integrated = result.get("lufs_integrated")
+    tp = result.get("true_peak_dbtp")
+    if isinstance(tp, (int, float)):
+        # Loud masters lose more to lossy encoding, hence the stricter ceiling.
+        loud_master = isinstance(integrated, (int, float)) and integrated > -14.0
+        limit = -2.0 if loud_master else -1.0
+        if tp > limit:
+            why = " (the safe ceiling for masters louder than -14 LUFS)" if loud_master else ""
+            out.append(
+                f"True peak {tp:+.1f} dBTP is above {limit:.0f} dBTP{why}: risk of "
+                "inter-sample clipping after encoding; lower the limiter ceiling."
+            )
+    crest = result.get("crest_factor_db")
+    if isinstance(crest, (int, float)) and not result.get("silent") and crest < 6.0:
+        out.append(f"Heavily limited, little transient punch (crest factor {crest:.1f} dB).")
+    low = (result.get("stereo_bands") or {}).get("low") or {}
+    low_corr = low.get("correlation")
+    if isinstance(low_corr, (int, float)) and low_corr < 0.5:
+        out.append(
+            f"Low end has phase/stereo problems (correlation {low_corr:.2f} below 150 Hz): "
+            "make bass and kick mono below ~120 Hz (Utility Bass Mono)."
+        )
+    return out
 
 
 def analyze(
@@ -374,17 +505,49 @@ def analyze(
     rich: bool = True,
     max_seconds: float | None = None,
     offset_seconds: float = 0.0,
+    bpm: float | None = None,
+    beat_offset_seconds: float = 0.0,
 ) -> dict[str, Any]:
     """Full analysis: always the basic tier, plus the rich tier when available.
 
     ``max_seconds`` trims both tiers to the first N seconds so a capture's
-    realtime-recording overshoot doesn't skew the measurements.
+    realtime-recording overshoot doesn't skew the measurements. ``bpm`` and
+    ``beat_offset_seconds`` enable the tempo-grid features (see
+    :func:`analyze_rich`). The result always carries a ``warnings`` list.
     """
+    _validate_bpm(bpm, beat_offset_seconds)
     result = analyze_basic(path, max_seconds=max_seconds, offset_seconds=offset_seconds)
+    frames: tuple[Any, int] | None = None
     if "error" in result:
-        return result
+        # The stdlib reader only does PCM WAV. With soundfile installed, decode
+        # anything libsndfile reads (AIFF from Live's library, FLAC, float WAV).
+        if not SOUNDFILE_AVAILABLE:
+            return result
+        from .loading import bit_depth, load_audio
+
+        try:
+            frames = load_audio(path, *_window(offset_seconds, max_seconds))
+        except ValueError as e:
+            return {"error": str(e), "path": path}
+        result = _basic_from_frames(
+            frames[0],
+            frames[1],
+            path,
+            offset_seconds=offset_seconds,
+            bit_depth=bit_depth(path),
+        )
     if rich:
-        result.update(analyze_rich(path, max_seconds=max_seconds, offset_seconds=offset_seconds))
+        result.update(
+            analyze_rich(
+                path,
+                max_seconds=max_seconds,
+                offset_seconds=offset_seconds,
+                bpm=bpm,
+                beat_offset_seconds=beat_offset_seconds,
+                frames=frames,
+            )
+        )
+    result["warnings"] = build_warnings(result)
     return result
 
 
@@ -405,6 +568,11 @@ _KEY_CONFIDENCE_FLOOR = 0.7
 # sweep moved it ~6% — so 2% sits ~25x above the noise floor and still catches
 # a real automation move.
 _NOTABLE_CENTROID_RATIO = 0.02
+
+
+# A spectral tilt change smaller than this is not reported in the summary (the
+# upstream ears package uses the same threshold).
+_NOTABLE_TILT_DB_PER_OCT = 0.5
 
 
 def _both_confident(conf_a: Any, conf_b: Any) -> bool:
@@ -478,7 +646,15 @@ def compare_analyses(
     # gain_match_db is the practical takeaway: turn B by this much to match A.
     rms_delta = float(b.get("rms_dbfs", 0.0)) - float(a.get("rms_dbfs", 0.0))
     level: dict[str, Any] = {"gain_match_db": round(-rms_delta, 2)}
-    for key in ("peak_dbfs", "rms_dbfs", "crest_factor_db", "lufs_integrated"):
+    for key in (
+        "peak_dbfs",
+        "rms_dbfs",
+        "crest_factor_db",
+        "lufs_integrated",
+        "lufs_short_term_max",
+        "loudness_range_lu",
+        "true_peak_dbtp",
+    ):
         cmped = _cmp(a, b, key)
         if cmped is not None:
             level[key] = cmped
@@ -508,6 +684,7 @@ def compare_analyses(
         ("spectral_rolloff_hz", 1),
         ("spectral_bandwidth_hz", 1),
         ("spectral_flatness", 4),
+        ("tilt_db_per_oct", 2),
     ):
         cmped = _cmp(a, b, key, ndigits=nd)
         if cmped is not None:
@@ -517,10 +694,17 @@ def compare_analyses(
 
     # ── Stereo, rhythm, tonality ─────────────────────────────────────────────
     stereo: dict[str, Any] = {}
-    for key in ("stereo_width", "stereo_correlation"):
+    for key in ("stereo_width", "stereo_correlation", "stereo_width_db"):
         cmped = _cmp(a, b, key, ndigits=3)
         if cmped is not None:
             stereo[key] = cmped
+    # Per-band width (side-vs-mid energy, dB) from the ported stereo analysis.
+    sb_a, sb_b = a.get("stereo_bands"), b.get("stereo_bands")
+    if isinstance(sb_a, dict) and isinstance(sb_b, dict):
+        for band in ("low", "mid", "high"):
+            cmped = _cmp(sb_a.get(band) or {}, sb_b.get(band) or {}, "width_db")
+            if cmped is not None:
+                stereo[f"{band}_width_db"] = cmped
     if stereo:
         out["stereo"] = stereo
 
@@ -561,6 +745,8 @@ def compare_analyses(
     corr_b = b.get("stereo_correlation")
     if isinstance(corr_b, (int, float)) and corr_b < 0:
         flags.append(f"{label_b} has negative L/R correlation — possible phase problem")
+    if a.get("low_end_mono_compatible") is True and b.get("low_end_mono_compatible") is False:
+        flags.append(f"{label_b} low end (<150 Hz) is no longer mono-compatible")
     if flags:
         out["flags"] = flags
 
@@ -609,6 +795,16 @@ def _summarize(cmp_result: dict[str, Any], label_a: str, label_b: str) -> list[s
                 f"{label_b} is {word}: spectral centroid "
                 f"{centroid['a']:.0f} -> {centroid['b']:.0f} Hz ({ratio:+.0%})"
             )
+
+    # Tilt catches a broad darker/brighter shift as a slope, independent of
+    # where the centroid lands.
+    tilt = cmp_result.get("spectral", {}).get("tilt_db_per_oct")
+    if tilt and abs(tilt["delta"]) >= _NOTABLE_TILT_DB_PER_OCT:
+        word = "brighter" if tilt["delta"] > 0 else "darker"
+        lines.append(
+            f"{label_b} tilts {abs(tilt['delta']):.1f} dB/oct {word} "
+            f"({tilt['a']:.1f} -> {tilt['b']:.1f} dB/oct)"
+        )
 
     crest = level.get("crest_factor_db")
     if crest and abs(crest["delta"]) >= _NOTABLE_DB:
