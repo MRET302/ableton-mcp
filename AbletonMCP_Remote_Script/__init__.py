@@ -27,7 +27,7 @@ _Command = namedtuple("_Command", ["func", "mutates", "timeout"])
 # Bumped whenever the command set changes. Exposed via get_capabilities so a
 # client can detect when the installed Remote Script is older than the MCP
 # server's tool list (reinstall the Remote Script after updating).
-REMOTE_SCRIPT_VERSION = "2.10.0"
+REMOTE_SCRIPT_VERSION = "2.10.1"
 
 # Constants for socket communication
 DEFAULT_PORT = 9877
@@ -2898,8 +2898,18 @@ class AbletonMCP(ControlSurface):
             "current_output": track.output_routing_type.display_name,
             "available_inputs": [rt.display_name for rt in track.available_input_routing_types],
             "available_outputs": [rt.display_name for rt in track.available_output_routing_types],
-            "monitoring_state": track.current_monitoring_state,
+            # A group track has no monitoring state: Live raises on the read
+            # (with a message about Main and Return tracks).
+            "monitoring_state": self._safe_monitoring_state(track),
+            "is_group": bool(getattr(track, "is_foldable", False)),
         }
+
+    @staticmethod
+    def _safe_monitoring_state(track):
+        try:
+            return track.current_monitoring_state
+        except (AttributeError, RuntimeError):
+            return None
 
     def _set_track_input_routing(self, track_index, routing_name):
         track = self._get_track(track_index)
@@ -2919,6 +2929,10 @@ class AbletonMCP(ControlSurface):
 
     def _set_track_monitoring(self, track_index, state):
         track = self._get_track(track_index)
+        if getattr(track, "is_foldable", False):
+            raise ValueError(
+                "Track %d is a group track; group tracks have no monitoring state" % track_index
+            )
         track.current_monitoring_state = int(state)
         return {"track_index": track_index, "monitoring_state": track.current_monitoring_state}
 

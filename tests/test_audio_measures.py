@@ -336,6 +336,17 @@ def test_swing_is_immune_to_render_latency():
     assert hb["swing_percent_raw_grid"] == pytest.approx(58.0 + 12.0 / 250.0 * 100.0, abs=2.0)
 
 
+def test_too_few_off_sixteenths_give_no_swing():
+    # Live run, 2026-11-29: straight hats with one stray off-16th reported 26.7 % swing.
+    s16 = 60.0 / 120.0 / 4.0
+    times = np.array([k * 2 * s16 for k in range(16)] + [5 * s16 - 0.03])
+    stats = gv.grid_stats(times, 120.0, 0.0)
+    assert stats["off16_count"] == 1
+    assert stats["swing_percent"] is None
+    assert stats["swing_percent_raw_grid"] is None
+    assert stats["timing_spread_ms"] is not None  # the rest is still measured
+
+
 def test_kick_grid_offset():
     g = gv.analyze_groove(kick_track(), SR, 120.0)
     assert g["low_band"]["onsets"] == pytest.approx(64, abs=2)

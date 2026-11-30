@@ -985,6 +985,36 @@ def test_master_and_return_mixer(surface):
 # ── Routing / grouping ────────────────────────────────────────────────────────
 
 
+class _GroupTrack(_Track):
+    """Live raises on a group track's monitoring state, with a misleading message."""
+
+    @property
+    def current_monitoring_state(self):
+        raise RuntimeError("Main and Return Tracks have no monitoring state!")
+
+    @current_monitoring_state.setter
+    def current_monitoring_state(self, value):
+        if hasattr(self, "fold_state"):  # constructed; _Track.__init__ sets it first
+            raise RuntimeError("Main and Return Tracks have no monitoring state!")
+
+
+def test_routing_of_a_group_track(surface):
+    group = _GroupTrack("Group")
+    group.is_foldable = True
+    surface._song.tracks[0] = group
+
+    info = surface._process_command({"type": "get_track_routing", "params": {"track_index": 0}})
+    bad = surface._process_command(
+        {"type": "set_track_monitoring", "params": {"track_index": 0, "state": 0}}
+    )
+
+    assert info["status"] == "success", info
+    assert info["result"]["monitoring_state"] is None
+    assert info["result"]["is_group"] is True
+    assert bad["status"] == "error"
+    assert "group track" in bad["message"]
+
+
 def test_track_routing(surface):
     info = surface._process_command({"type": "get_track_routing", "params": {"track_index": 0}})
     assert info["status"] == "success"

@@ -379,14 +379,16 @@ def load_instrument_or_effect(
             {"track_index": track_index, "item_uri": uri, **device_address(track_type)},
         )
 
-        # Check if the instrument was loaded successfully
+        target = {"master": "the master track", "return": f"return track {track_index}"}.get(
+            track_type, f"track {track_index}"
+        )
         if result.get("loaded", False):
             new_devices = result.get("new_devices", [])
             if new_devices:
-                return f"Loaded instrument with URI '{uri}' on track {track_index}. New devices: {', '.join(new_devices)}"
+                return f"Loaded instrument with URI '{uri}' on {target}. New devices: {', '.join(new_devices)}"
             else:
                 devices = result.get("devices_after", [])
-                return f"Loaded instrument with URI '{uri}' on track {track_index}. Devices on track: {', '.join(devices)}"
+                return f"Loaded instrument with URI '{uri}' on {target}. Devices on the track: {', '.join(devices)}"
         else:
             return f"Failed to load instrument with URI '{uri}'"
     except Exception as e:

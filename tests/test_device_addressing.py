@@ -256,6 +256,17 @@ def test_device_tools_forward_track_type_and_path(sent):
     assert sent[2][1]["track_type"] == "master"
 
 
+def test_load_message_names_the_master(monkeypatch):
+    monkeypatch.setattr(
+        devices, "send", lambda *_a, **_k: {"loaded": True, "new_devices": ["Limiter"]}
+    )
+
+    msg = devices.load_instrument_or_effect(None, 0, "q:lim", track_type="master")
+
+    assert "on the master track" in msg
+    assert "track 0" not in msg
+
+
 def test_by_name_lookup_reads_parameters_from_the_same_address(sent):
     devices.set_device_parameter_by_name(None, 0, 0, "gain", 0.2, track_type="master")
 

@@ -41,7 +41,8 @@ off-16ths swung up to about 72 %.
   inside each 8th pair: 50 is straight, 58 a typical MPC/Ableton swing. It
   is immune to render latency and to a downbeat guessed a few ms off.
   ``swing_percent_raw_grid`` is the same formula against the unanchored
-  supplied grid.
+  supplied grid. Both are null with fewer than ``MIN_SWING_ONSETS``
+  off-16ths: there is nothing to measure swing from.
 * ``timing_spread_ms``: pooled standard deviation of on- and off-16th
   offsets around their own means. It measures looseness independently of
   swing.
@@ -64,6 +65,7 @@ HIGH_BAND_HZ = 5000.0
 GRID_TOLERANCE_16THS = 0.45
 MIN_ONSET_GAP_S = 0.045
 MIN_ANCHOR_ONSETS = 3  # on-16ths needed before swing is measured relative to them
+MIN_SWING_ONSETS = 3  # off-16ths needed before swing is reported at all
 
 _LOG_GAIN = 1000.0
 _NOVELTY_FLOOR = 0.02  # mean per-bin log increase; below this a band counts as silent
@@ -210,7 +212,9 @@ def grid_stats(times_s: np.ndarray, bpm: float, beat_offset_s: float) -> dict:
         spread = math.sqrt(ss / (on.size + off.size))
     eighth_ms = 2.0 * s16 * 1000.0
     swing = swing_raw = None
-    if off.size:
+    # One stray off-16th (a flam, a detection artefact on straight hats) used
+    # to come back as a confident 27 % or 70 % swing. Below this, say nothing.
+    if off.size >= MIN_SWING_ONSETS:
         swing_raw = 50.0 + float(np.mean(off)) / eighth_ms * 100.0
         # Anchor the straight grid on this band's own on-16ths when there are enough of them.
         anchor = float(np.mean(on)) if on.size >= MIN_ANCHOR_ONSETS else 0.0
