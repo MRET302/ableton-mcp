@@ -547,3 +547,28 @@ def test_handle_client_skips_parsing_chunks_that_cannot_complete_a_request(surfa
 
     assert [r["status"] for r in client.sent] == ["success"]
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize("cut", range(1, 6))
+def test_parse_request_waits_for_a_unicode_escape_split_across_reads(cut):
+    # Live run, 2026-11-29: an 8 KB recv boundary fell inside "ñ" and the
+    # partial escape was reported as malformed JSON instead of incomplete.
+    data = json.dumps({"type": "set_track_name", "params": {"name": "ñ" * 10}}).encode()
+    at = data.index(b"\\u") + cut
+    assert remote._parse_request(data[:at]) is None
+    assert remote._parse_request(data)["params"]["name"] == "ñ" * 10
+
+
+@pytest.mark.parametrize("cut", range(1, 6))
+def test_parse_response_waits_for_a_unicode_escape_split_across_reads(cut):
+    from MCP_Server.connection import _parse_response
+
+    data = json.dumps({"status": "success", "result": {"name": "ñ" * 10}}).encode()
+    at = data.index(b"\\u") + cut
+    assert _parse_response(data[:at]) is None
+    assert _parse_response(data) == json.loads(data)
+
+
+def test_a_bad_unicode_escape_mid_buffer_is_still_malformed():
+    with pytest.raises(ValueError):
+        remote._parse_request(b'{"name": "\\u00zz rest of the request"}')

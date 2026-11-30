@@ -64,7 +64,13 @@ def _parse_response(data: bytes) -> dict[str, Any] | None:
     try:
         response = json.loads(text)
     except json.JSONDecodeError as e:
-        if e.msg.startswith("Unterminated string") or e.pos >= len(text.rstrip()):
+        if (
+            e.msg.startswith("Unterminated string")
+            or e.pos >= len(text.rstrip())
+            # A "\uXXXX" escape cut off by the end of a read. Live escapes all
+            # non-ASCII, so a long name crossing an 8 KB boundary hit this.
+            or (e.msg.startswith("Invalid \\uXXXX escape") and e.pos >= len(text) - 6)
+        ):
             return None
         raise AbletonTransportError(f"Invalid response from Ableton: {e}") from e
     if not isinstance(response, dict):

@@ -27,7 +27,7 @@ _Command = namedtuple("_Command", ["func", "mutates", "timeout"])
 # Bumped whenever the command set changes. Exposed via get_capabilities so a
 # client can detect when the installed Remote Script is older than the MCP
 # server's tool list (reinstall the Remote Script after updating).
-REMOTE_SCRIPT_VERSION = "2.10.2"
+REMOTE_SCRIPT_VERSION = "2.10.3"
 
 # Constants for socket communication
 DEFAULT_PORT = 9877
@@ -111,7 +111,12 @@ def _parse_request(buffer):
     except ValueError as e:
         msg = getattr(e, "msg", "")
         pos = getattr(e, "pos", 0)
-        if msg.startswith("Unterminated string") or pos >= len(text.rstrip()):
+        if (
+            msg.startswith("Unterminated string")
+            or pos >= len(text.rstrip())
+            # A "\uXXXX" escape cut off by the end of a read.
+            or (msg.startswith("Invalid \\uXXXX escape") and pos >= len(text) - 6)
+        ):
             return None
         raise ValueError("Malformed request JSON: " + str(e))
     if not isinstance(command, dict):
