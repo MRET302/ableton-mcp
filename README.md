@@ -110,6 +110,17 @@ uv run --directory /path/to/ableton-mcp ableton-mcp
 
 Run only one MCP server instance at a time (one client), not several.
 
+If the client times out connecting on macOS, check
+`log show --last 5m --predicate 'eventMessage CONTAINS "ableton-mcp"'` for
+`Security policy would not allow process`. macOS can refuse to run the
+`.venv/bin/ableton-mcp` launcher after `uv sync` rewrites it, and the process
+hangs without logging anything. Starting the module through the venv's Python
+avoids the launcher entirely:
+
+```bash
+claude mcp add AbletonMCP -- /path/to/ableton-mcp/.venv/bin/python -m MCP_Server.server
+```
+
 ### Checking both halves
 
 Call the `get_capabilities` tool first. It reports the Remote Script version
