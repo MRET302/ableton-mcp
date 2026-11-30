@@ -27,7 +27,7 @@ _Command = namedtuple("_Command", ["func", "mutates", "timeout"])
 # Bumped whenever the command set changes. Exposed via get_capabilities so a
 # client can detect when the installed Remote Script is older than the MCP
 # server's tool list (reinstall the Remote Script after updating).
-REMOTE_SCRIPT_VERSION = "2.10.1"
+REMOTE_SCRIPT_VERSION = "2.10.2"
 
 # Constants for socket communication
 DEFAULT_PORT = 9877
@@ -117,6 +117,20 @@ def _parse_request(buffer):
     if not isinstance(command, dict):
         raise TypeError("Request must be a JSON object")
     return command
+
+
+def _may_be_complete(buffer, chunk):
+    """Whether parsing ``buffer`` (which ends with ``chunk``) is worth trying.
+
+    Parsing on every chunk re-decodes and re-scans everything received so far,
+    which is quadratic for a large request. A complete request is a JSON object
+    and so ends in "}", so only a chunk ending that way can complete it. Bytes
+    that cannot start an object, and an oversized buffer, are parsed at once so
+    they are still rejected immediately.
+    """
+    if len(buffer) > MAX_REQUEST_BYTES or chunk.rstrip()[-1:] == b"}":
+        return True
+    return bytes(buffer[:64]).lstrip()[:1] not in (b"{", b"")
 
 
 def create_instance(c_instance):
@@ -238,7 +252,7 @@ class AbletonMCP(ControlSurface):
         client.settimeout(None)  # No timeout for client socket
         # Raw bytes: a multi-byte UTF-8 character can straddle two recv() calls,
         # so nothing is decoded until a whole JSON document has arrived.
-        buffer = b""
+        buffer = bytearray()
 
         try:
             while self.running:
@@ -247,6 +261,8 @@ class AbletonMCP(ControlSurface):
                     self.log_message("Client disconnected")
                     break
                 buffer += data
+                if not _may_be_complete(buffer, data):
+                    continue
 
                 try:
                     command = _parse_request(buffer)
@@ -258,7 +274,7 @@ class AbletonMCP(ControlSurface):
                     break
                 if command is None:
                     continue  # incomplete, wait for more bytes
-                buffer = b""
+                buffer = bytearray()
 
                 self.log_message("Received command: " + str(command.get("type", "unknown")))
                 response = self._process_command(command)

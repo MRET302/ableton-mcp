@@ -22,14 +22,14 @@ from typing import Any
 import numpy as np
 from scipy import signal
 
-from .dsp import num
+from .dsp import FloatArray, num
 
 LOW_SPLIT_HZ = 150.0
 HIGH_SPLIT_HZ = 5000.0
 _WIDTH_FLOOR = 1e-10  # relative floor -> width clamps to +/-100 dB
 
 
-def correlation(left: np.ndarray, right: np.ndarray) -> float | None:
+def correlation(left: FloatArray, right: FloatArray) -> float | None:
     """Pearson correlation of L and R; ``None`` when either channel is silent."""
     lc = left - left.mean()
     rc = right - right.mean()
@@ -39,7 +39,7 @@ def correlation(left: np.ndarray, right: np.ndarray) -> float | None:
     return float(np.dot(lc, rc) / denom)
 
 
-def width_db(left: np.ndarray, right: np.ndarray) -> float | None:
+def width_db(left: FloatArray, right: FloatArray) -> float | None:
     """Side energy minus mid energy, in dB (clamped to +/-100)."""
     m = 0.5 * (left + right)
     s = 0.5 * (left - right)
@@ -51,7 +51,7 @@ def width_db(left: np.ndarray, right: np.ndarray) -> float | None:
     return float(10.0 * np.log10((es + floor) / (em + floor)))
 
 
-def analyze_stereo(x: np.ndarray, sr: float) -> dict[str, Any]:
+def analyze_stereo(x: FloatArray, sr: float) -> dict[str, Any]:
     """Per-band stereo metrics for a 2-channel ``(n, 2)`` signal.
 
     Returns ``stereo_width_db`` (broadband side-vs-mid energy), ``stereo_bands``
@@ -61,7 +61,7 @@ def analyze_stereo(x: np.ndarray, sr: float) -> dict[str, Any]:
     """
     left, right = x[:, 0], x[:, 1]
 
-    def band(y: np.ndarray, label: str) -> dict[str, Any]:
+    def band(y: FloatArray, label: str) -> dict[str, Any]:
         return {
             "range": label,
             "correlation": num(correlation(y[:, 0], y[:, 1]), 3),

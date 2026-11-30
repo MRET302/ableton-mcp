@@ -532,3 +532,18 @@ def test_set_time_signature_accepts_seven_eight(surface):
     )
 
     assert resp["result"] == {"numerator": 7, "denominator": 8}
+
+
+def test_handle_client_skips_parsing_chunks_that_cannot_complete_a_request(surface, monkeypatch):
+    calls = []
+    real = remote._parse_request
+    monkeypatch.setattr(remote, "_parse_request", lambda b: calls.append(1) or real(b))
+    data = json.dumps(
+        {"type": "set_track_name", "params": {"track_index": 0, "name": "x" * 20000}}
+    ).encode()
+    client = _ClientSocket([data[i : i + 100] for i in range(0, len(data), 100)])
+
+    surface._handle_client(client)
+
+    assert [r["status"] for r in client.sent] == ["success"]
+    assert len(calls) == 1

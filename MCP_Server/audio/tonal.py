@@ -35,12 +35,12 @@ mislabelled as a seventh chord. Note names use sharps.
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import Any, TypedDict
 
 import numpy as np
 from scipy import signal
 
-from .dsp import n_stft_frames, num, stft_chunks
+from .dsp import FloatArray, n_stft_frames, num, stft_chunks
 
 NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 KK_MAJOR = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88])
@@ -63,8 +63,9 @@ CHORD_QUALITIES: list[tuple[str, tuple[int, ...]]] = [
 ]
 
 
-def _chord_templates() -> tuple[np.ndarray, list[str]]:
-    rows, names = [], []
+def _chord_templates() -> tuple[FloatArray, list[str]]:
+    rows: list[FloatArray] = []
+    names: list[str] = []
     for suffix, intervals in CHORD_QUALITIES:
         base = np.zeros(12)
         for iv in intervals:
@@ -80,8 +81,8 @@ _TEMPLATES, _TEMPLATE_NAMES = _chord_templates()
 
 
 def frame_chroma(
-    x: np.ndarray, sr: float, n_fft: int = CHROMA_FFT
-) -> tuple[np.ndarray, np.ndarray]:
+    x: FloatArray, sr: float, n_fft: int = CHROMA_FFT
+) -> tuple[FloatArray, FloatArray]:
     """Per-frame chroma, shape ``(n_frames, 12)`` (unnormalised), plus frame centre times."""
     hop = n_fft // 2
     window = np.asarray(signal.get_window("hann", n_fft))
@@ -126,11 +127,17 @@ def frame_chroma(
     return chroma, times
 
 
-def key_candidates(chroma: np.ndarray, top: int = 3) -> list[dict]:
+class KeyCandidate(TypedDict):
+    key: str
+    mode: str
+    score: float | None
+
+
+def key_candidates(chroma: FloatArray, top: int = 3) -> list[KeyCandidate]:
     """Top keys by Pearson correlation of chroma with rotated KK profiles."""
     if not np.any(chroma > 0) or np.allclose(chroma, chroma[0]):
         return []
-    results = []
+    results: list[tuple[float, str, str]] = []
     for mode, profile in (("major", KK_MAJOR), ("minor", KK_MINOR)):
         for tonic in range(12):
             r = float(np.corrcoef(chroma, np.roll(profile, tonic))[0, 1])
@@ -139,7 +146,7 @@ def key_candidates(chroma: np.ndarray, top: int = 3) -> list[dict]:
     return [{"key": k, "mode": m, "score": num(r, 3)} for r, k, m in results[:top]]
 
 
-def best_chord(chroma: np.ndarray) -> tuple[str | None, float]:
+def best_chord(chroma: FloatArray) -> tuple[str | None, float]:
     """Best chord template for a 12-bin chroma: ``(name, cosine similarity)``."""
     c = chroma - chroma.min()
     norm = float(np.linalg.norm(c))
@@ -151,7 +158,7 @@ def best_chord(chroma: np.ndarray) -> tuple[str | None, float]:
 
 
 def analyze_tonal(
-    mid: np.ndarray, sr: float, bpm: float | None = None, beat_offset_s: float = 0.0
+    mid: FloatArray, sr: float, bpm: float | None = None, beat_offset_s: float = 0.0
 ) -> dict[str, Any]:
     """Top-3 ``key_candidates``, plus ``chords_per_bar`` (4/4 bars) when ``bpm`` is known."""
     frames, times = frame_chroma(mid, sr)

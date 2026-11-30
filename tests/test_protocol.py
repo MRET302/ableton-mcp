@@ -168,3 +168,30 @@ def test_live_rejection_keeps_the_socket_and_is_not_called_a_comms_error():
     assert "Communication error" not in str(excinfo.value)
     assert "Filter Cutoff" in str(excinfo.value)
     assert conn.sock is sock, "a healthy socket was discarded over a validation error"
+
+
+def test_receive_parses_only_chunks_that_can_complete_the_response(monkeypatch):
+    # Parsing everything received so far after every chunk was quadratic in
+    # response size; only a chunk ending in "}" can complete a JSON object.
+    from MCP_Server import connection
+
+    calls = []
+    real = connection._parse_response
+    monkeypatch.setattr(connection, "_parse_response", lambda d: calls.append(1) or real(d))
+    body = json.dumps({"status": "success", "result": {"notes": list(range(5000))}}).encode()
+    chunks = [body[i : i + 64] for i in range(0, len(body), 64)]
+    sock = FakeSocket(chunks)
+
+    data = AbletonConnection(host="h", port=1).receive_full_response(sock)
+
+    assert json.loads(data) == json.loads(body)
+    assert len(chunks) > 300
+    assert len(calls) <= 2
+
+
+def test_receive_is_not_fooled_by_a_chunk_ending_in_an_inner_brace():
+    sock = FakeSocket([b'{"status":"success","result":{"a":1}', b"}"])
+
+    data = AbletonConnection(host="h", port=1).receive_full_response(sock)
+
+    assert json.loads(data) == {"status": "success", "result": {"a": 1}}

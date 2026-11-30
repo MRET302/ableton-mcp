@@ -27,7 +27,7 @@ from numpy.lib.stride_tricks import sliding_window_view
 from scipy import fft as sp_fft
 from scipy import signal
 
-from .dsp import EPS, next_pow2, num, power_db
+from .dsp import EPS, FloatArray, next_pow2, num, power_db
 
 # Ten octave bands on exact base-2 centres (1 kHz * 2^k), nominal labels.
 OCTAVE_BANDS: list[tuple[str, float]] = [
@@ -41,8 +41,8 @@ TOTAL_RANGE_HZ = (20.0, 20000.0)
 
 
 def welch_psd(
-    x: np.ndarray, sr: float, nperseg: int | None = None
-) -> tuple[np.ndarray, np.ndarray]:
+    x: FloatArray, sr: float, nperseg: int | None = None
+) -> tuple[FloatArray, FloatArray]:
     """One-sided Welch PSD (Hann window, 50 % overlap, per-segment mean removed).
 
     Segments are processed in batches, so memory stays bounded on long files.
@@ -64,13 +64,13 @@ def welch_psd(
         block = frames[s : s + 64]
         block = (block - block.mean(axis=1, keepdims=True)) * window
         acc += np.sum(np.abs(np.asarray(sp_fft.rfft(block, axis=1))) ** 2, axis=0)
-    psd = acc / (frames.shape[0] * sr * np.sum(window**2))
+    psd: FloatArray = acc / (frames.shape[0] * sr * np.sum(window**2))
     psd[1:-1] *= 2.0  # one-sided
-    freqs = np.arange(psd.size) * sr / nperseg
+    freqs: FloatArray = np.arange(psd.size) * sr / nperseg
     return freqs, psd
 
 
-def _overlap_weights(freqs: np.ndarray, lo: float, hi: float) -> np.ndarray:
+def _overlap_weights(freqs: FloatArray, lo: float, hi: float) -> FloatArray:
     """Fraction of each PSD bin (bin k spans f_k +/- df/2) that lies inside [lo, hi)."""
     df = freqs[1] - freqs[0]
     left = np.maximum(freqs - df / 2.0, lo)
@@ -78,11 +78,11 @@ def _overlap_weights(freqs: np.ndarray, lo: float, hi: float) -> np.ndarray:
     return np.clip((right - left) / df, 0.0, 1.0)
 
 
-def band_energy(freqs: np.ndarray, psd: np.ndarray, lo: float, hi: float) -> float:
+def band_energy(freqs: FloatArray, psd: FloatArray, lo: float, hi: float) -> float:
     return float(np.sum(psd * _overlap_weights(freqs, lo, hi)))
 
 
-def analyze_spectrum(mid: np.ndarray, sr: float) -> dict[str, Any]:
+def analyze_spectrum(mid: FloatArray, sr: float) -> dict[str, Any]:
     """Octave bands and spectral tilt of a mono (mid) signal.
 
     See the module docstring for conventions. Returns ``octave_bands`` (label ->

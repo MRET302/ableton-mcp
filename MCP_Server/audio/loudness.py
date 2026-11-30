@@ -28,7 +28,7 @@ import math
 import numpy as np
 from scipy import signal
 
-from .dsp import amp_db, num, power_db
+from .dsp import FloatArray, IntArray, amp_db, num, power_db
 
 # Published K-weighting prototype constants (see module docstring).
 _SHELF_F0 = 1681.974450955533
@@ -42,7 +42,7 @@ REL_GATE_LU = -10.0
 LRA_REL_GATE_LU = -20.0
 
 
-def k_weighting_sos(sr: float) -> np.ndarray:
+def k_weighting_sos(sr: float) -> FloatArray:
     """Second-order sections (shape (2, 6)) of the BS.1770 K-weighting filter."""
     # Stage 1: high shelf. Analog prototype H(s) = (Vh s^2 + Vb s/Q + 1)/(s^2 + s/Q + 1)
     # with s normalised to the pole frequency, then the bilinear transform with K = tan(pi f0/fs).
@@ -65,12 +65,12 @@ def k_weighting_sos(sr: float) -> np.ndarray:
     return np.array([shelf, highpass])
 
 
-def k_weight(x: np.ndarray, sr: float) -> np.ndarray:
+def k_weight(x: FloatArray, sr: float) -> FloatArray:
     """Apply K-weighting to every channel of an ``(n, channels)`` signal."""
     return np.asarray(signal.sosfilt(k_weighting_sos(sr), x, axis=0))
 
 
-def channel_weights(channels: int) -> np.ndarray:
+def channel_weights(channels: int) -> FloatArray:
     """BS.1770 channel gains: 1.0 for L/R/C/mono, 1.41 for 5.x surrounds."""
     g = np.ones(channels)
     if channels == 5:
@@ -78,7 +78,7 @@ def channel_weights(channels: int) -> np.ndarray:
     return g
 
 
-def _block_loudness(sq_cumsum: np.ndarray, weights: np.ndarray, block: int, hop: int) -> np.ndarray:
+def _block_loudness(sq_cumsum: FloatArray, weights: FloatArray, block: int, hop: int) -> FloatArray:
     """Loudness (LUFS) of every complete ``block``-sample window, ``hop`` apart.
 
     ``sq_cumsum`` is the cumulative sum of squared K-weighted samples with a
@@ -90,14 +90,14 @@ def _block_loudness(sq_cumsum: np.ndarray, weights: np.ndarray, block: int, hop:
         z = (sq_cumsum[n] - sq_cumsum[0]) / max(n, 1)
         z = z[None, :]
     else:
-        starts = np.arange(0, n - block + 1, hop)
+        starts: IntArray = np.arange(0, n - block + 1, hop)
         z = (sq_cumsum[starts + block] - sq_cumsum[starts]) / block
     power = np.maximum(z, 0.0) @ weights  # cumsum rounding can go a hair negative
     with np.errstate(divide="ignore"):
         return -0.691 + 10.0 * np.log10(power)
 
 
-def _gated_integrated(block_lufs: np.ndarray) -> float:
+def _gated_integrated(block_lufs: FloatArray) -> float:
     """BS.1770-4 two-stage gating over per-block loudness values."""
     above_abs = block_lufs[block_lufs > ABS_GATE_LUFS]
     if above_abs.size == 0:
@@ -110,7 +110,7 @@ def _gated_integrated(block_lufs: np.ndarray) -> float:
     return float(10.0 * np.log10(np.mean(10.0 ** (gated / 10.0))))
 
 
-def _loudness_range(short_term: np.ndarray) -> float | None:
+def _loudness_range(short_term: FloatArray) -> float | None:
     """EBU Tech 3342 LRA from short-term (3 s) loudness values."""
     st = short_term[short_term > ABS_GATE_LUFS]
     if st.size == 0:
@@ -122,13 +122,13 @@ def _loudness_range(short_term: np.ndarray) -> float | None:
     return float(np.percentile(st, 95) - np.percentile(st, 10))
 
 
-def _sq_cumsum(xk: np.ndarray) -> np.ndarray:
+def _sq_cumsum(xk: FloatArray) -> FloatArray:
     cs = np.zeros((xk.shape[0] + 1, xk.shape[1]))
     np.cumsum(np.square(xk), axis=0, out=cs[1:])
     return cs
 
 
-def integrated_loudness(x: np.ndarray, sr: float) -> float:
+def integrated_loudness(x: FloatArray, sr: float) -> float:
     """Gated integrated loudness in LUFS (``-inf`` for silence)."""
     x = np.asarray(x, dtype=np.float64)
     if x.ndim == 1:
@@ -138,7 +138,7 @@ def integrated_loudness(x: np.ndarray, sr: float) -> float:
     return _gated_integrated(blocks)
 
 
-def true_peak(x: np.ndarray, oversample: int = 4, chunk: int = 1 << 16) -> float:
+def true_peak(x: FloatArray, oversample: int = 4, chunk: int = 1 << 16) -> float:
     """Linear true-peak amplitude: max |sample| after ``oversample``x polyphase upsampling.
 
     Uses :func:`scipy.signal.resample_poly` on overlapping chunks (64-sample
@@ -163,7 +163,7 @@ def true_peak(x: np.ndarray, oversample: int = 4, chunk: int = 1 << 16) -> float
     return peak
 
 
-def measure(x: np.ndarray, sr: float) -> dict[str, float | None]:
+def measure(x: FloatArray, sr: float) -> dict[str, float | None]:
     """All loudness/level figures for ``x`` shaped ``(n, channels)``.
 
     Returns a JSON-ready dict (values rounded, ``None`` where undefined):

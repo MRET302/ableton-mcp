@@ -43,6 +43,9 @@ dev = [
     # PEP 561 stubs for Ableton's native `Live` module, so the Remote Script can
     # be type-checked outside Live. Pinned to a Live 12.x API snapshot.
     "ableton-live-stubs>=12.0",
+    # The ported BS.1770 / stereo / groove / tonal modules call scipy.signal and
+    # scipy.fft directly; without stubs every one of those calls is Unknown.
+    "scipy-stubs>=1.15.3.0",
 ]
 
 [build-system]

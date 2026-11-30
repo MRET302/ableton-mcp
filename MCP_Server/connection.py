@@ -13,7 +13,7 @@ import os
 import socket
 import time
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from .commands import MODIFYING_COMMANDS, CommandName
 from .provenance import remote_script_drift
@@ -69,7 +69,7 @@ def _parse_response(data: bytes) -> dict[str, Any] | None:
         raise AbletonTransportError(f"Invalid response from Ableton: {e}") from e
     if not isinstance(response, dict):
         raise AbletonTransportError("Response from Ableton is not a JSON object")
-    return response
+    return cast("dict[str, Any]", response)
 
 
 class AbletonError(Exception):
@@ -138,7 +138,7 @@ class AbletonConnection:
         audio import could be abandoned while Live was still working on it.
         None leaves whatever the caller already set on the socket.
         """
-        chunks = []
+        buffer = bytearray()
         if timeout is not None:
             sock.settimeout(timeout)
 
@@ -147,18 +147,19 @@ class AbletonConnection:
                 try:
                     chunk = sock.recv(buffer_size)
                     if not chunk:
-                        if not chunks:
+                        if not buffer:
                             raise AbletonTransportError(
                                 "Connection closed before receiving any data"
                             )
                         break
 
-                    chunks.append(chunk)
-
-                    data = b"".join(chunks)
-                    if _parse_response(data) is not None:
-                        logger.info(f"Received complete response ({len(data)} bytes)")
-                        return data
+                    buffer += chunk
+                    # A response is a JSON object, so only a chunk ending in
+                    # "}" can complete it. Parsing on every chunk re-scanned
+                    # everything received so far: quadratic in response size.
+                    if chunk.rstrip()[-1:] == b"}" and _parse_response(bytes(buffer)) is not None:
+                        logger.info(f"Received complete response ({len(buffer)} bytes)")
+                        return bytes(buffer)
                 except TimeoutError:
                     logger.warning("Socket timeout during chunked receive")
                     break
@@ -170,8 +171,8 @@ class AbletonConnection:
             raise
 
         # If we get here, we either timed out or broke out of the loop
-        if chunks:
-            data = b"".join(chunks)
+        if buffer:
+            data = bytes(buffer)
             logger.info(f"Returning data after receive completion ({len(data)} bytes)")
             if _parse_response(data) is None:
                 raise AbletonTransportError("Incomplete JSON response received")

@@ -10,11 +10,19 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, TypeAlias
 
 import numpy as np
+import numpy.typing as npt
 from numpy.lib.stride_tricks import sliding_window_view
 from scipy import fft as sp_fft
+
+# Concrete element types for array signatures. A bare ``FloatArray`` has an
+# unknown dtype, so everything computed from it (and every scipy call fed by
+# it) is Unknown to the type checker.
+FloatArray: TypeAlias = npt.NDArray[np.float64]
+IntArray: TypeAlias = npt.NDArray[np.intp]
+ComplexArray: TypeAlias = npt.NDArray[np.complex128]
 
 # Power floor used when converting to dB, so silence maps to a finite value.
 EPS = 1e-12
@@ -53,13 +61,13 @@ def next_pow2(n: float) -> int:
 
 
 def stft_chunks(
-    x: np.ndarray,
+    x: FloatArray,
     n_fft: int,
     hop: int,
-    window: np.ndarray,
+    window: FloatArray,
     center: bool = True,
     chunk_frames: int = 256,
-) -> Iterator[tuple[int, np.ndarray]]:
+) -> Iterator[tuple[int, ComplexArray]]:
     """Yield ``(first_frame_index, complex_spectra)`` for successive frame chunks.
 
     Frames are ``n_fft`` long, spaced ``hop`` samples apart. With

@@ -23,6 +23,8 @@ from typing import Any
 import numpy as np
 import soundfile as sf
 
+from .dsp import FloatArray
+
 MAX_SECONDS = 600
 # Ten minutes of 48 kHz stereo: ~460 MB as float64.
 MAX_SAMPLES = MAX_SECONDS * 48000 * 2
@@ -57,7 +59,7 @@ def load_audio(
     path: str | os.PathLike[str],
     start_s: float | None = None,
     end_s: float | None = None,
-) -> tuple[np.ndarray, int]:
+) -> tuple[FloatArray, int]:
     """Read an audio file (anything libsndfile reads: WAV, AIFF, FLAC, ...).
 
     Integer and float encodings are both returned as float64 in [-1, 1]

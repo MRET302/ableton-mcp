@@ -51,13 +51,14 @@ off-16ths swung up to about 72 %.
 from __future__ import annotations
 
 import math
+from typing import TypedDict
 
 import numpy as np
 from scipy import fft as sp_fft
 from scipy import signal
 from scipy.ndimage import uniform_filter1d
 
-from .dsp import n_stft_frames, next_pow2, num, stft_chunks
+from .dsp import FloatArray, IntArray, n_stft_frames, next_pow2, num, stft_chunks
 
 HOP_S = 0.005
 LOW_BAND_HZ = 150.0
@@ -76,8 +77,8 @@ def _hop(sr: float) -> int:
 
 
 def spectral_flux(
-    x: np.ndarray, sr: float, n_fft: int, hop: int, f_lo: float, f_hi: float
-) -> np.ndarray:
+    x: FloatArray, sr: float, n_fft: int, hop: int, f_lo: float, f_hi: float
+) -> FloatArray:
     """Log-magnitude spectral flux of ``x`` restricted to ``f_lo <= f < f_hi``.
 
     Frame ``i`` is centred at ``i * hop / sr`` seconds. Returns the mean
@@ -101,7 +102,7 @@ def spectral_flux(
     return novelty
 
 
-def pick_peaks(novelty: np.ndarray, fps: float) -> np.ndarray:
+def pick_peaks(novelty: FloatArray, fps: float) -> IntArray:
     """Frame indices of onset peaks in a novelty curve (empty if the band is silent)."""
     if novelty.size < 3:
         return np.zeros(0, dtype=int)
@@ -121,7 +122,7 @@ def pick_peaks(novelty: np.ndarray, fps: float) -> np.ndarray:
     return idx - 1
 
 
-def _hilbert_envelope(y: np.ndarray, sr: float, chunk: int = 1 << 18) -> np.ndarray:
+def _hilbert_envelope(y: FloatArray, sr: float, chunk: int = 1 << 18) -> FloatArray:
     """Amplitude envelope via the analytic signal, computed on overlapping chunks."""
     n = y.size
     pad = int(0.25 * sr)
@@ -135,7 +136,7 @@ def _hilbert_envelope(y: np.ndarray, sr: float, chunk: int = 1 << 18) -> np.ndar
     return env
 
 
-def band_envelope(x: np.ndarray, sr: float, band: str) -> np.ndarray:
+def band_envelope(x: FloatArray, sr: float, band: str) -> FloatArray:
     """Smoothed amplitude envelope of the low (<150 Hz) or high (>5 kHz) band, zero-phase."""
     if band == "low":
         sos = signal.butter(4, LOW_BAND_HZ, btype="low", fs=sr, output="sos")
@@ -149,7 +150,7 @@ def band_envelope(x: np.ndarray, sr: float, band: str) -> np.ndarray:
     return uniform_filter1d(env, size, mode="nearest") if size > 1 else env
 
 
-def refine_onsets(coarse_s: np.ndarray, env: np.ndarray, sr: float, n_fft: int) -> np.ndarray:
+def refine_onsets(coarse_s: FloatArray, env: FloatArray, sr: float, n_fft: int) -> FloatArray:
     """Re-time coarse onsets on a band envelope (half-rise point, see module docstring)."""
     if coarse_s.size == 0:
         return coarse_s
@@ -187,22 +188,58 @@ def refine_onsets(coarse_s: np.ndarray, env: np.ndarray, sr: float, n_fft: int) 
     return out[keep]
 
 
-def grid_stats(times_s: np.ndarray, bpm: float, beat_offset_s: float) -> dict:
-    """Offsets of onsets from a straight 16th grid, swing and spread (see module docstring)."""
+class GridStats(TypedDict):
+    onsets: int
+    on16_count: int
+    on16_mean_ms: float | None
+    on16_std_ms: float | None
+    off16_count: int
+    off16_mean_ms: float | None
+    off16_std_ms: float | None
+    swing_percent: float | None
+    swing_percent_raw_grid: float | None
+    timing_spread_ms: float | None
+
+
+class BandGroove(GridStats):
+    range: str
+
+
+class GrooveResult(TypedDict):
+    bpm: float | None
+    beat_offset_s: float | None
+    low_band: BandGroove
+    high_band: BandGroove
+    kick_grid_offset_ms: float | None
+
+
+def _grid_offsets(
+    times_s: FloatArray, bpm: float, beat_offset_s: float
+) -> tuple[FloatArray, FloatArray]:
+    """Each onset's offset (ms) from its nearest 16th, and that 16th's index.
+
+    Only onsets within ``GRID_TOLERANCE_16THS`` of a grid line are returned.
+    """
     s16 = 60.0 / bpm / 4.0
-    u = (np.asarray(times_s) - beat_offset_s) / s16
+    u = (np.asarray(times_s, dtype=np.float64) - beat_offset_s) / s16
     k = np.round(u)
-    dev_ms = (u - k) * s16 * 1000.0
     ok = np.abs(u - k) <= GRID_TOLERANCE_16THS
+    return (u - k)[ok] * s16 * 1000.0, k[ok]
+
+
+def _mean(v: FloatArray) -> float | None:
+    return float(np.mean(v)) if v.size else None
+
+
+def _std(v: FloatArray) -> float | None:
+    return float(np.std(v)) if v.size else None
+
+
+def grid_stats(times_s: FloatArray, bpm: float, beat_offset_s: float) -> GridStats:
+    """Offsets of onsets from a straight 16th grid, swing and spread (see module docstring)."""
+    dev_ms, k = _grid_offsets(times_s, bpm, beat_offset_s)
     parity = np.mod(k, 2)
-    on, off = dev_ms[ok & (parity == 0)], dev_ms[ok & (parity == 1)]
-    beat = dev_ms[ok & (np.mod(k, 4) == 0)]
-
-    def mean(v):
-        return float(np.mean(v)) if v.size else None
-
-    def std(v):
-        return float(np.std(v)) if v.size else None
+    on, off = dev_ms[parity == 0], dev_ms[parity == 1]
 
     spread = None
     if on.size + off.size:
@@ -210,7 +247,7 @@ def grid_stats(times_s: np.ndarray, bpm: float, beat_offset_s: float) -> dict:
             np.sum((off - off.mean()) ** 2) if off.size else 0.0
         )
         spread = math.sqrt(ss / (on.size + off.size))
-    eighth_ms = 2.0 * s16 * 1000.0
+    eighth_ms = 2.0 * (60.0 / bpm / 4.0) * 1000.0
     swing = swing_raw = None
     # One stray off-16th (a flam, a detection artefact on straight hats) used
     # to come back as a confident 27 % or 70 % swing. Below this, say nothing.
@@ -222,19 +259,24 @@ def grid_stats(times_s: np.ndarray, bpm: float, beat_offset_s: float) -> dict:
     return {
         "onsets": int(np.size(times_s)),
         "on16_count": int(on.size),
-        "on16_mean_ms": num(mean(on), 2),
-        "on16_std_ms": num(std(on), 2),
+        "on16_mean_ms": num(_mean(on), 2),
+        "on16_std_ms": num(_std(on), 2),
         "off16_count": int(off.size),
-        "off16_mean_ms": num(mean(off), 2),
-        "off16_std_ms": num(std(off), 2),
+        "off16_mean_ms": num(_mean(off), 2),
+        "off16_std_ms": num(_std(off), 2),
         "swing_percent": num(swing, 1),
         "swing_percent_raw_grid": num(swing_raw, 1),
         "timing_spread_ms": num(spread, 2),
-        "_beat_mean_ms": mean(beat),
     }
 
 
-def detect_band_onsets(mid: np.ndarray, sr: float, band: str) -> np.ndarray:
+def kick_beat_offset_ms(times_s: FloatArray, bpm: float, beat_offset_s: float) -> float | None:
+    """Mean offset (ms) of onsets that land on quarter-note beats, if any do."""
+    dev_ms, k = _grid_offsets(times_s, bpm, beat_offset_s)
+    return _mean(dev_ms[np.mod(k, 4) == 0])
+
+
+def detect_band_onsets(mid: FloatArray, sr: float, band: str) -> FloatArray:
     """Refined onset times (seconds) in the ``"low"`` or ``"high"`` band."""
     hop = _hop(sr)
     if band == "low":
@@ -250,21 +292,23 @@ def detect_band_onsets(mid: np.ndarray, sr: float, band: str) -> np.ndarray:
     return refine_onsets(coarse, band_envelope(mid, sr, band), sr, n_fft)
 
 
-def analyze_groove(mid: np.ndarray, sr: float, bpm: float, beat_offset_s: float = 0.0) -> dict:
+def analyze_groove(
+    mid: FloatArray, sr: float, bpm: float, beat_offset_s: float = 0.0
+) -> GrooveResult:
     """Groove against a known grid: swing, timing spread and kick offset per band."""
-    stats = {}
-    for band, label in (("low", "<150 Hz (kick/bass)"), ("high", ">5 kHz (hats/shakers)")):
-        st = grid_stats(detect_band_onsets(mid, sr, band), float(bpm), float(beat_offset_s))
-        st["range"] = label
-        stats[band] = st
-    beat_mean = stats["low"].pop("_beat_mean_ms")
-    stats["high"].pop("_beat_mean_ms")
-    if beat_mean is None:
-        beat_mean = stats["low"]["on16_mean_ms"]
+    bpm, beat_offset_s = float(bpm), float(beat_offset_s)
+    low_onsets = detect_band_onsets(mid, sr, "low")
+    high_onsets = detect_band_onsets(mid, sr, "high")
+    low: BandGroove = {**grid_stats(low_onsets, bpm, beat_offset_s), "range": "<150 Hz (kick/bass)"}
+    high: BandGroove = {
+        **grid_stats(high_onsets, bpm, beat_offset_s),
+        "range": ">5 kHz (hats/shakers)",
+    }
+    kick = kick_beat_offset_ms(low_onsets, bpm, beat_offset_s)
     return {
         "bpm": num(bpm, 3),
         "beat_offset_s": num(beat_offset_s, 4),
-        "low_band": stats["low"],
-        "high_band": stats["high"],
-        "kick_grid_offset_ms": num(beat_mean, 2),
+        "low_band": low,
+        "high_band": high,
+        "kick_grid_offset_ms": num(kick, 2) if kick is not None else low["on16_mean_ms"],
     }
