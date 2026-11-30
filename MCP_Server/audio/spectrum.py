@@ -61,7 +61,7 @@ def welch_psd(
     frames = sliding_window_view(x, nperseg)[::hop]
     acc = np.zeros(nperseg // 2 + 1)
     for s in range(0, frames.shape[0], 64):
-        block = frames[s : s + 64]
+        block: FloatArray = frames[s : s + 64]
         block = (block - block.mean(axis=1, keepdims=True)) * window
         acc += np.sum(np.abs(np.asarray(sp_fft.rfft(block, axis=1))) ** 2, axis=0)
     psd: FloatArray = acc / (frames.shape[0] * sr * np.sum(window**2))

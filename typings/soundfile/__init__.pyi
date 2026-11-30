@@ -2,12 +2,12 @@
 # uses. soundfile ships no type information; without this every value read
 # from a file is Unknown. Extend it when a new function is called.
 from os import PathLike
-from typing import Literal, TypeAlias
+from typing import Literal
 
 import numpy as np
 import numpy.typing as npt
 
-_File: TypeAlias = str | PathLike[str]
+type _File = str | PathLike[str]
 
 class _Info:
     samplerate: int

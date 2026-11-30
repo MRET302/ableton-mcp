@@ -47,7 +47,7 @@ collects telemetry. Run the server from a checkout.
 ### Prerequisites
 
 - Ableton Live 12 (10.1.13 or newer for the User Library install path)
-- [uv](https://docs.astral.sh/uv/getting-started/installation/) (`brew install uv` on macOS)
+- [uv](https://docs.astral.sh/uv/getting-started/installation/) (`brew install uv` on macOS). The server needs Python 3.12 or newer, which uv installs if missing. The Remote Script runs on Live's own Python (3.11 in Live 12), not yours.
 - [just](https://github.com/casey/just), for the install recipes
 - Optional: `uv sync --extra audio` for the rich listening tools (capture analysis, spectrograms)
 

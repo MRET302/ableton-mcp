@@ -27,18 +27,8 @@ This module is the single place those integers are named.
 
 from __future__ import annotations
 
-import sys
 from enum import Enum
-from typing import Any, TypeVar
-
-# `typing.Self` is 3.11+; this package supports 3.10, so fall back to the
-# backport there (already present via pydantic, as in schemas.py). Written as a
-# version check rather than try/except so type checkers resolve the right branch
-# for the configured Python version.
-if sys.version_info >= (3, 11):
-    from typing import Self
-else:
-    from typing_extensions import Self
+from typing import Any, Self
 
 
 class LiveEnum(str, Enum):
@@ -252,10 +242,7 @@ HIDEABLE_VIEWS = frozenset(
 )
 
 
-_E = TypeVar("_E", bound=Enum)
-
-
-def coerce(enum_cls: type[_E], value: Any) -> _E:
+def coerce[E: Enum](enum_cls: type[E], value: Any) -> E:
     """Return ``value`` as a member of ``enum_cls``, accepting a plain string.
 
     Tool functions annotate their parameters with these enums, and an MCP client

@@ -13,16 +13,9 @@ implementations in ``AbletonMCP_Remote_Script/__init__.py``.
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any, Literal, TypedDict
 
 from .commands import CommandName
-
-# Pydantic (pulled in via mcp) requires typing_extensions.TypedDict on
-# Python < 3.12 to build schemas from these types, so prefer it when available.
-try:
-    from typing_extensions import TypedDict
-except ImportError:  # pragma: no cover - fallback for 3.12+ without the backport
-    from typing import TypedDict
 
 # ── Wire protocol ─────────────────────────────────────────────────────────────
 

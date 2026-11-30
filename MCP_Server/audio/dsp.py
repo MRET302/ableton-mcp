@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterator
-from typing import Any, TypeAlias
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -20,9 +20,9 @@ from scipy import fft as sp_fft
 # Concrete element types for array signatures. A bare ``FloatArray`` has an
 # unknown dtype, so everything computed from it (and every scipy call fed by
 # it) is Unknown to the type checker.
-FloatArray: TypeAlias = npt.NDArray[np.float64]
-IntArray: TypeAlias = npt.NDArray[np.intp]
-ComplexArray: TypeAlias = npt.NDArray[np.complex128]
+type FloatArray = npt.NDArray[np.float64]
+type IntArray = npt.NDArray[np.intp]
+type ComplexArray = npt.NDArray[np.complex128]
 
 # Power floor used when converting to dB, so silence maps to a finite value.
 EPS = 1e-12

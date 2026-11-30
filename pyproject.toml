@@ -3,7 +3,7 @@ name = "ableton-mcp"
 version = "1.2.0"
 description = "Ableton Live integration through the Model Context Protocol"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 authors = [
     {name = "Siddharth Ahuja", email = "ahujasid@gmail.com"}
 ]
@@ -64,10 +64,13 @@ MCP_Server = ["py.typed"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
-# The Remote Script runs inside Ableton's embedded interpreter (Python 2.7 on
-# Live 10, 3.7+ on Live 11/12). It is a standalone file that cannot import from
-# this package, so it is linted with a relaxed rule set (see per-file-ignores).
+target-version = "py312"
+# The Remote Script runs inside Live's embedded interpreter, not this one: Live
+# 12 ships Python 3.11 (checked on 12.4.7 from its stdlib bytecode), so it is
+# held to 3.11 syntax here and in pyright. It is a standalone file that cannot
+# import from this package, so it is linted with a relaxed rule set (see
+# per-file-ignores).
+per-file-target-version = { "AbletonMCP_Remote_Script/**" = "py311" }
 # One-off analysis scripts, not part of the shipped package.
 extend-exclude = ["scratchpad"]
 
@@ -108,7 +111,30 @@ ignore = [
 include = ["MCP_Server", "AbletonMCP_Remote_Script"]
 exclude = ["tests", "**/__pycache__", ".venv"]
 stubPath = "typings"
-pythonVersion = "3.10"
+pythonVersion = "3.12"
+# Live runs the Remote Script on its own Python 3.11 (see [tool.ruff]).
+# Held to full strict mode: the typed core and the modules ported from upstream,
+# so a later port can't quietly bring untyped code in. Add a module once it is
+# clean; the gate fails on any strict error in these.
+strict = [
+    "MCP_Server/addressing.py",
+    "MCP_Server/commands.py",
+    "MCP_Server/connection.py",
+    "MCP_Server/live_enums.py",
+    "MCP_Server/provenance.py",
+    "MCP_Server/schemas.py",
+    "MCP_Server/audio/dsp.py",
+    "MCP_Server/audio/groove.py",
+    "MCP_Server/audio/loading.py",
+    "MCP_Server/audio/loudness.py",
+    "MCP_Server/audio/spectrum.py",
+    "MCP_Server/audio/stereo.py",
+    "MCP_Server/audio/tonal.py",
+]
+executionEnvironments = [
+    { root = "AbletonMCP_Remote_Script", pythonVersion = "3.11" },
+    { root = "." },
+]
 typeCheckingMode = "basic"
 reportMissingImports = "warning"
 # `_Framework`/`Live` are stub-only here (their real modules live inside Live),

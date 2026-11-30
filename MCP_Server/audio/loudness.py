@@ -90,7 +90,7 @@ def _block_loudness(sq_cumsum: FloatArray, weights: FloatArray, block: int, hop:
         z = (sq_cumsum[n] - sq_cumsum[0]) / max(n, 1)
         z = z[None, :]
     else:
-        starts: IntArray = np.arange(0, n - block + 1, hop)
+        starts: IntArray = np.arange(0, n - block + 1, hop, dtype=np.intp)
         z = (sq_cumsum[starts + block] - sq_cumsum[starts]) / block
     power = np.maximum(z, 0.0) @ weights  # cumsum rounding can go a hair negative
     with np.errstate(divide="ignore"):
