@@ -4,6 +4,7 @@ import json
 
 from mcp.server.fastmcp import Context
 
+from ..addressing import TrackType, device_address
 from ..app import mcp
 from ..commands import CommandName
 from ..connection import logger, send
@@ -60,17 +61,30 @@ def select_clip(ctx: Context, track_index: int, clip_index: int) -> str:
 
 
 @mcp.tool()
-def select_device(ctx: Context, track_index: int, device_index: int) -> str:
+def select_device(
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
+) -> str:
     """
     Select a device so it's focused in the Detail/Device view.
 
     Parameters:
     - track_index: The index of the track containing the device
     - device_index: The index of the device
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     """
     try:
         result = send(
-            CommandName.SELECT_DEVICE, {"track_index": track_index, "device_index": device_index}
+            CommandName.SELECT_DEVICE,
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                **device_address(track_type, device_path),
+            },
         )
         return f"Selected device '{result.get('device_name', device_index)}'"
     except Exception as e:

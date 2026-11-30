@@ -151,6 +151,7 @@ class CommandName(str, Enum):
     JUMP_TO_PREV_CUE = "jump_to_prev_cue"
     SET_OR_DELETE_CUE = "set_or_delete_cue"
     CREATE_LOCATOR = "create_locator"
+    SET_ARRANGEMENT_CLIP_NAME = "set_arrangement_clip_name"
     SET_GROOVE_AMOUNT = "set_groove_amount"
     SET_SWING_AMOUNT = "set_swing_amount"
     SET_SCALE = "set_scale"
@@ -282,6 +283,7 @@ MODIFYING_COMMANDS: frozenset[CommandName] = frozenset(
         CommandName.JUMP_TO_PREV_CUE,
         CommandName.SET_OR_DELETE_CUE,
         CommandName.CREATE_LOCATOR,
+        CommandName.SET_ARRANGEMENT_CLIP_NAME,
         CommandName.SET_GROOVE_AMOUNT,
         CommandName.SET_SWING_AMOUNT,
         CommandName.SET_SCALE,

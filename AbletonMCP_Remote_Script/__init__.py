@@ -299,6 +299,12 @@ class AbletonMCP(ControlSurface):
             "get_arrangement_clips": cmd(
                 lambda p: self._get_arrangement_clips(p.get("track_index", 0))
             ),
+            "set_arrangement_clip_name": cmd(
+                lambda p: self._set_arrangement_clip_name(
+                    p.get("track_index", 0), p.get("clip_index", 0), p.get("name", "")
+                ),
+                mutates=True,
+            ),
             # ── State-modifying commands (scheduled on Live's main thread) ────
             "create_midi_track": cmd(
                 lambda p: self._create_midi_track(p.get("index", -1)), mutates=True
@@ -346,7 +352,11 @@ class AbletonMCP(ControlSurface):
             "start_playback": cmd(lambda p: self._start_playback(), mutates=True),
             "stop_playback": cmd(lambda p: self._stop_playback(), mutates=True),
             "load_browser_item": cmd(
-                lambda p: self._load_browser_item(p.get("track_index", 0), p.get("item_uri", "")),
+                lambda p: self._load_browser_item(
+                    p.get("track_index", 0),
+                    p.get("item_uri", ""),
+                    track_type=p.get("track_type", "track"),
+                ),
                 mutates=True,
             ),
             "switch_to_arrangement_view": cmd(
@@ -397,7 +407,10 @@ class AbletonMCP(ControlSurface):
             # ── Device parameters ─────────────────────────────────────────────
             "get_device_parameters": cmd(
                 lambda p: self._get_device_parameters(
-                    p.get("track_index", 0), p.get("device_index", 0)
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
                 )
             ),
             "set_device_parameter": cmd(
@@ -406,6 +419,8 @@ class AbletonMCP(ControlSurface):
                     p.get("device_index", 0),
                     p.get("parameter_index", 0),
                     p.get("value", 0.0),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
                 ),
                 mutates=True,
             ),
@@ -415,11 +430,18 @@ class AbletonMCP(ControlSurface):
                     p.get("device_index", 0),
                     p.get("parameter_name", ""),
                     p.get("value", 0.0),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
                 ),
                 mutates=True,
             ),
             "delete_device": cmd(
-                lambda p: self._delete_device(p.get("track_index", 0), p.get("device_index", 0)),
+                lambda p: self._delete_device(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
+                ),
                 mutates=True,
             ),
             # ── Track management ──────────────────────────────────────────────
@@ -509,11 +531,20 @@ class AbletonMCP(ControlSurface):
             ),
             # ── Simpler / sample ──────────────────────────────────────────────
             "get_simpler_info": cmd(
-                lambda p: self._get_simpler_info(p.get("track_index", 0), p.get("device_index", 0))
+                lambda p: self._get_simpler_info(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
+                )
             ),
             "set_simpler_playback_mode": cmd(
                 lambda p: self._set_simpler_playback_mode(
-                    p.get("track_index", 0), p.get("device_index", 0), p.get("mode", 0)
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("mode", 0),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
                 ),
                 mutates=True,
             ),
@@ -524,37 +555,66 @@ class AbletonMCP(ControlSurface):
                     p.get("style"),
                     p.get("region_count"),
                     p.get("sensitivity"),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
                 ),
                 mutates=True,
             ),
             "add_slice": cmd(
                 lambda p: self._add_slice(
-                    p.get("track_index", 0), p.get("device_index", 0), p.get("slice_time", 0)
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("slice_time", 0),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
                 ),
                 mutates=True,
             ),
             "remove_slice": cmd(
                 lambda p: self._remove_slice(
-                    p.get("track_index", 0), p.get("device_index", 0), p.get("slice_time", 0)
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("slice_time", 0),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
                 ),
                 mutates=True,
             ),
             "clear_slices": cmd(
-                lambda p: self._clear_slices(p.get("track_index", 0), p.get("device_index", 0)),
+                lambda p: self._clear_slices(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
+                ),
                 mutates=True,
             ),
             "set_sample_gain": cmd(
                 lambda p: self._set_sample_gain(
-                    p.get("track_index", 0), p.get("device_index", 0), p.get("gain", 0.0)
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("gain", 0.0),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
                 ),
                 mutates=True,
             ),
             # ── Racks / drum racks ────────────────────────────────────────────
             "get_rack_chains": cmd(
-                lambda p: self._get_rack_chains(p.get("track_index", 0), p.get("device_index", 0))
+                lambda p: self._get_rack_chains(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
+                )
             ),
             "get_drum_pads": cmd(
-                lambda p: self._get_drum_pads(p.get("track_index", 0), p.get("device_index", 0))
+                lambda p: self._get_drum_pads(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
+                )
             ),
             "set_chain_mute": cmd(
                 lambda p: self._set_chain_mute(
@@ -562,6 +622,8 @@ class AbletonMCP(ControlSurface):
                     p.get("device_index", 0),
                     p.get("chain_index", 0),
                     p.get("mute", True),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
                 ),
                 mutates=True,
             ),
@@ -571,6 +633,8 @@ class AbletonMCP(ControlSurface):
                     p.get("device_index", 0),
                     p.get("chain_index", 0),
                     p.get("solo", True),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
                 ),
                 mutates=True,
             ),
@@ -580,6 +644,8 @@ class AbletonMCP(ControlSurface):
                     p.get("device_index", 0),
                     p.get("chain_index", 0),
                     p.get("name", ""),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
                 ),
                 mutates=True,
             ),
@@ -589,6 +655,8 @@ class AbletonMCP(ControlSurface):
                     p.get("device_index", 0),
                     p.get("chain_index", 0),
                     p.get("color", 0),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
                 ),
                 mutates=True,
             ),
@@ -598,6 +666,8 @@ class AbletonMCP(ControlSurface):
                     p.get("device_index", 0),
                     p.get("chain_index", 0),
                     p.get("value", 0.85),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
                 ),
                 mutates=True,
             ),
@@ -607,6 +677,8 @@ class AbletonMCP(ControlSurface):
                     p.get("device_index", 0),
                     p.get("chain_index", 0),
                     p.get("pan", 0.0),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
                 ),
                 mutates=True,
             ),
@@ -616,6 +688,8 @@ class AbletonMCP(ControlSurface):
                     p.get("device_index", 0),
                     p.get("pad_note", 36),
                     p.get("mute", True),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
                 ),
                 mutates=True,
             ),
@@ -625,36 +699,65 @@ class AbletonMCP(ControlSurface):
                     p.get("device_index", 0),
                     p.get("pad_note", 36),
                     p.get("solo", True),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
                 ),
                 mutates=True,
             ),
             "randomize_macros": cmd(
-                lambda p: self._randomize_macros(p.get("track_index", 0), p.get("device_index", 0)),
+                lambda p: self._randomize_macros(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
+                ),
                 mutates=True,
             ),
             "get_variations": cmd(
-                lambda p: self._get_variations(p.get("track_index", 0), p.get("device_index", 0))
+                lambda p: self._get_variations(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
+                )
             ),
             "store_variation": cmd(
-                lambda p: self._store_variation(p.get("track_index", 0), p.get("device_index", 0)),
+                lambda p: self._store_variation(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
+                ),
                 mutates=True,
             ),
             "recall_variation": cmd(
                 lambda p: self._recall_variation(
-                    p.get("track_index", 0), p.get("device_index", 0), p.get("variation_index", 0)
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("variation_index", 0),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
                 ),
                 mutates=True,
             ),
             "delete_variation": cmd(
                 lambda p: self._delete_variation(
-                    p.get("track_index", 0), p.get("device_index", 0), p.get("variation_index", 0)
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("variation_index", 0),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
                 ),
                 mutates=True,
             ),
             # ── Browser sample loading ────────────────────────────────────────
             "load_sample_to_device": cmd(
                 lambda p: self._load_sample_to_device(
-                    p.get("track_index", 0), p.get("device_index", 0), p.get("sample_uri", "")
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("sample_uri", ""),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
                 ),
                 mutates=True,
             ),
@@ -674,7 +777,12 @@ class AbletonMCP(ControlSurface):
                 mutates=True,
             ),
             "select_device": cmd(
-                lambda p: self._select_device(p.get("track_index", 0), p.get("device_index", 0)),
+                lambda p: self._select_device(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
+                ),
                 mutates=True,
             ),
             "show_view": cmd(
@@ -908,6 +1016,8 @@ class AbletonMCP(ControlSurface):
                     p.get("device_index", 0),
                     p.get("start", 0),
                     p.get("end", 0),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
                 ),
                 mutates=True,
             ),
@@ -917,6 +1027,8 @@ class AbletonMCP(ControlSurface):
                     p.get("device_index", 0),
                     p.get("warping", True),
                     p.get("warp_mode"),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
                 ),
                 mutates=True,
             ),
@@ -1134,6 +1246,8 @@ class AbletonMCP(ControlSurface):
                     "name": "Master",
                     "volume": self._song.master_track.mixer_device.volume.value,
                     "panning": self._song.master_track.mixer_device.panning.value,
+                    # Address these with track_type="master".
+                    "devices": self._summarize_devices(self._song.master_track.devices),
                 },
                 # Transport / playback state — lets clients render a live
                 # playhead without polling separately. Each property is read
@@ -1448,9 +1562,10 @@ class AbletonMCP(ControlSurface):
             clips = []
 
             # track.arrangement_clips is available in Live 11 / 12
-            for clip in track.arrangement_clips:
+            for index, clip in enumerate(track.arrangement_clips):
                 clips.append(
                     {
+                        "index": index,
                         "name": clip.name,
                         "start_time": clip.start_time,
                         "end_time": clip.end_time,
@@ -1471,6 +1586,26 @@ class AbletonMCP(ControlSurface):
         except Exception as e:
             self.log_message("Error getting arrangement clips: " + str(e))
             raise
+
+    def _set_arrangement_clip_name(self, track_index, clip_index, name):
+        """Rename an Arrangement clip, by its index in get_arrangement_clips."""
+        if not isinstance(name, str):
+            raise TypeError("name must be a string")
+        track = self._get_track(track_index)
+        clips = list(track.arrangement_clips)
+        if clip_index < 0 or clip_index >= len(clips):
+            raise IndexError(
+                "Arrangement clip index %d out of range (%d clips on track %d)"
+                % (clip_index, len(clips), track_index)
+            )
+        clip = clips[clip_index]
+        clip.name = name
+        return {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "name": clip.name,
+            "start_time": clip.start_time,
+        }
 
     def _duplicate_session_clip_to_arrangement(self, track_index, clip_index, destination_time):
         """Copy a Session-view clip into the Arrangement timeline.
@@ -1508,12 +1643,86 @@ class AbletonMCP(ControlSurface):
 
     # ── Shared lookup helpers ─────────────────────────────────────────────────
 
-    def _get_device(self, track_index, device_index):
-        """Return the device at (track_index, device_index) with bounds checks."""
-        track = self._get_track(track_index)
-        if device_index < 0 or device_index >= len(track.devices):
-            raise IndexError("Device index out of range")
-        return track.devices[device_index]
+    def _summarize_devices(self, devices):
+        """Index, name, class and rack-ness of each device, for path discovery."""
+        return [
+            {
+                "index": i,
+                "name": device.name,
+                "class_name": device.class_name,
+                "type": self._get_device_type(device),
+                "can_have_chains": bool(getattr(device, "can_have_chains", False)),
+            }
+            for i, device in enumerate(devices)
+        ]
+
+    def _get_any_track(self, track_index, track_type="track"):
+        """A regular, return or master track.
+
+        ``track_type`` is "track" (``track_index`` into the regular tracks),
+        "return" (``track_index`` into the return tracks) or "master"
+        (``track_index`` ignored).
+        """
+        kind = (track_type or "track").lower()
+        if kind == "track":
+            return self._get_track(track_index)
+        if kind == "return":
+            return self._get_return_track(track_index)
+        if kind == "master":
+            return self._song.master_track
+        raise ValueError("track_type must be 'track', 'return' or 'master', got %r" % track_type)
+
+    def _device_container(self, track_index, device_index, track_type, device_path):
+        """Walk to a device. Returns (container, index, device).
+
+        ``container`` is the track or rack chain holding the device and
+        ``index`` its position there, so callers can also delete it.
+
+        Without ``device_path``, ``device_index`` picks a top-level device on the
+        track. With it, the path alternates device and chain indices from the
+        top level down and ``device_index`` is ignored: ``[2]`` is the track's
+        third device, ``[2, 0, 1]`` the second device in the first chain of
+        that rack, ``[2, 0, 1, 3, 0]`` goes one rack deeper.
+        """
+        track = self._get_any_track(track_index, track_type)
+        path = [device_index] if device_path is None else list(device_path)
+        if not path or len(path) % 2 == 0:
+            raise ValueError(
+                "device_path must alternate device and chain indices and end on a "
+                "device, e.g. [2] or [2, 0, 1]; got %r" % (device_path,)
+            )
+        for step in path:
+            if isinstance(step, bool) or not isinstance(step, int):
+                raise TypeError("device_path entries must be integers, got %r" % (step,))
+        container = track
+        device = None
+        for depth in range(0, len(path), 2):
+            index = path[depth]
+            devices = container.devices
+            if index < 0 or index >= len(devices):
+                raise IndexError(
+                    "Device index %d out of range at depth %d (%d devices)"
+                    % (index, depth // 2, len(devices))
+                )
+            device = devices[index]
+            if depth + 1 < len(path):
+                chain_index = path[depth + 1]
+                if not getattr(device, "can_have_chains", False):
+                    raise ValueError("Device '%s' is not a rack; it has no chains" % device.name)
+                chains = getattr(device, "chains")
+                if chain_index < 0 or chain_index >= len(chains):
+                    raise IndexError(
+                        "Chain index %d out of range on '%s' (%d chains)"
+                        % (chain_index, device.name, len(chains))
+                    )
+                container = chains[chain_index]
+        assert device is not None  # path is non-empty, so the loop ran
+        return container, path[-1], device
+
+    def _get_device(self, track_index, device_index, track_type="track", device_path=None):
+        """Return a device by track address and index or nested path (see
+        :meth:`_device_container`)."""
+        return self._device_container(track_index, device_index, track_type, device_path)[2]
 
     def _get_clip(self, track_index, clip_index):
         """Return the Clip at (track_index, clip_index), raising if the slot is empty."""
@@ -1598,18 +1807,34 @@ class AbletonMCP(ControlSurface):
 
     # ── Device parameter implementations ──────────────────────────────────────
 
-    def _get_device_parameters(self, track_index, device_index):
-        device = self._get_device(track_index, device_index)
+    def _get_device_parameters(
+        self, track_index, device_index, track_type="track", device_path=None
+    ):
+        device = self._get_device(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
         params = [self._serialize_parameter(i, p) for i, p in enumerate(device.parameters)]
         return {
             "track_index": track_index,
+            "track_type": track_type,
+            "device_path": device_path,
             "device_index": device_index,
             "device_name": device.name,
             "parameters": params,
         }
 
-    def _set_device_parameter(self, track_index, device_index, parameter_index, value):
-        device = self._get_device(track_index, device_index)
+    def _set_device_parameter(
+        self,
+        track_index,
+        device_index,
+        parameter_index,
+        value,
+        track_type="track",
+        device_path=None,
+    ):
+        device = self._get_device(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
         if parameter_index < 0 or parameter_index >= len(device.parameters):
             raise IndexError("Parameter index out of range")
         param = device.parameters[parameter_index]
@@ -1624,8 +1849,12 @@ class AbletonMCP(ControlSurface):
             "display_value": param.str_for_value(param.value),
         }
 
-    def _set_device_parameter_by_name(self, track_index, device_index, parameter_name, value):
-        device = self._get_device(track_index, device_index)
+    def _set_device_parameter_by_name(
+        self, track_index, device_index, parameter_name, value, track_type="track", device_path=None
+    ):
+        device = self._get_device(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
         for i, param in enumerate(device.parameters):
             if param.name == parameter_name:
                 if not param.is_enabled:
@@ -1640,13 +1869,18 @@ class AbletonMCP(ControlSurface):
                 }
         raise Exception("Parameter '%s' not found on device '%s'" % (parameter_name, device.name))
 
-    def _delete_device(self, track_index, device_index):
-        track = self._get_track(track_index)
-        if device_index < 0 or device_index >= len(track.devices):
-            raise IndexError("Device index out of range")
-        name = track.devices[device_index].name
-        track.delete_device(device_index)
-        return {"track_index": track_index, "deleted_device": name}
+    def _delete_device(self, track_index, device_index, track_type="track", device_path=None):
+        container, index, device = self._device_container(
+            track_index, device_index, track_type, device_path
+        )
+        name = device.name
+        container.delete_device(index)
+        return {
+            "track_index": track_index,
+            "track_type": track_type,
+            "device_path": device_path,
+            "deleted_device": name,
+        }
 
     # ── Track management implementations ──────────────────────────────────────
 
@@ -1845,19 +2079,23 @@ class AbletonMCP(ControlSurface):
 
     # ── Simpler / sample implementations ──────────────────────────────────────
 
-    def _get_simpler(self, track_index, device_index):
+    def _get_simpler(self, track_index, device_index, track_type="track", device_path=None):
         """Return a Simpler device, raising if the device isn't a Simpler.
 
         Simpler-specific attributes are accessed via getattr because the base
         Device type doesn't statically expose them.
         """
-        device = self._get_device(track_index, device_index)
+        device = self._get_device(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
         if device.class_name != "OriginalSimpler":
             raise Exception("Device '%s' is not a Simpler" % device.name)
         return device
 
-    def _get_simpler_info(self, track_index, device_index):
-        simpler = self._get_simpler(track_index, device_index)
+    def _get_simpler_info(self, track_index, device_index, track_type="track", device_path=None):
+        simpler = self._get_simpler(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
         sample = getattr(simpler, "sample", None)
         info = {
             "track_index": track_index,
@@ -1878,8 +2116,12 @@ class AbletonMCP(ControlSurface):
             }
         return info
 
-    def _set_simpler_playback_mode(self, track_index, device_index, mode):
-        simpler = self._get_simpler(track_index, device_index)
+    def _set_simpler_playback_mode(
+        self, track_index, device_index, mode, track_type="track", device_path=None
+    ):
+        simpler = self._get_simpler(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
         current = getattr(simpler, "playback_mode")
         setattr(simpler, "playback_mode", type(current)(int(mode)))
         return {
@@ -1887,8 +2129,19 @@ class AbletonMCP(ControlSurface):
             "playback_mode": int(getattr(simpler, "playback_mode")),
         }
 
-    def _slice_sample(self, track_index, device_index, style, region_count, sensitivity):
-        simpler = self._get_simpler(track_index, device_index)
+    def _slice_sample(
+        self,
+        track_index,
+        device_index,
+        style,
+        region_count,
+        sensitivity,
+        track_type="track",
+        device_path=None,
+    ):
+        simpler = self._get_simpler(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
         sample = getattr(simpler, "sample", None)
         if sample is None:
             raise Exception("Simpler has no sample loaded")
@@ -1908,32 +2161,46 @@ class AbletonMCP(ControlSurface):
             "slice_count": len(list(sample.slices)),
         }
 
-    def _add_slice(self, track_index, device_index, slice_time):
-        simpler = self._get_simpler(track_index, device_index)
+    def _add_slice(
+        self, track_index, device_index, slice_time, track_type="track", device_path=None
+    ):
+        simpler = self._get_simpler(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
         sample = getattr(simpler, "sample", None)
         if sample is None:
             raise Exception("Simpler has no sample loaded")
         sample.insert_slice(int(slice_time))
         return {"device_index": device_index, "slice_count": len(list(sample.slices))}
 
-    def _remove_slice(self, track_index, device_index, slice_time):
-        simpler = self._get_simpler(track_index, device_index)
+    def _remove_slice(
+        self, track_index, device_index, slice_time, track_type="track", device_path=None
+    ):
+        simpler = self._get_simpler(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
         sample = getattr(simpler, "sample", None)
         if sample is None:
             raise Exception("Simpler has no sample loaded")
         sample.remove_slice(int(slice_time))
         return {"device_index": device_index, "slice_count": len(list(sample.slices))}
 
-    def _clear_slices(self, track_index, device_index):
-        simpler = self._get_simpler(track_index, device_index)
+    def _clear_slices(self, track_index, device_index, track_type="track", device_path=None):
+        simpler = self._get_simpler(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
         sample = getattr(simpler, "sample", None)
         if sample is None:
             raise Exception("Simpler has no sample loaded")
         sample.clear_slices()
         return {"device_index": device_index, "cleared": True}
 
-    def _set_sample_gain(self, track_index, device_index, gain):
-        simpler = self._get_simpler(track_index, device_index)
+    def _set_sample_gain(
+        self, track_index, device_index, gain, track_type="track", device_path=None
+    ):
+        simpler = self._get_simpler(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
         sample = getattr(simpler, "sample", None)
         if sample is None:
             raise Exception("Simpler has no sample loaded")
@@ -1946,21 +2213,31 @@ class AbletonMCP(ControlSurface):
     # RackDevice, a subclass the base Device type doesn't statically expose, so
     # they're reached via getattr — same duck-typed pattern as the Simpler tools.
 
-    def _get_rack(self, track_index, device_index):
-        device = self._get_device(track_index, device_index)
+    def _get_rack(self, track_index, device_index, track_type="track", device_path=None):
+        device = self._get_device(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
         if not device.can_have_chains:
             raise Exception("Device '%s' is not a rack" % device.name)
         return device
 
-    def _get_chain(self, track_index, device_index, chain_index):
-        rack = self._get_rack(track_index, device_index)
+    def _get_chain(
+        self, track_index, device_index, chain_index, track_type="track", device_path=None
+    ):
+        rack = self._get_rack(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
         chains = getattr(rack, "chains")
         if chain_index < 0 or chain_index >= len(chains):
             raise IndexError("Chain index out of range")
         return chains[chain_index]
 
-    def _get_drum_pad(self, track_index, device_index, pad_note):
-        rack = self._get_rack(track_index, device_index)
+    def _get_drum_pad(
+        self, track_index, device_index, pad_note, track_type="track", device_path=None
+    ):
+        rack = self._get_rack(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
         if not rack.can_have_drum_pads:
             raise Exception("Device '%s' is not a drum rack" % rack.name)
         pads = getattr(rack, "drum_pads")
@@ -1968,8 +2245,10 @@ class AbletonMCP(ControlSurface):
             raise IndexError("Pad note out of range (0-127)")
         return pads[pad_note]
 
-    def _get_rack_chains(self, track_index, device_index):
-        rack = self._get_rack(track_index, device_index)
+    def _get_rack_chains(self, track_index, device_index, track_type="track", device_path=None):
+        rack = self._get_rack(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
         chains = []
         for i, chain in enumerate(getattr(rack, "chains")):
             chains.append(
@@ -1979,12 +2258,24 @@ class AbletonMCP(ControlSurface):
                     "mute": chain.mute,
                     "solo": chain.solo,
                     "color": chain.color,
+                    # Extend this rack's device_path with [chain index, device
+                    # index] to address one of these.
+                    "devices": self._summarize_devices(chain.devices),
                 }
             )
-        return {"track_index": track_index, "device_index": device_index, "chains": chains}
+        return {
+            "track_index": track_index,
+            "track_type": track_type,
+            "device_path": device_path,
+            "device_index": device_index,
+            "rack_name": rack.name,
+            "chains": chains,
+        }
 
-    def _get_drum_pads(self, track_index, device_index):
-        rack = self._get_rack(track_index, device_index)
+    def _get_drum_pads(self, track_index, device_index, track_type="track", device_path=None):
+        rack = self._get_rack(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
         if not rack.can_have_drum_pads:
             raise Exception("Device '%s' is not a drum rack" % rack.name)
         pads = []
@@ -2000,53 +2291,89 @@ class AbletonMCP(ControlSurface):
             )
         return {"track_index": track_index, "device_index": device_index, "drum_pads": pads}
 
-    def _set_chain_mute(self, track_index, device_index, chain_index, mute):
-        chain = self._get_chain(track_index, device_index, chain_index)
+    def _set_chain_mute(
+        self, track_index, device_index, chain_index, mute, track_type="track", device_path=None
+    ):
+        chain = self._get_chain(
+            track_index, device_index, chain_index, track_type=track_type, device_path=device_path
+        )
         chain.mute = bool(mute)
         return {"chain_index": chain_index, "mute": chain.mute}
 
-    def _set_chain_solo(self, track_index, device_index, chain_index, solo):
-        chain = self._get_chain(track_index, device_index, chain_index)
+    def _set_chain_solo(
+        self, track_index, device_index, chain_index, solo, track_type="track", device_path=None
+    ):
+        chain = self._get_chain(
+            track_index, device_index, chain_index, track_type=track_type, device_path=device_path
+        )
         chain.solo = bool(solo)
         return {"chain_index": chain_index, "solo": chain.solo}
 
-    def _set_chain_name(self, track_index, device_index, chain_index, name):
-        chain = self._get_chain(track_index, device_index, chain_index)
+    def _set_chain_name(
+        self, track_index, device_index, chain_index, name, track_type="track", device_path=None
+    ):
+        chain = self._get_chain(
+            track_index, device_index, chain_index, track_type=track_type, device_path=device_path
+        )
         chain.name = name
         return {"chain_index": chain_index, "name": chain.name}
 
-    def _set_chain_color(self, track_index, device_index, chain_index, color):
-        chain = self._get_chain(track_index, device_index, chain_index)
+    def _set_chain_color(
+        self, track_index, device_index, chain_index, color, track_type="track", device_path=None
+    ):
+        chain = self._get_chain(
+            track_index, device_index, chain_index, track_type=track_type, device_path=device_path
+        )
         chain.color = int(color)
         return {"chain_index": chain_index, "color": chain.color}
 
-    def _set_chain_volume(self, track_index, device_index, chain_index, value):
-        chain = self._get_chain(track_index, device_index, chain_index)
+    def _set_chain_volume(
+        self, track_index, device_index, chain_index, value, track_type="track", device_path=None
+    ):
+        chain = self._get_chain(
+            track_index, device_index, chain_index, track_type=track_type, device_path=device_path
+        )
         chain.mixer_device.volume.value = float(value)
         return {"chain_index": chain_index, "volume": chain.mixer_device.volume.value}
 
-    def _set_chain_pan(self, track_index, device_index, chain_index, pan):
-        chain = self._get_chain(track_index, device_index, chain_index)
+    def _set_chain_pan(
+        self, track_index, device_index, chain_index, pan, track_type="track", device_path=None
+    ):
+        chain = self._get_chain(
+            track_index, device_index, chain_index, track_type=track_type, device_path=device_path
+        )
         chain.mixer_device.panning.value = float(pan)
         return {"chain_index": chain_index, "panning": chain.mixer_device.panning.value}
 
-    def _set_drum_pad_mute(self, track_index, device_index, pad_note, mute):
-        pad = self._get_drum_pad(track_index, device_index, pad_note)
+    def _set_drum_pad_mute(
+        self, track_index, device_index, pad_note, mute, track_type="track", device_path=None
+    ):
+        pad = self._get_drum_pad(
+            track_index, device_index, pad_note, track_type=track_type, device_path=device_path
+        )
         pad.mute = bool(mute)
         return {"pad_note": pad_note, "name": pad.name, "mute": pad.mute}
 
-    def _set_drum_pad_solo(self, track_index, device_index, pad_note, solo):
-        pad = self._get_drum_pad(track_index, device_index, pad_note)
+    def _set_drum_pad_solo(
+        self, track_index, device_index, pad_note, solo, track_type="track", device_path=None
+    ):
+        pad = self._get_drum_pad(
+            track_index, device_index, pad_note, track_type=track_type, device_path=device_path
+        )
         pad.solo = bool(solo)
         return {"pad_note": pad_note, "name": pad.name, "solo": pad.solo}
 
-    def _randomize_macros(self, track_index, device_index):
-        rack = self._get_rack(track_index, device_index)
+    def _randomize_macros(self, track_index, device_index, track_type="track", device_path=None):
+        rack = self._get_rack(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
         getattr(rack, "randomize_macros")()
         return {"track_index": track_index, "device_index": device_index, "randomized": True}
 
-    def _get_variations(self, track_index, device_index):
-        rack = self._get_rack(track_index, device_index)
+    def _get_variations(self, track_index, device_index, track_type="track", device_path=None):
+        rack = self._get_rack(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
         return {
             "track_index": track_index,
             "device_index": device_index,
@@ -2054,27 +2381,41 @@ class AbletonMCP(ControlSurface):
             "selected_variation_index": getattr(rack, "selected_variation_index"),
         }
 
-    def _store_variation(self, track_index, device_index):
-        rack = self._get_rack(track_index, device_index)
+    def _store_variation(self, track_index, device_index, track_type="track", device_path=None):
+        rack = self._get_rack(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
         getattr(rack, "store_variation")()
         return {"variation_count": getattr(rack, "variation_count")}
 
-    def _recall_variation(self, track_index, device_index, variation_index):
-        rack = self._get_rack(track_index, device_index)
+    def _recall_variation(
+        self, track_index, device_index, variation_index, track_type="track", device_path=None
+    ):
+        rack = self._get_rack(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
         setattr(rack, "selected_variation_index", int(variation_index))
         getattr(rack, "recall_selected_variation")()
         return {"selected_variation_index": getattr(rack, "selected_variation_index")}
 
-    def _delete_variation(self, track_index, device_index, variation_index):
-        rack = self._get_rack(track_index, device_index)
+    def _delete_variation(
+        self, track_index, device_index, variation_index, track_type="track", device_path=None
+    ):
+        rack = self._get_rack(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
         setattr(rack, "selected_variation_index", int(variation_index))
         getattr(rack, "delete_selected_variation")()
         return {"variation_count": getattr(rack, "variation_count")}
 
     # ── Browser sample-loading implementations ────────────────────────────────
 
-    def _load_sample_to_device(self, track_index, device_index, sample_uri):
-        device = self._get_device(track_index, device_index)
+    def _load_sample_to_device(
+        self, track_index, device_index, sample_uri, track_type="track", device_path=None
+    ):
+        device = self._get_device(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
         browser = self.application().browser
         item = self._find_browser_item_by_uri(browser, sample_uri)
         if not item:
@@ -2119,8 +2460,10 @@ class AbletonMCP(ControlSurface):
             self._song.view.detail_clip = clip_slot.clip
         return {"track_index": track_index, "clip_index": clip_index}
 
-    def _select_device(self, track_index, device_index):
-        device = self._get_device(track_index, device_index)
+    def _select_device(self, track_index, device_index, track_type="track", device_path=None):
+        device = self._get_device(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
         self._song.view.select_device(device)
         return {
             "track_index": track_index,
@@ -3016,8 +3359,12 @@ class AbletonMCP(ControlSurface):
 
     # ── Simpler sample-range / warp implementations ───────────────────────────
 
-    def _set_simpler_sample_range(self, track_index, device_index, start, end):
-        simpler = self._get_simpler(track_index, device_index)
+    def _set_simpler_sample_range(
+        self, track_index, device_index, start, end, track_type="track", device_path=None
+    ):
+        simpler = self._get_simpler(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
         sample = getattr(simpler, "sample", None)
         if sample is None:
             raise Exception("Simpler has no sample loaded")
@@ -3029,8 +3376,12 @@ class AbletonMCP(ControlSurface):
             "end_marker": sample.end_marker,
         }
 
-    def _set_simpler_warp(self, track_index, device_index, warping, warp_mode):
-        simpler = self._get_simpler(track_index, device_index)
+    def _set_simpler_warp(
+        self, track_index, device_index, warping, warp_mode, track_type="track", device_path=None
+    ):
+        simpler = self._get_simpler(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
         sample = getattr(simpler, "sample", None)
         if sample is None:
             raise Exception("Simpler has no sample loaded")
@@ -3239,10 +3590,10 @@ class AbletonMCP(ControlSurface):
             self.log_message(traceback.format_exc())
             raise
 
-    def _load_browser_item(self, track_index, item_uri):
-        """Load a browser item onto a track by its URI"""
+    def _load_browser_item(self, track_index, item_uri, track_type="track"):
+        """Load a browser item onto a regular, return or master track by its URI"""
         try:
-            track = self._get_track(track_index)
+            track = self._get_any_track(track_index, track_type)
 
             # Access the application's browser instance instead of creating a new one
             app = self.application()

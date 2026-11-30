@@ -76,6 +76,10 @@ class _Chain:
         self.solo = False
         self.color = 0
         self.mixer_device = _Mixer()
+        self.devices = []
+
+    def delete_device(self, index):
+        del self.devices[index]
 
 
 class _DrumPad:
@@ -236,7 +240,9 @@ class _Scene:
 
 class _MasterTrack:
     def __init__(self):
+        self.name = "Main"
         self.mixer_device = _Mixer()
+        self.devices = []
 
 
 class _SongView:

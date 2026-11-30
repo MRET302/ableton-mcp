@@ -251,3 +251,28 @@ def create_locator(ctx: Context, time: float, name: str | None = None) -> str:
     except Exception as e:
         logger.error(f"Error creating locator: {e!s}")
         return f"Error creating locator: {e!s}"
+
+
+@mcp.tool()
+def set_arrangement_clip_name(ctx: Context, track_index: int, clip_index: int, name: str) -> str:
+    """
+    Rename a clip in the Arrangement.
+
+    Parameters:
+    - track_index: The track holding the clip
+    - clip_index: The clip's `index` in get_arrangement_clips (timeline order
+      as Live reports it; re-read after adding or deleting Arrangement clips)
+    - name: The new name
+    """
+    try:
+        result = send(
+            CommandName.SET_ARRANGEMENT_CLIP_NAME,
+            {"track_index": track_index, "clip_index": clip_index, "name": name},
+        )
+        return (
+            f"Renamed Arrangement clip {clip_index} on track {track_index} "
+            f"(at beat {result.get('start_time')}) to {result.get('name')!r}"
+        )
+    except Exception as e:
+        logger.error(f"Error renaming arrangement clip: {e!s}")
+        return f"Error renaming arrangement clip: {e!s}"

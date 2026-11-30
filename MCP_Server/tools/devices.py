@@ -6,6 +6,7 @@ from typing import Any
 
 from mcp.server.fastmcp import Context
 
+from ..addressing import TrackType, device_address
 from ..app import mcp
 from ..commands import CommandName
 from ..connection import confirm_toggle as _confirm
@@ -13,7 +14,13 @@ from ..connection import logger, send
 
 
 @mcp.tool()
-def get_device_parameters(ctx: Context, track_index: int, device_index: int) -> str:
+def get_device_parameters(
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
+) -> str:
     """
     List all automatable parameters (knobs) of a device, with current/min/max values.
 
@@ -23,11 +30,17 @@ def get_device_parameters(ctx: Context, track_index: int, device_index: int) -> 
     Parameters:
     - track_index: The index of the track containing the device
     - device_index: The index of the device on that track (see get_track_info)
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     """
     try:
         result = send(
             CommandName.GET_DEVICE_PARAMETERS,
-            {"track_index": track_index, "device_index": device_index},
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                **device_address(track_type, device_path),
+            },
         )
         return json.dumps(result, indent=2)
     except Exception as e:
@@ -37,7 +50,13 @@ def get_device_parameters(ctx: Context, track_index: int, device_index: int) -> 
 
 @mcp.tool()
 def set_device_parameter(
-    ctx: Context, track_index: int, device_index: int, parameter_index: int, value: float
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    parameter_index: int,
+    value: float,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
 ) -> str:
     """
     Set a device parameter (knob) by its index.
@@ -49,6 +68,8 @@ def set_device_parameter(
     Parameters:
     - track_index: The index of the track containing the device
     - device_index: The index of the device on that track
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     - parameter_index: The index of the parameter (see get_device_parameters)
     - value: The new value, within the parameter's min..max range
     """
@@ -60,6 +81,7 @@ def set_device_parameter(
                 "device_index": device_index,
                 "parameter_index": parameter_index,
                 "value": value,
+                **device_address(track_type, device_path),
             },
         )
         return (
@@ -71,15 +93,30 @@ def set_device_parameter(
         return f"Error setting device parameter: {e!s}"
 
 
-def _device_parameters(track_index: int, device_index: int) -> list[dict[str, Any]]:
+def _device_parameters(
+    track_index: int,
+    device_index: int,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
+) -> list[dict[str, Any]]:
     result = send(
         CommandName.GET_DEVICE_PARAMETERS,
-        {"track_index": track_index, "device_index": device_index},
+        {
+            "track_index": track_index,
+            "device_index": device_index,
+            **device_address(track_type, device_path),
+        },
     )
     return result.get("parameters", [])
 
 
-def _resolve_parameter_name(track_index: int, device_index: int, wanted: str) -> str:
+def _resolve_parameter_name(
+    track_index: int,
+    device_index: int,
+    wanted: str,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
+) -> str:
     """Map a human-typed parameter name onto the device's exact spelling.
 
     Live's factory devices include names with invisible padding ('Low Gain  ').
@@ -88,7 +125,7 @@ def _resolve_parameter_name(track_index: int, device_index: int, wanted: str) ->
     match wins; then whitespace-insensitive; then case-insensitive.
     """
     try:
-        params = _device_parameters(track_index, device_index)
+        params = _device_parameters(track_index, device_index, track_type, device_path)
     except Exception:
         return wanted  # let the Remote Script report the failure
     names = [p.get("name", "") for p in params]
@@ -135,7 +172,13 @@ def _display_number(display: str) -> float | None:
 
 @mcp.tool()
 def set_device_parameter_by_name(
-    ctx: Context, track_index: int, device_index: int, parameter_name: str, value: float
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    parameter_name: str,
+    value: float,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
 ) -> str:
     """
     Set a device parameter (knob) by its name (e.g. 'Filter Freq', 'Dry/Wet').
@@ -143,6 +186,8 @@ def set_device_parameter_by_name(
     Parameters:
     - track_index: The index of the track containing the device
     - device_index: The index of the device on that track
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     - parameter_name: The parameter name (see get_device_parameters). Leading/
       trailing whitespace is matched for you — several factory devices have
       names like 'Low Gain  ' whose padding is invisible in any listing.
@@ -152,7 +197,9 @@ def set_device_parameter_by_name(
       use set_device_parameter_display instead.
     """
     try:
-        parameter_name = _resolve_parameter_name(track_index, device_index, parameter_name)
+        parameter_name = _resolve_parameter_name(
+            track_index, device_index, parameter_name, track_type, device_path
+        )
         result = send(
             CommandName.SET_DEVICE_PARAMETER_BY_NAME,
             {
@@ -160,6 +207,7 @@ def set_device_parameter_by_name(
                 "device_index": device_index,
                 "parameter_name": parameter_name,
                 "value": value,
+                **device_address(track_type, device_path),
             },
         )
         return (
@@ -179,6 +227,8 @@ def set_device_parameter_display(
     parameter_name: str,
     target: float,
     tolerance: float = 0.05,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
 ) -> str:
     """
     Set a device parameter to a REAL-WORLD value (dB, Hz, %, ms) instead of a
@@ -197,13 +247,17 @@ def set_device_parameter_display(
     Parameters:
     - track_index: The index of the track containing the device
     - device_index: The index of the device on that track
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     - parameter_name: The parameter name (whitespace-tolerant)
     - target: Desired value in the parameter's own displayed unit
     - tolerance: Accept once within this much of target (same unit)
     """
     try:
-        name = _resolve_parameter_name(track_index, device_index, parameter_name)
-        params = _device_parameters(track_index, device_index)
+        name = _resolve_parameter_name(
+            track_index, device_index, parameter_name, track_type, device_path
+        )
+        params = _device_parameters(track_index, device_index, track_type, device_path)
         match = next((p for p in params if p.get("name") == name), None)
         if match is None:
             return f"Error: parameter '{parameter_name}' not found on that device"
@@ -218,10 +272,15 @@ def set_device_parameter_display(
                     "device_index": device_index,
                     "parameter_name": name,
                     "value": raw,
+                    **device_address(track_type, device_path),
                 },
             )
             current = next(
-                (p for p in _device_parameters(track_index, device_index) if p.get("name") == name),
+                (
+                    p
+                    for p in _device_parameters(track_index, device_index, track_type, device_path)
+                    if p.get("name") == name
+                ),
                 {},
             )
             display = current.get("display_value", "")
@@ -270,17 +329,30 @@ def set_device_parameter_display(
 
 
 @mcp.tool()
-def delete_device(ctx: Context, track_index: int, device_index: int) -> str:
+def delete_device(
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
+) -> str:
     """
     Delete a device from a track.
 
     Parameters:
     - track_index: The index of the track containing the device
     - device_index: The index of the device to delete
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     """
     try:
         result = send(
-            CommandName.DELETE_DEVICE, {"track_index": track_index, "device_index": device_index}
+            CommandName.DELETE_DEVICE,
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                **device_address(track_type, device_path),
+            },
         )
         return f"Deleted device '{result.get('deleted_device', '')}' from track {track_index}"
     except Exception as e:
@@ -289,16 +361,23 @@ def delete_device(ctx: Context, track_index: int, device_index: int) -> str:
 
 
 @mcp.tool()
-def load_instrument_or_effect(ctx: Context, track_index: int, uri: str) -> str:
+def load_instrument_or_effect(
+    ctx: Context, track_index: int, uri: str, track_type: TrackType = "track"
+) -> str:
     """
     Load an instrument or effect onto a track using its URI.
 
     Parameters:
     - track_index: The index of the track to load the instrument on
     - uri: The URI of the instrument or effect to load (e.g., 'query:Synths#Instrument%20Rack:Bass:FileId_5116')
+    - track_type: "track" (default), "return" (track_index counts return
+      tracks) or "master" (track_index ignored), e.g. a Limiter on the master
     """
     try:
-        result = send(CommandName.LOAD_BROWSER_ITEM, {"track_index": track_index, "item_uri": uri})
+        result = send(
+            CommandName.LOAD_BROWSER_ITEM,
+            {"track_index": track_index, "item_uri": uri, **device_address(track_type)},
+        )
 
         # Check if the instrument was loaded successfully
         if result.get("loaded", False):
@@ -316,17 +395,45 @@ def load_instrument_or_effect(ctx: Context, track_index: int, uri: str) -> str:
 
 
 @mcp.tool()
-def get_rack_chains(ctx: Context, track_index: int, device_index: int) -> str:
+def get_rack_chains(
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
+) -> str:
     """
-    List the chains of an Instrument/Audio/Drum Rack (name, mute, solo, color).
+    List the chains of an Instrument/Audio/Drum Rack, with each chain's devices.
+
+    This is how to reach any device, which every device tool addresses the
+    same way:
+
+    - track_type picks the track list: "track" (default; track_index counts
+      regular tracks), "return" (track_index counts return tracks, see
+      get_return_tracks) or "master" (track_index ignored; its devices are
+      listed under master_track in get_session_info).
+    - device_index picks a top-level device on that track.
+    - device_path reaches into racks instead, alternating device and chain
+      indices from the top level and ending on a device: [2] is the track's
+      device 2, [2, 0, 1] is device 1 in chain 0 of that rack, [2, 0, 1, 3, 0]
+      goes one rack deeper. It overrides device_index. Each chain listed here
+      shows its devices with can_have_chains, so append [chain, device] to the
+      rack's path to go down a level.
 
     Parameters:
     - track_index: The index of the track containing the rack
     - device_index: The index of the rack device on that track
+    - track_type: "track" (default), "return" or "master"
+    - device_path: Optional path to a nested rack; overrides device_index
     """
     try:
         result = send(
-            CommandName.GET_RACK_CHAINS, {"track_index": track_index, "device_index": device_index}
+            CommandName.GET_RACK_CHAINS,
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                **device_address(track_type, device_path),
+            },
         )
         return json.dumps(result, indent=2)
     except Exception as e:
@@ -335,17 +442,30 @@ def get_rack_chains(ctx: Context, track_index: int, device_index: int) -> str:
 
 
 @mcp.tool()
-def get_drum_pads(ctx: Context, track_index: int, device_index: int) -> str:
+def get_drum_pads(
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
+) -> str:
     """
     List the active pads of a Drum Rack (MIDI note, name, mute, solo).
 
     Parameters:
     - track_index: The index of the track containing the drum rack
     - device_index: The index of the drum rack device on that track
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     """
     try:
         result = send(
-            CommandName.GET_DRUM_PADS, {"track_index": track_index, "device_index": device_index}
+            CommandName.GET_DRUM_PADS,
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                **device_address(track_type, device_path),
+            },
         )
         return json.dumps(result, indent=2)
     except Exception as e:
@@ -355,7 +475,13 @@ def get_drum_pads(ctx: Context, track_index: int, device_index: int) -> str:
 
 @mcp.tool()
 def set_chain_mute(
-    ctx: Context, track_index: int, device_index: int, chain_index: int, mute: bool = True
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    chain_index: int,
+    mute: bool = True,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
 ) -> str:
     """
     Mute/unmute a chain within a rack.
@@ -363,6 +489,8 @@ def set_chain_mute(
     Parameters:
     - track_index: The index of the track containing the rack
     - device_index: The index of the rack device
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     - chain_index: The index of the chain (see get_rack_chains)
     - mute: True to mute, False to unmute
     """
@@ -374,6 +502,7 @@ def set_chain_mute(
                 "device_index": device_index,
                 "chain_index": chain_index,
                 "mute": mute,
+                **device_address(track_type, device_path),
             },
         )
         return _confirm(result, "mute", mute, f"chain {chain_index}", "Muted", "Unmuted")
@@ -384,7 +513,13 @@ def set_chain_mute(
 
 @mcp.tool()
 def set_chain_solo(
-    ctx: Context, track_index: int, device_index: int, chain_index: int, solo: bool = True
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    chain_index: int,
+    solo: bool = True,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
 ) -> str:
     """
     Solo/unsolo a chain within a rack.
@@ -392,6 +527,8 @@ def set_chain_solo(
     Parameters:
     - track_index: The index of the track containing the rack
     - device_index: The index of the rack device
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     - chain_index: The index of the chain (see get_rack_chains)
     - solo: True to solo, False to unsolo
     """
@@ -403,6 +540,7 @@ def set_chain_solo(
                 "device_index": device_index,
                 "chain_index": chain_index,
                 "solo": solo,
+                **device_address(track_type, device_path),
             },
         )
         return _confirm(result, "solo", solo, f"chain {chain_index}", "Soloed", "Unsoloed")
@@ -413,7 +551,13 @@ def set_chain_solo(
 
 @mcp.tool()
 def set_chain_name(
-    ctx: Context, track_index: int, device_index: int, chain_index: int, name: str
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    chain_index: int,
+    name: str,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
 ) -> str:
     """
     Rename a chain within a rack.
@@ -421,6 +565,8 @@ def set_chain_name(
     Parameters:
     - track_index: The index of the track containing the rack
     - device_index: The index of the rack device
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     - chain_index: The index of the chain
     - name: The new chain name
     """
@@ -432,6 +578,7 @@ def set_chain_name(
                 "device_index": device_index,
                 "chain_index": chain_index,
                 "name": name,
+                **device_address(track_type, device_path),
             },
         )
         return f"Renamed chain {chain_index} to '{name}'"
@@ -442,7 +589,13 @@ def set_chain_name(
 
 @mcp.tool()
 def set_chain_color(
-    ctx: Context, track_index: int, device_index: int, chain_index: int, color: int
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    chain_index: int,
+    color: int,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
 ) -> str:
     """
     Set a chain's color.
@@ -450,6 +603,8 @@ def set_chain_color(
     Parameters:
     - track_index: The index of the track containing the rack
     - device_index: The index of the rack device
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     - chain_index: The index of the chain
     - color: Color as a packed 0xRRGGBB integer
     """
@@ -461,6 +616,7 @@ def set_chain_color(
                 "device_index": device_index,
                 "chain_index": chain_index,
                 "color": color,
+                **device_address(track_type, device_path),
             },
         )
         return f"Set chain {chain_index} color"
@@ -471,7 +627,13 @@ def set_chain_color(
 
 @mcp.tool()
 def set_chain_volume(
-    ctx: Context, track_index: int, device_index: int, chain_index: int, value: float
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    chain_index: int,
+    value: float,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
 ) -> str:
     """
     Set a chain's volume (its internal mixer level).
@@ -479,6 +641,8 @@ def set_chain_volume(
     Parameters:
     - track_index: The index of the track containing the rack
     - device_index: The index of the rack device
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     - chain_index: The index of the chain
     - value: Normalized volume 0.0-1.0
     """
@@ -490,6 +654,7 @@ def set_chain_volume(
                 "device_index": device_index,
                 "chain_index": chain_index,
                 "value": value,
+                **device_address(track_type, device_path),
             },
         )
         return f"Set chain {chain_index} volume to {result.get('volume', value):.3f}"
@@ -500,7 +665,13 @@ def set_chain_volume(
 
 @mcp.tool()
 def set_chain_pan(
-    ctx: Context, track_index: int, device_index: int, chain_index: int, pan: float
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    chain_index: int,
+    pan: float,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
 ) -> str:
     """
     Set a chain's pan.
@@ -508,6 +679,8 @@ def set_chain_pan(
     Parameters:
     - track_index: The index of the track containing the rack
     - device_index: The index of the rack device
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     - chain_index: The index of the chain
     - pan: Pan from -1.0 (left) to 1.0 (right)
     """
@@ -519,6 +692,7 @@ def set_chain_pan(
                 "device_index": device_index,
                 "chain_index": chain_index,
                 "pan": pan,
+                **device_address(track_type, device_path),
             },
         )
         return f"Set chain {chain_index} pan to {result.get('panning', pan):.3f}"
@@ -529,7 +703,13 @@ def set_chain_pan(
 
 @mcp.tool()
 def set_drum_pad_mute(
-    ctx: Context, track_index: int, device_index: int, pad_note: int, mute: bool = True
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    pad_note: int,
+    mute: bool = True,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
 ) -> str:
     """
     Mute/unmute a Drum Rack pad by its MIDI note.
@@ -537,6 +717,8 @@ def set_drum_pad_mute(
     Parameters:
     - track_index: The index of the track containing the drum rack
     - device_index: The index of the drum rack device
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     - pad_note: The pad's MIDI note (e.g. 36 = C1, the classic kick pad)
     - mute: True to mute, False to unmute
     """
@@ -548,6 +730,7 @@ def set_drum_pad_mute(
                 "device_index": device_index,
                 "pad_note": pad_note,
                 "mute": mute,
+                **device_address(track_type, device_path),
             },
         )
         subject = f"pad '{result.get('name', pad_note)}'"
@@ -559,7 +742,13 @@ def set_drum_pad_mute(
 
 @mcp.tool()
 def set_drum_pad_solo(
-    ctx: Context, track_index: int, device_index: int, pad_note: int, solo: bool = True
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    pad_note: int,
+    solo: bool = True,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
 ) -> str:
     """
     Solo/unsolo a Drum Rack pad by its MIDI note.
@@ -567,6 +756,8 @@ def set_drum_pad_solo(
     Parameters:
     - track_index: The index of the track containing the drum rack
     - device_index: The index of the drum rack device
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     - pad_note: The pad's MIDI note (e.g. 36 = C1)
     - solo: True to solo, False to unsolo
     """
@@ -578,6 +769,7 @@ def set_drum_pad_solo(
                 "device_index": device_index,
                 "pad_note": pad_note,
                 "solo": solo,
+                **device_address(track_type, device_path),
             },
         )
         subject = f"pad '{result.get('name', pad_note)}'"
@@ -588,17 +780,30 @@ def set_drum_pad_solo(
 
 
 @mcp.tool()
-def randomize_macros(ctx: Context, track_index: int, device_index: int) -> str:
+def randomize_macros(
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
+) -> str:
     """
     Randomize the macro knobs of a rack (great for quick sound-design variations).
 
     Parameters:
     - track_index: The index of the track containing the rack
     - device_index: The index of the rack device
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     """
     try:
         send(
-            CommandName.RANDOMIZE_MACROS, {"track_index": track_index, "device_index": device_index}
+            CommandName.RANDOMIZE_MACROS,
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                **device_address(track_type, device_path),
+            },
         )
         return f"Randomized macros of device {device_index} on track {track_index}"
     except Exception as e:
@@ -607,17 +812,30 @@ def randomize_macros(ctx: Context, track_index: int, device_index: int) -> str:
 
 
 @mcp.tool()
-def get_variations(ctx: Context, track_index: int, device_index: int) -> str:
+def get_variations(
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
+) -> str:
     """
     Get a rack's macro-variation count and currently selected variation.
 
     Parameters:
     - track_index: The index of the track containing the rack
     - device_index: The index of the rack device
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     """
     try:
         result = send(
-            CommandName.GET_VARIATIONS, {"track_index": track_index, "device_index": device_index}
+            CommandName.GET_VARIATIONS,
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                **device_address(track_type, device_path),
+            },
         )
         return json.dumps(result, indent=2)
     except Exception as e:
@@ -626,17 +844,30 @@ def get_variations(ctx: Context, track_index: int, device_index: int) -> str:
 
 
 @mcp.tool()
-def store_variation(ctx: Context, track_index: int, device_index: int) -> str:
+def store_variation(
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
+) -> str:
     """
     Store the rack's current macro values as a new variation (snapshot).
 
     Parameters:
     - track_index: The index of the track containing the rack
     - device_index: The index of the rack device
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     """
     try:
         result = send(
-            CommandName.STORE_VARIATION, {"track_index": track_index, "device_index": device_index}
+            CommandName.STORE_VARIATION,
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                **device_address(track_type, device_path),
+            },
         )
         return f"Stored variation; now {result.get('variation_count', '?')} variations"
     except Exception as e:
@@ -646,7 +877,12 @@ def store_variation(ctx: Context, track_index: int, device_index: int) -> str:
 
 @mcp.tool()
 def recall_variation(
-    ctx: Context, track_index: int, device_index: int, variation_index: int
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    variation_index: int,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
 ) -> str:
     """
     Recall a stored rack macro variation.
@@ -654,6 +890,8 @@ def recall_variation(
     Parameters:
     - track_index: The index of the track containing the rack
     - device_index: The index of the rack device
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     - variation_index: The variation to recall (see get_variations)
     """
     try:
@@ -663,6 +901,7 @@ def recall_variation(
                 "track_index": track_index,
                 "device_index": device_index,
                 "variation_index": variation_index,
+                **device_address(track_type, device_path),
             },
         )
         return f"Recalled variation {variation_index}"
@@ -673,7 +912,12 @@ def recall_variation(
 
 @mcp.tool()
 def delete_variation(
-    ctx: Context, track_index: int, device_index: int, variation_index: int
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    variation_index: int,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
 ) -> str:
     """
     Delete a stored rack macro variation.
@@ -681,6 +925,8 @@ def delete_variation(
     Parameters:
     - track_index: The index of the track containing the rack
     - device_index: The index of the rack device
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     - variation_index: The variation to delete
     """
     try:
@@ -690,6 +936,7 @@ def delete_variation(
                 "track_index": track_index,
                 "device_index": device_index,
                 "variation_index": variation_index,
+                **device_address(track_type, device_path),
             },
         )
         return f"Deleted variation {variation_index}"

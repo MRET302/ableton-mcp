@@ -4,6 +4,7 @@ import json
 
 from mcp.server.fastmcp import Context
 
+from ..addressing import TrackType, device_address
 from ..app import mcp
 from ..commands import CommandName
 from ..connection import logger, send
@@ -11,17 +12,30 @@ from ..live_enums import SimplerPlaybackMode, SlicingStyle, WarpMode, coerce
 
 
 @mcp.tool()
-def get_simpler_info(ctx: Context, track_index: int, device_index: int) -> str:
+def get_simpler_info(
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
+) -> str:
     """
     Get info about a Simpler device: sample path/length, playback mode, and slices.
 
     Parameters:
     - track_index: The index of the track containing the Simpler
     - device_index: The index of the Simpler device on that track
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     """
     try:
         result = send(
-            CommandName.GET_SIMPLER_INFO, {"track_index": track_index, "device_index": device_index}
+            CommandName.GET_SIMPLER_INFO,
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                **device_address(track_type, device_path),
+            },
         )
         return json.dumps(result, indent=2)
     except Exception as e:
@@ -31,7 +45,12 @@ def get_simpler_info(ctx: Context, track_index: int, device_index: int) -> str:
 
 @mcp.tool()
 def set_simpler_playback_mode(
-    ctx: Context, track_index: int, device_index: int, mode: SimplerPlaybackMode
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    mode: SimplerPlaybackMode,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
 ) -> str:
     """
     Set a Simpler's playback mode.
@@ -39,6 +58,8 @@ def set_simpler_playback_mode(
     Parameters:
     - track_index: The index of the track containing the Simpler
     - device_index: The index of the Simpler device
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     - mode: 'classic' (sustain/loop), 'one-shot' (play to end), or 'slicing'
     """
     try:
@@ -48,6 +69,7 @@ def set_simpler_playback_mode(
                 "track_index": track_index,
                 "device_index": device_index,
                 "mode": coerce(SimplerPlaybackMode, mode).live_value,
+                **device_address(track_type, device_path),
             },
         )
         return f"Set Simpler playback mode to {mode}"
@@ -64,6 +86,8 @@ def slice_sample(
     style: SlicingStyle = SlicingStyle.TRANSIENT,
     region_count: int | None = None,
     sensitivity: float | None = None,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
 ) -> str:
     """
     Put a Simpler into Slicing mode and configure how its sample is sliced.
@@ -71,6 +95,8 @@ def slice_sample(
     Parameters:
     - track_index: The index of the track containing the Simpler
     - device_index: The index of the Simpler device
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     - style: 'transient' (at detected onsets), 'beat' (on the grid),
       'region' (equal divisions), or 'manual' (only slices you add)
     - region_count: Number of regions (for 'region' style)
@@ -85,6 +111,7 @@ def slice_sample(
                 "style": coerce(SlicingStyle, style).live_value,
                 "region_count": region_count,
                 "sensitivity": sensitivity,
+                **device_address(track_type, device_path),
             },
         )
         return f"Sliced sample into {result.get('slice_count', '?')} slices"
@@ -94,19 +121,33 @@ def slice_sample(
 
 
 @mcp.tool()
-def add_slice(ctx: Context, track_index: int, device_index: int, slice_time: int) -> str:
+def add_slice(
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    slice_time: int,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
+) -> str:
     """
     Add a manual slice marker to a Simpler's sample.
 
     Parameters:
     - track_index: The index of the track containing the Simpler
     - device_index: The index of the Simpler device
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     - slice_time: Slice position in sample time (samples from the start)
     """
     try:
         result = send(
             CommandName.ADD_SLICE,
-            {"track_index": track_index, "device_index": device_index, "slice_time": slice_time},
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                "slice_time": slice_time,
+                **device_address(track_type, device_path),
+            },
         )
         return f"Added slice; now {result.get('slice_count', '?')} slices"
     except Exception as e:
@@ -115,19 +156,33 @@ def add_slice(ctx: Context, track_index: int, device_index: int, slice_time: int
 
 
 @mcp.tool()
-def remove_slice(ctx: Context, track_index: int, device_index: int, slice_time: int) -> str:
+def remove_slice(
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    slice_time: int,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
+) -> str:
     """
     Remove a slice marker from a Simpler's sample.
 
     Parameters:
     - track_index: The index of the track containing the Simpler
     - device_index: The index of the Simpler device
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     - slice_time: The sample-time position of the slice to remove
     """
     try:
         result = send(
             CommandName.REMOVE_SLICE,
-            {"track_index": track_index, "device_index": device_index, "slice_time": slice_time},
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                "slice_time": slice_time,
+                **device_address(track_type, device_path),
+            },
         )
         return f"Removed slice; now {result.get('slice_count', '?')} slices"
     except Exception as e:
@@ -136,16 +191,31 @@ def remove_slice(ctx: Context, track_index: int, device_index: int, slice_time: 
 
 
 @mcp.tool()
-def clear_slices(ctx: Context, track_index: int, device_index: int) -> str:
+def clear_slices(
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
+) -> str:
     """
     Clear all slice markers from a Simpler's sample.
 
     Parameters:
     - track_index: The index of the track containing the Simpler
     - device_index: The index of the Simpler device
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     """
     try:
-        send(CommandName.CLEAR_SLICES, {"track_index": track_index, "device_index": device_index})
+        send(
+            CommandName.CLEAR_SLICES,
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                **device_address(track_type, device_path),
+            },
+        )
         return "Cleared all slices"
     except Exception as e:
         logger.error(f"Error clearing slices: {e!s}")
@@ -153,19 +223,33 @@ def clear_slices(ctx: Context, track_index: int, device_index: int) -> str:
 
 
 @mcp.tool()
-def set_sample_gain(ctx: Context, track_index: int, device_index: int, gain: float) -> str:
+def set_sample_gain(
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    gain: float,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
+) -> str:
     """
     Set the gain of a Simpler's sample.
 
     Parameters:
     - track_index: The index of the track containing the Simpler
     - device_index: The index of the Simpler device
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     - gain: Normalized gain 0.0-1.0
     """
     try:
         result = send(
             CommandName.SET_SAMPLE_GAIN,
-            {"track_index": track_index, "device_index": device_index, "gain": gain},
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                "gain": gain,
+                **device_address(track_type, device_path),
+            },
         )
         return f"Set sample gain to {result.get('gain', gain):.3f}"
     except Exception as e:
@@ -175,7 +259,13 @@ def set_sample_gain(ctx: Context, track_index: int, device_index: int, gain: flo
 
 @mcp.tool()
 def set_simpler_sample_range(
-    ctx: Context, track_index: int, device_index: int, start: int, end: int
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    start: int,
+    end: int,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
 ) -> str:
     """
     Set a Simpler's sample start/end markers (in sample frames) so playback uses
@@ -184,13 +274,21 @@ def set_simpler_sample_range(
     Parameters:
     - track_index: The index of the track containing the Simpler
     - device_index: The index of the Simpler device
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     - start: Start marker in sample frames
     - end: End marker in sample frames
     """
     try:
         result = send(
             CommandName.SET_SIMPLER_SAMPLE_RANGE,
-            {"track_index": track_index, "device_index": device_index, "start": start, "end": end},
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                "start": start,
+                "end": end,
+                **device_address(track_type, device_path),
+            },
         )
         return f"Set sample range to {result.get('start_marker', start)}-{result.get('end_marker', end)}"
     except Exception as e:
@@ -205,6 +303,8 @@ def set_simpler_warp(
     device_index: int,
     warping: bool = True,
     warp_mode: WarpMode | None = None,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
 ) -> str:
     """
     Enable/disable warping on a Simpler's sample (and optionally set warp mode).
@@ -212,6 +312,8 @@ def set_simpler_warp(
     Parameters:
     - track_index: The index of the track containing the Simpler
     - device_index: The index of the Simpler device
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     - warping: True to warp, False for un-warped playback
     - warp_mode: Stretching algorithm — 'beats' for drums/rhythmic, 'tones' for
       monophonic pitched, 'texture' for pads, 'repitch' for tape-style pitch
@@ -225,6 +327,7 @@ def set_simpler_warp(
                 "device_index": device_index,
                 "warping": warping,
                 "warp_mode": None if warp_mode is None else coerce(WarpMode, warp_mode).live_value,
+                **device_address(track_type, device_path),
             },
         )
         return f"Set Simpler warping to {result.get('warping', warping)}"
@@ -235,7 +338,12 @@ def set_simpler_warp(
 
 @mcp.tool()
 def load_sample_to_device(
-    ctx: Context, track_index: int, device_index: int, sample_uri: str
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    sample_uri: str,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
 ) -> str:
     """
     Load a sample from the browser into an existing device (e.g. into a Simpler),
@@ -245,12 +353,19 @@ def load_sample_to_device(
     Parameters:
     - track_index: The index of the track containing the target device
     - device_index: The index of the device to load the sample into
+    - track_type: "track" (default), "return" or "master"; see get_rack_chains
+    - device_path: Optional nested device path; overrides device_index
     - sample_uri: The browser URI of the sample to load
     """
     try:
         result = send(
             CommandName.LOAD_SAMPLE_TO_DEVICE,
-            {"track_index": track_index, "device_index": device_index, "sample_uri": sample_uri},
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                "sample_uri": sample_uri,
+                **device_address(track_type, device_path),
+            },
         )
         return f"Loaded '{result.get('item_name', 'sample')}' into device {device_index}"
     except Exception as e:
