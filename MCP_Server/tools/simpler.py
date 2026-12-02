@@ -338,12 +338,18 @@ def load_sample_to_device(
 @tool()
 def load_drum_kit(ctx: Context, track_index: int, rack_uri: str, kit_path: str) -> str:
     """
-    Load a drum rack and then load a specific drum kit into it.
+    Load a drum rack, then the first loadable kit in a browser folder.
+
+    kit_path is a FOLDER, not a kit: the first loadable item listed in it is
+    loaded and named in the reply. To load one specific kit, pass its URI to
+    load_instrument_or_effect instead (search_browser or
+    get_browser_items_at_path give the URI); that is simpler and exact.
 
     Parameters:
     - track_index: The index of the track to load on
-    - rack_uri: The URI of the drum rack to load (e.g., 'Drums/Drum Rack')
-    - kit_path: Path to the drum kit inside the browser (e.g., 'drums/acoustic/kit1')
+    - rack_uri: The browser URI of the drum rack to load (from search_browser)
+    - kit_path: A browser folder path, "category/folder/subfolder" as
+      get_browser_items_at_path takes it (e.g. 'drums/Drum Hits')
     """
     # Step 1: Load the drum rack
     result = send(CommandName.LOAD_BROWSER_ITEM, {"track_index": track_index, "item_uri": rack_uri})
