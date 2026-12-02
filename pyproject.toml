@@ -72,7 +72,8 @@ target-version = "py312"
 # per-file-ignores).
 per-file-target-version = { "AbletonMCP_Remote_Script/**" = "py311" }
 # One-off analysis scripts, not part of the shipped package.
-extend-exclude = ["scratchpad"]
+# typings/Live is a vendored copy of the Live stubs, kept as published.
+extend-exclude = ["scratchpad", "typings/Live"]
 
 [tool.ruff.lint]
 # No `select`: use Ruff's default rule set (~413 rules as of 0.16), rather than
