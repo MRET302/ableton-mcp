@@ -400,6 +400,10 @@ def analyze_rich(
     y = x.mean(axis=1)
     if y.size == 0:
         return {"rich_available": True, "rich_error": "empty audio"}
+    # A DC offset (Live's resample captures carry ~0.007) lands in the 0 Hz
+    # bin and would count as sub energy; the spectral measures are of the
+    # audio around it. dc_offset in the basic measures still reports it.
+    y = y - y.mean()
 
     def f(v: Any) -> float:
         return float(np.asarray(v).mean())
@@ -473,6 +477,10 @@ def analyze_rich(
     return result
 
 
+# A DC offset worth mentioning: -46 dBFS. Clean audio sits near 1e-5.
+_DC_WARN = 0.005
+
+
 def build_warnings(result: dict[str, Any]) -> list[str]:
     """Plain-language red flags for one :func:`analyze` result (ported from upstream).
 
@@ -492,6 +500,12 @@ def build_warnings(result: dict[str, Any]) -> list[str]:
                 f"True peak {tp:+.1f} dBTP is above {limit:.0f} dBTP{why}: risk of "
                 "inter-sample clipping after encoding; lower the limiter ceiling."
             )
+    dc = result.get("dc_offset")
+    if isinstance(dc, (int, float)) and abs(dc) >= _DC_WARN:
+        out.append(
+            f"DC offset {dc:+.4f}: the waveform sits off zero, which costs headroom; "
+            "a high-pass filter (or Utility's DC button) removes it."
+        )
     crest = result.get("crest_factor_db")
     if isinstance(crest, (int, float)) and not result.get("silent") and crest < 6.0:
         out.append(f"Heavily limited, little transient punch (crest factor {crest:.1f} dB).")
@@ -751,6 +765,11 @@ def compare_analyses(
         flags.append(f"{label_b} CLIPS and {label_a} does not")
     elif a.get("clipped") and not b.get("clipped"):
         flags.append(f"{label_a} clips but {label_b} no longer does")
+    elif a.get("clipped") and b.get("clipped"):
+        flags.append(
+            f"Both {label_a} and {label_b} CLIP: the differences below are measured "
+            "on distorted audio; fix the clipping first"
+        )
     if b.get("silent") and not a.get("silent"):
         flags.append(f"{label_b} is SILENT — the change may have muted something")
     if b.get("effectively_mono") and not a.get("effectively_mono"):

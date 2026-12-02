@@ -326,3 +326,11 @@ def test_compare_can_align_two_different_passages(tmp_path):
 
     assert result["bands"]["high_mid"]["relative_delta_db"] > 20
     assert result["bands"]["bass"]["relative_delta_db"] < -20
+
+
+def test_both_clipped_is_flagged():
+    """Comparing two clipped renders measures distortion; say so."""
+    result = analysis.compare_analyses(
+        _basic(-6.0, peak_dbfs=0.0, clipped=True), _basic(-5.0, peak_dbfs=0.0, clipped=True)
+    )
+    assert any("Both" in f and "CLIP" in f for f in result["flags"])

@@ -437,6 +437,19 @@ def test_true_peak_and_crest_warnings(tmp_path):
     assert analysis.analyze(write(tmp_path, "clean.wav", clean))["warnings"] == []
 
 
+def test_dc_offset_is_warned_about_and_kept_out_of_the_sub_band(tmp_path):
+    tone = sine(440, 3.0, amp=0.3)
+    plain = analysis.analyze(write(tmp_path, "plain.wav", np.c_[tone, tone]))
+    offset = analysis.analyze(write(tmp_path, "dc.wav", np.c_[tone + 0.02, tone + 0.02]))
+    assert any("DC offset" in w for w in offset["warnings"])
+    assert not any("DC offset" in w for w in plain["warnings"])
+    if RICH_AVAILABLE:
+        # The offset adds no sub energy.
+        assert offset["bands"]["sub"]["fraction"] == pytest.approx(
+            plain["bands"]["sub"]["fraction"], abs=1e-3
+        )
+
+
 # ------------------------------------------------------------------ compare
 
 
