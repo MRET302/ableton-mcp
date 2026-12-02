@@ -16,6 +16,8 @@ import time
 from dataclasses import dataclass
 from typing import Any, cast
 
+from mcp.server.mcpserver.exceptions import ToolError
+
 from .commands import MODIFYING_COMMANDS, CommandName
 from .provenance import remote_script_drift
 from .schemas import Command
@@ -418,16 +420,15 @@ def confirm_toggle(
     would still be reported as a success — the one failure mode a producer
     cannot detect from the outside.
 
-    If Live disagrees with what was asked, say so plainly rather than papering
-    over it. Falls back to the requested value when the field is absent, so an
+    If Live disagrees with what was asked, that is an error: raise it. Falls back to the requested value when the field is absent, so an
     older Remote Script degrades to the previous behaviour.
     """
     actual = result.get(field)
     if not isinstance(actual, bool):
         return f"{on_word if requested else off_word} {subject}"
     if actual != requested:
-        return (
-            f"WARNING: asked to set {field}={requested} on {subject}, "
-            f"but Live reports {field}={actual} — the change did not take"
+        raise ToolError(
+            f"Asked to set {field}={requested} on {subject}, "
+            f"but Live reports {field}={actual}: the change did not take"
         )
     return f"{on_word if actual else off_word} {subject}"

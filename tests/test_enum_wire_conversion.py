@@ -10,6 +10,7 @@ tests capture what `send` was actually handed.
 import pkgutil
 
 import pytest
+from mcp.server.mcpserver.exceptions import ToolError
 
 from MCP_Server import live_enums, tools
 from MCP_Server.tools import browser, clips, recording, simpler, tracks, view
@@ -190,9 +191,8 @@ def test_boolean_setters_warn_when_live_refuses_the_change(monkeypatch):
         for module in (devices, tracks):
             monkeypatch.setattr(module, "send", lambda *a, _r=refused, **k: _r)
 
-        message = call()
-        assert "WARNING" in message, f"{label} hid a refused change: {message}"
-        assert "did not take" in message, label
+        with pytest.raises(ToolError, match="did not take"):
+            call()
 
 
 def test_boolean_setters_degrade_when_readback_is_absent(monkeypatch):

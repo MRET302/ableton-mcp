@@ -5,11 +5,13 @@ without importing ``server`` (which imports them). The lifespan lives here
 because it is part of constructing the app.
 """
 
-from collections.abc import AsyncIterator
+import functools
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 
 from .connection import (
     get_ableton_connection,
@@ -42,3 +44,33 @@ async def server_lifespan(server: MCPServer) -> AsyncIterator[dict[str, Any]]:
 
 
 mcp = MCPServer("AbletonMCP", lifespan=server_lifespan)
+
+
+def tool[**P, R](
+    **options: Any,
+) -> Callable[[Callable[P, R]], Callable[P, R]]:
+    """Register a tool whose failures reach the model as errors.
+
+    The SDK shows the model only "Error executing tool <name>" for an
+    exception other than ``ToolError``, and logs it as a crash. Live's
+    refusals (a bad index, a device Intro lacks, a lost connection) are
+    expected and their text is what the model needs, so each becomes a
+    ``ToolError`` carrying it: the result is flagged ``isError`` with the
+    message. ``options`` go to ``mcp.tool``.
+    """
+
+    def register(fn: Callable[P, R]) -> Callable[P, R]:
+        @functools.wraps(fn)
+        def run(*args: P.args, **kwargs: P.kwargs) -> R:
+            try:
+                return fn(*args, **kwargs)
+            except ToolError:
+                raise
+            except Exception as e:
+                logger.info("%s failed: %s", fn.__name__, e)
+                raise ToolError(str(e) or type(e).__name__) from e
+
+        mcp.tool(**options)(run)
+        return run
+
+    return register
