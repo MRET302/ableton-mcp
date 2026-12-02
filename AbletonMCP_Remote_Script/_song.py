@@ -42,11 +42,23 @@ def _licensing_bridge() -> Any:
     if _bridge_cache:
         return _bridge_cache[0]
     bridge: Any = None
-    try:
-        cls: Any = getattr(importlib.import_module("Licensing"), "PythonLicensingBridge", None)
-    except ImportError as e:
-        cls = None
-        _bridge_search["error"] = f"import Licensing: {e}"
+    # Live exposes it as Live.Licensing (the API audit found it there); a
+    # top-level Licensing module is tried too, for other Live versions.
+    module: Any = None
+    for name in ("Live.Licensing", "Licensing"):
+        try:
+            module = importlib.import_module(name)
+            break
+        except ImportError:
+            continue
+    if module is None:
+        try:
+            module = getattr(importlib.import_module("Live"), "Licensing", None)
+        except ImportError:
+            module = None
+    cls: Any = getattr(module, "PythonLicensingBridge", None) if module is not None else None
+    if module is None:
+        _bridge_search["error"] = "no Licensing module in Live"
     _bridge_search["class_found"] = cls is not None
     if cls is not None:
         objects = gc.get_objects()
