@@ -99,10 +99,12 @@ def main() -> int:
     tone(wav)
     master_before = len(send(C.GET_SESSION_INFO)["master_track"].get("devices", []))
 
+    scenes_before = send(C.GET_SCENES)["scene_count"]
     send(C.STOP_PLAYBACK, {})
     read_changes()  # start watching
     try:
         run_checks(n, wav)
+        run_production_checks(n)
     finally:
         send(C.STOP_PLAYBACK, {})
         for i in range(send(C.GET_SESSION_INFO)["track_count"] - 1, n - 1, -1):
@@ -113,6 +115,8 @@ def main() -> int:
         master = send(C.GET_SESSION_INFO)["master_track"].get("devices", [])
         for index in range(len(master) - 1, master_before - 1, -1):
             send(C.DELETE_DEVICE, {"track_index": 0, "device_index": index, "track_type": "master"})
+        for index in range(send(C.GET_SCENES)["scene_count"] - 1, scenes_before - 1, -1):
+            send(C.DELETE_SCENE, {"scene_index": index})
         send(C.SET_SCALE, {"root_note": scale["root_note"], "scale_name": scale["scale_name"]})
         send(C.SET_CURRENT_SONG_TIME, {"time": 0.0})
         shutil.rmtree(tmp, ignore_errors=True)
@@ -337,6 +341,188 @@ def run_checks(n: int, wav: Path) -> None:
     undone = check("undo names the action", lambda: send(C.UNDO, {}))
     expect("undo did something", bool(undone) and undone["undone"], undone)
     check("redo", lambda: send(C.REDO, {}))
+
+
+def run_production_checks(n: int) -> None:
+    """Live 12 features added in Remote Script 2.14, and the meter question.
+
+    Uses the scratch tracks run_checks made: n (MIDI, Drift + Reverb, a clip
+    in slot 0), n+1 (MIDI, Simpler + Reverb + Audio Effect Rack), n+2 (audio).
+    """
+    # ── Notes in place ───────────────────────────────────────────────────────
+    send(
+        C.ADD_NOTES_TO_CLIP,
+        {
+            "track_index": n,
+            "clip_index": 0,
+            "notes": [
+                {"pitch": 60, "start_time": 0.0, "duration": 0.5, "velocity": 100},
+                {"pitch": 64, "start_time": 1.0, "duration": 0.5, "velocity": 100},
+            ],
+        },
+    )
+    notes = send(C.GET_CLIP_NOTES, {"track_index": n, "clip_index": 0})["notes"]
+    expect("notes carry ids", all("note_id" in note for note in notes), notes)
+    first = notes[0]
+    changed = check(
+        "modify_notes",
+        lambda: send(
+            C.MODIFY_NOTES,
+            {
+                "track_index": n,
+                "clip_index": 0,
+                "changes": [{"note_id": first["note_id"], "velocity": 77, "probability": 0.5}],
+            },
+        ),
+    )
+    after = send(C.GET_CLIP_NOTES, {"track_index": n, "clip_index": 0})["notes"]
+    same = next((note for note in after if note["note_id"] == first["note_id"]), None)
+    expect(
+        "modified note keeps its id and pitch",
+        bool(changed)
+        and same is not None
+        and same["velocity"] == 77
+        and same["probability"] == 0.5
+        and same["pitch"] == first["pitch"],
+        same,
+    )
+    removed = check(
+        "remove_notes_range counts",
+        lambda: send(
+            C.REMOVE_NOTES_RANGE,
+            {
+                "track_index": n,
+                "clip_index": 0,
+                "from_pitch": 64,
+                "pitch_span": 1,
+                "from_time": 0.0,
+            },
+        ),
+    )
+    expect("one note removed", bool(removed) and removed.get("removed") == 1, removed)
+
+    # ── Take lanes ───────────────────────────────────────────────────────────
+    lane = check(
+        "create_take_lane", lambda: send(C.CREATE_TAKE_LANE, {"track_index": n, "name": "Take A"})
+    )
+    if lane:
+        check(
+            "create_take_lane_clip",
+            lambda: send(
+                C.CREATE_TAKE_LANE_CLIP,
+                {
+                    "track_index": n,
+                    "lane_index": lane["lane_index"],
+                    "start_time": 4.0,
+                    "length": 4.0,
+                },
+            ),
+        )
+        lanes = check("get_take_lanes", lambda: send(C.GET_TAKE_LANES, {"track_index": n}))
+        expect(
+            "take lane has its clip",
+            bool(lanes) and any(lane_["clips"] for lane_ in lanes["take_lanes"]),
+            lanes,
+        )
+
+    # ── Racks ────────────────────────────────────────────────────────────────
+    rack_index = next(
+        d["index"]
+        for d in send(C.GET_TRACK_INFO, {"track_index": n + 1})["devices"]
+        if d["name"] == "Audio Effect Rack"
+    )
+    chain = check(
+        "insert_rack_chain",
+        lambda: send(C.INSERT_RACK_CHAIN, {"track_index": n + 1, "device_index": rack_index}),
+    )
+    if chain:
+        check(
+            "insert_device into the new chain",
+            lambda: send(
+                C.INSERT_DEVICE,
+                {
+                    "track_index": n + 1,
+                    "device_name": "Reverb",
+                    "chain_path": [rack_index, chain["chain_index"]],
+                },
+            ),
+        )
+    send(C.CREATE_MIDI_TRACK, {"index": -1})  # n+3: Drum Rack
+    check(
+        "insert_device Drum Rack",
+        lambda: send(C.INSERT_DEVICE, {"track_index": n + 3, "device_name": "Drum Rack"}),
+    )
+    drum_chain = check(
+        "insert_rack_chain into the Drum Rack",
+        lambda: send(C.INSERT_RACK_CHAIN, {"track_index": n + 3, "device_index": 0}),
+    )
+    if drum_chain:
+        set_chain = check(
+            "set_drum_chain note and choke group",
+            lambda: send(
+                C.SET_DRUM_CHAIN,
+                {
+                    "track_index": n + 3,
+                    "device_index": 0,
+                    "chain_index": drum_chain["chain_index"],
+                    "in_note": 42,
+                    "choke_group": 1,
+                },
+            ),
+        )
+        expect(
+            "drum chain reads back",
+            bool(set_chain)
+            and set_chain.get("in_note") == 42
+            and set_chain.get("choke_group") == 1,
+            set_chain,
+        )
+
+    # ── Scenes ───────────────────────────────────────────────────────────────
+    signature = check(
+        "set_scene_time_signature 7/8",
+        lambda: send(
+            C.SET_SCENE_TIME_SIGNATURE, {"scene_index": 0, "numerator": 7, "denominator": 8}
+        ),
+    )
+    expect("scene reads 7/8", bool(signature) and signature["time_signature"] == "7/8", signature)
+    check(
+        "remove the scene's signature",
+        lambda: send(C.SET_SCENE_TIME_SIGNATURE, {"scene_index": 0, "numerator": None}),
+    )
+    send(C.FIRE_CLIP, {"track_index": n, "clip_index": 0})
+    time.sleep(1.0)
+    check("capture_scene", lambda: send(C.CAPTURE_SCENE))
+
+    # ── Meters: do they move while a clip plays? ─────────────────────────────
+    samples: list[Any] = []
+    for _ in range(6):
+        meters = send(C.GET_METERS)
+        samples.append((meters["master"]["output_level"], meters["tracks"][n]["output_level"]))
+        time.sleep(0.25)
+    expect(
+        "meters change between reads while playing",
+        len({s for s in samples}) > 1,
+        samples,
+    )
+    send(C.STOP_ALL_CLIPS, {})
+    send(C.STOP_PLAYBACK, {})
+    send(C.BACK_TO_ARRANGEMENT)
+
+    # ── Groove pool (usually empty in a new set) ─────────────────────────────
+    grooves = check("get_grooves", lambda: send(C.GET_GROOVES))
+    if grooves and grooves["grooves"]:
+        g = grooves["grooves"][0]
+        check(
+            "set_groove (same timing, reports units)",
+            lambda: send(C.SET_GROOVE, {"groove_index": 0, "timing_amount": g["timing_amount"]}),
+        )
+
+    # ── Arm ──────────────────────────────────────────────────────────────────
+    check(
+        "disarm a track",
+        lambda: send(C.SET_TRACK_ARM, {"track_index": n + 2, "arm": False}),
+    )
 
 
 if __name__ == "__main__":
