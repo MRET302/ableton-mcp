@@ -1,5 +1,6 @@
 """Devices, their parameters, and rack/drum-rack chains."""
 
+import math
 import re
 from typing import Any
 
@@ -151,10 +152,11 @@ _UNIT_SCALE = {
 def _display_number(display: str) -> float | None:
     """Numeric part of a display value, scaled to a base unit.
 
-    '-7.60 dB' -> -7.6, '83.2 Hz' -> 83.2, '20.0 kHz' -> 20000.0, '600 ms' -> 0.6.
+    '-7.60 dB' -> -7.6, '83.2 Hz' -> 83.2, '20.0 kHz' -> 20000.0, '600 ms' -> 0.6,
+    '-inf dB' -> -inf (a fader or threshold at its bottom).
     Unknown units are left unscaled rather than rejected.
     """
-    match = re.match(r"\s*(-?\d+(?:\.\d+)?)\s*([^\s]*)", display or "")
+    match = re.match(r"\s*(-?(?:\d+(?:\.\d+)?|\.\d+|inf))\s*([^\s]*)", display or "", re.IGNORECASE)
     if not match:
         return None
     value = float(match.group(1))
@@ -213,7 +215,7 @@ def set_device_parameter_display(
     track_index: int,
     device_index: int,
     parameter_name: str,
-    target: float,
+    target: float | str,
     tolerance: float = 0.05,
     track_type: TrackType = "track",
     device_path: list[int] | None = None,
@@ -228,9 +230,10 @@ def set_device_parameter_display(
     cut when you wanted a small boost. This searches for the raw value whose
     display matches ``target`` and reports what it achieved.
 
-    Give ``target`` in whatever unit the parameter already displays: check
-    get_device_parameters first, and match the unit it shows (if it reads
-    '3.08 kHz', pass 3.08 — not 3080).
+    Give ``target`` with its unit, as Live writes it: "3.08 kHz", "600 ms",
+    "-6 dB", "40 %". Units are normalised, so a frequency knob that reads Hz
+    low and kHz high, or a release in ms then s, is searched correctly. A
+    bare number is taken in the base unit: Hz, seconds, dB or %.
 
     Parameters:
     - track_index: The index of the track containing the device
@@ -238,9 +241,16 @@ def set_device_parameter_display(
     - track_type: "track" (default), "return" or "master"; see get_rack_chains
     - device_path: Optional nested device path; overrides device_index
     - parameter_name: The parameter name (whitespace-tolerant)
-    - target: Desired value in the parameter's own displayed unit
-    - tolerance: Accept once within this much of target (same unit)
+    - target: Desired value with its unit ("3.08 kHz"), or a number in Hz,
+      seconds, dB or %
+    - tolerance: Accept once within this much of target, in the base unit
+      (Hz, s, dB, %)
     """
+    if isinstance(target, str):
+        parsed = _display_number(target)
+        if parsed is None or math.isinf(parsed):
+            raise ToolError(f"Cannot read a number from target '{target}'")
+        target = parsed
     name = _resolve_parameter_name(
         track_index, device_index, parameter_name, track_type, device_path
     )
@@ -285,7 +295,8 @@ def set_device_parameter_display(
     ascending = hi_val >= lo_val
     if not (min(lo_val, hi_val) - tolerance <= target <= max(lo_val, hi_val) + tolerance):
         raise ToolError(
-            f"{target} is outside '{name}' range {min(lo_val, hi_val)}..{max(lo_val, hi_val)}"
+            f"{target:g} is outside '{name}' range {min(lo_val, hi_val):g}..{max(lo_val, hi_val):g} "
+            "(Hz, seconds, dB or %)"
         )
 
     best_raw, best_val, best_display = hi, hi_val, ""

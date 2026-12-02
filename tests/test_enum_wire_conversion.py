@@ -217,4 +217,66 @@ def test_display_number_scales_units():
     assert _display_number("600 ms") == 0.6
     assert _display_number("1.00 s") == 1.0
     assert _display_number("0.41 ") == 0.41
-    assert _display_number("-inf dB") is None  # non-numeric endpoints stay unusable
+    assert _display_number("-inf dB") == float("-inf")  # a fader at its bottom
+    assert _display_number("C3") is None  # non-numeric displays stay unusable
+
+
+class _FakeKnob:
+    """One parameter whose display is a function of its raw 0..1 value."""
+
+    def __init__(self, name, display):
+        self.name = name
+        self.display = display
+        self.raw = 0.5
+
+    def send(self, command, params=None):
+        if command == "set_device_parameter_by_name":
+            self.raw = params["value"]
+            return {}
+        return {
+            "parameters": [
+                {
+                    "name": self.name,
+                    "value": self.raw,
+                    "min": 0.0,
+                    "max": 1.0,
+                    "display_value": self.display(self.raw),
+                }
+            ]
+        }
+
+
+def _hz(raw):
+    hz = 10.0 * (22000.0 / 10.0) ** raw  # log sweep, 10 Hz .. 22 kHz
+    return f"{hz / 1000:.2f} kHz" if hz >= 1000 else f"{hz:.1f} Hz"
+
+
+def test_display_search_crosses_a_unit_switch(monkeypatch):
+    """Drift's HP Freq reads Hz low and kHz high; a target in either unit lands."""
+    from MCP_Server.tools import devices
+
+    knob = _FakeKnob("HP Freq", _hz)
+    monkeypatch.setattr(devices, "send", knob.send)
+
+    message = devices.set_device_parameter_display(None, 0, 0, "HP Freq", "75 Hz", tolerance=1.0)
+    assert "75" in message and "closest" not in message
+    message = devices.set_device_parameter_display(
+        None, 0, 0, "HP Freq", "3.08 kHz", tolerance=20.0
+    )
+    assert "3.0" in message and "kHz" in message and "closest" not in message
+    with pytest.raises(ToolError, match="outside"):
+        devices.set_device_parameter_display(None, 0, 0, "HP Freq", "30 kHz")
+
+
+def test_display_search_accepts_a_minus_infinity_endpoint(monkeypatch):
+    """A threshold or gain that bottoms out at -inf dB is still searchable."""
+    from MCP_Server.tools import devices
+
+    def threshold(raw):
+        return "-inf dB" if raw <= 0.0 else f"{-60.0 * (1.0 - raw):.2f} dB"
+
+    knob = _FakeKnob("Threshold", threshold)
+    monkeypatch.setattr(devices, "send", knob.send)
+    message = devices.set_device_parameter_display(None, 0, 0, "Threshold", -12.0, tolerance=0.5)
+    assert "closest" not in message
+    assert abs(-60.0 * (1.0 - knob.raw) + 12.0) <= 0.5
