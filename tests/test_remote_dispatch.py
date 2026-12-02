@@ -153,9 +153,27 @@ class _Clip:
         self.cleared_envelopes = []
         self.last_envelope = None
         self.removed_range = None
+        # Notes as Live 12's extended API sees them (MidiNote-like objects).
+        self.extended_notes = []
+        self.applied_modifications = None
+        self.groove = None
 
     def set_notes(self, notes):
         self.notes = notes
+
+    def get_notes_extended(self, from_pitch, pitch_span, from_time, time_span):
+        return [
+            n
+            for n in self.extended_notes
+            if from_pitch <= n.pitch < from_pitch + pitch_span
+            and from_time <= n.start_time < from_time + time_span
+        ]
+
+    def get_all_notes_extended(self):
+        return list(self.extended_notes)
+
+    def apply_note_modifications(self, notes):
+        self.applied_modifications = notes
 
     def remove_notes_extended(self, from_pitch, pitch_span, from_time, time_span):
         self.removed_range = (from_pitch, pitch_span, from_time, time_span)
@@ -233,6 +251,9 @@ class _Scene:
         self.tempo = tempo
         self.tempo_enabled = False
         self.is_empty = True
+        self.time_signature_enabled = False
+        self.time_signature_numerator = 4
+        self.time_signature_denominator = 4
 
     def fire(self):
         self.fired = True
@@ -1171,3 +1192,126 @@ def test_remove_notes_range(surface):
         }
     )
     assert slot.clip.removed_range == (60, 1, 0.0, 2.0)
+
+
+class _MidiNote:
+    def __init__(self, note_id, pitch, start_time, velocity=100.0):
+        self.note_id = note_id
+        self.pitch = pitch
+        self.start_time = start_time
+        self.duration = 0.25
+        self.velocity = velocity
+        self.mute = False
+        self.probability = 1.0
+        self.velocity_deviation = 0.0
+        self.release_velocity = 64.0
+
+
+def _clip_with_notes(surface):
+    slot = surface._song.tracks[0].clip_slots[0]
+    slot.create_clip(4.0)
+    slot.clip.extended_notes = [
+        _MidiNote(1, 60, 0.0),
+        _MidiNote(2, 60, 1.0),
+        _MidiNote(3, 64, 1.0),
+    ]
+    return slot.clip
+
+
+def test_remove_notes_range_reports_how_many(surface):
+    _clip_with_notes(surface)
+    resp = surface._process_command(
+        {
+            "type": "remove_notes_range",
+            "params": {
+                "track_index": 0,
+                "clip_index": 0,
+                "from_pitch": 60,
+                "pitch_span": 1,
+                "from_time": 0.0,
+                "time_span": 4.0,
+            },
+        }
+    )
+    assert resp["result"]["removed"] == 2
+
+
+def test_clip_notes_carry_ids_and_per_note_settings(surface):
+    _clip_with_notes(surface)
+    resp = surface._process_command(
+        {"type": "get_clip_notes", "params": {"track_index": 0, "clip_index": 0}}
+    )
+    first = resp["result"]["notes"][0]
+    assert first["note_id"] == 1
+    assert first["probability"] == 1.0
+    assert first["release_velocity"] == 64.0
+
+
+def test_modify_notes_changes_only_the_given_fields(surface):
+    clip = _clip_with_notes(surface)
+    resp = surface._process_command(
+        {
+            "type": "modify_notes",
+            "params": {
+                "track_index": 0,
+                "clip_index": 0,
+                "changes": [
+                    {"note_id": 2, "velocity": 90, "probability": 0.5},
+                    {"note_id": 99, "velocity": 10},
+                ],
+            },
+        }
+    )
+    result = resp["result"]
+    assert result["changed"] == 1
+    assert result["missing_note_ids"] == [99]
+    note = next(n for n in clip.applied_modifications if n.note_id == 2)
+    assert (note.velocity, note.probability, note.pitch) == (90.0, 0.5, 60)
+
+
+def test_modify_notes_rejects_an_unknown_field(surface):
+    _clip_with_notes(surface)
+    resp = surface._process_command(
+        {
+            "type": "modify_notes",
+            "params": {"track_index": 0, "clip_index": 0, "changes": [{"note_id": 1, "colour": 3}]},
+        }
+    )
+    assert resp["status"] == "error"
+    assert "Unknown note field" in resp["message"]
+
+
+def test_disarming_a_track_that_cannot_be_armed_succeeds(surface):
+    track = surface._song.tracks[0]
+    track.can_be_armed = False
+    resp = surface._process_command(
+        {"type": "set_track_arm", "params": {"track_index": 0, "arm": False}}
+    )
+    assert resp["status"] == "success"
+    assert resp["result"]["arm"] is False
+    resp = surface._process_command(
+        {"type": "set_track_arm", "params": {"track_index": 0, "arm": True}}
+    )
+    assert resp["status"] == "error"
+
+
+def test_scene_time_signature_set_and_removed(surface):
+    surface._song.scenes = [_Scene("Intro")]
+    resp = surface._process_command(
+        {
+            "type": "set_scene_time_signature",
+            "params": {"scene_index": 0, "numerator": 7, "denominator": 8},
+        }
+    )
+    assert resp["result"]["time_signature"] == "7/8"
+    resp = surface._process_command(
+        {"type": "set_scene_time_signature", "params": {"scene_index": 0, "numerator": None}}
+    )
+    assert resp["result"]["time_signature"] is None
+    resp = surface._process_command(
+        {
+            "type": "set_scene_time_signature",
+            "params": {"scene_index": 0, "numerator": 7, "denominator": 3},
+        }
+    )
+    assert resp["status"] == "error"

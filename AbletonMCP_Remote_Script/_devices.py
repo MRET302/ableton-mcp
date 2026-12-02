@@ -1,13 +1,26 @@
+# pyright: strict
 """Devices and their parameters: reading, setting, inserting, moving, deleting."""
 
+from __future__ import annotations
+
+from collections.abc import Iterable
+from typing import TYPE_CHECKING, Any, cast
+
 from ._base import SurfaceBase
+
+if TYPE_CHECKING:
+    from Live.Chain import Chain
+    from Live.DeviceParameter import DeviceParameter
+    from Live.PluginDevice import PluginDevice
+    from Live.RackDevice import RackDevice
+    from Live.Track import Track
 
 
 class DevicesMixin(SurfaceBase):
     # ── Shared lookup helpers ─────────────────────────────────────────────────
 
     @staticmethod
-    def _serialize_parameter(index, param):
+    def _serialize_parameter(index: int, param: DeviceParameter) -> dict[str, Any]:
         """Serialize a Live DeviceParameter into a plain dict."""
         # ``default_value`` raises RuntimeError for quantized params (on/off
         # switches, list enums), which almost every device has — guard it so a
@@ -31,8 +44,12 @@ class DevicesMixin(SurfaceBase):
     # ── Device parameter implementations ──────────────────────────────────────
 
     def _get_device_parameters(
-        self, track_index, device_index, track_type="track", device_path=None
-    ):
+        self,
+        track_index: int,
+        device_index: int,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
         device = self._get_device(
             track_index, device_index, track_type=track_type, device_path=device_path
         )
@@ -48,13 +65,13 @@ class DevicesMixin(SurfaceBase):
 
     def _set_device_parameter(
         self,
-        track_index,
-        device_index,
-        parameter_index,
-        value,
-        track_type="track",
-        device_path=None,
-    ):
+        track_index: int,
+        device_index: int,
+        parameter_index: int,
+        value: float,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
         device = self._get_device(
             track_index, device_index, track_type=track_type, device_path=device_path
         )
@@ -62,7 +79,7 @@ class DevicesMixin(SurfaceBase):
             raise IndexError("Parameter index out of range")
         param = device.parameters[parameter_index]
         if not param.is_enabled:
-            raise Exception("Parameter '%s' cannot be modified" % param.name)
+            raise Exception(f"Parameter '{param.name}' cannot be modified")
         param.value = float(value)
         return {
             "device_index": device_index,
@@ -73,15 +90,21 @@ class DevicesMixin(SurfaceBase):
         }
 
     def _set_device_parameter_by_name(
-        self, track_index, device_index, parameter_name, value, track_type="track", device_path=None
-    ):
+        self,
+        track_index: int,
+        device_index: int,
+        parameter_name: str,
+        value: float,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
         device = self._get_device(
             track_index, device_index, track_type=track_type, device_path=device_path
         )
         for i, param in enumerate(device.parameters):
             if param.name == parameter_name:
                 if not param.is_enabled:
-                    raise Exception("Parameter '%s' cannot be modified" % param.name)
+                    raise Exception(f"Parameter '{param.name}' cannot be modified")
                 param.value = float(value)
                 return {
                     "device_index": device_index,
@@ -90,9 +113,15 @@ class DevicesMixin(SurfaceBase):
                     "value": param.value,
                     "display_value": param.str_for_value(param.value),
                 }
-        raise Exception("Parameter '%s' not found on device '%s'" % (parameter_name, device.name))
+        raise Exception(f"Parameter '{parameter_name}' not found on device '{device.name}'")
 
-    def _delete_device(self, track_index, device_index, track_type="track", device_path=None):
+    def _delete_device(
+        self,
+        track_index: int,
+        device_index: int,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
         container, index, device = self._device_container(
             track_index, device_index, track_type, device_path
         )
@@ -107,45 +136,56 @@ class DevicesMixin(SurfaceBase):
 
     # ── Live API additions (docs/live-api/findings-12.4.16.md) ────────────────
 
-    def _chain_container(self, track_index, track_type="track", chain_path=None):
+    def _chain_container(
+        self,
+        track_index: int,
+        track_type: str | None = "track",
+        chain_path: Iterable[object] | None = None,
+    ) -> Track | Chain:
         """A track, or a rack chain inside it, that can hold devices.
 
         ``chain_path`` alternates device and chain indices and ends on a chain:
         ``[2, 0]`` is the first chain of the track's third device. Empty or
         None is the track itself.
         """
-        container = self._get_any_track(track_index, track_type)
-        path = list(chain_path or [])
+        container: Track | Chain = self._get_any_track(track_index, track_type)
+        path: list[object] = list(chain_path or [])
         if len(path) % 2:
             raise ValueError(
                 "chain_path must alternate device and chain indices and end on a "
-                "chain, e.g. [2, 0]; got %r" % (chain_path,)
+                f"chain, e.g. [2, 0]; got {chain_path!r}"
             )
         for depth in range(0, len(path), 2):
             device_index, chain_index = path[depth], path[depth + 1]
             for step in (device_index, chain_index):
                 if isinstance(step, bool) or not isinstance(step, int):
-                    raise TypeError("chain_path entries must be integers, got %r" % (step,))
+                    raise TypeError(f"chain_path entries must be integers, got {step!r}")
+            # Both checked just above; the loop over them hides that from the checker.
+            device_index, chain_index = cast(int, device_index), cast(int, chain_index)
             devices = container.devices
             if device_index < 0 or device_index >= len(devices):
                 raise IndexError(
-                    "Device index %d out of range (%d devices)" % (device_index, len(devices))
+                    f"Device index {device_index} out of range ({len(devices)} devices)"
                 )
             device = devices[device_index]
             if not getattr(device, "can_have_chains", False):
-                raise ValueError("Device '%s' is not a rack; it has no chains" % device.name)
-            chains = getattr(device, "chains")
+                raise ValueError(f"Device '{device.name}' is not a rack; it has no chains")
+            chains = cast("RackDevice", device).chains
             if chain_index < 0 or chain_index >= len(chains):
                 raise IndexError(
-                    "Chain index %d out of range on '%s' (%d chains)"
-                    % (chain_index, device.name, len(chains))
+                    f"Chain index {chain_index} out of range on '{device.name}' ({len(chains)} chains)"
                 )
             container = chains[chain_index]
         return container
 
     def _insert_device(
-        self, track_index, device_name, index=-1, track_type="track", chain_path=None
-    ):
+        self,
+        track_index: int,
+        device_name: str | None,
+        index: int = -1,
+        track_type: str | None = "track",
+        chain_path: list[int] | None = None,
+    ) -> dict[str, Any]:
         """Insert one of Live's built-in devices by name, without the browser."""
         name = str(device_name or "").strip()
         if not name:
@@ -154,7 +194,7 @@ class DevicesMixin(SurfaceBase):
         count = len(container.devices)
         index = int(index)
         if index != -1 and not 0 <= index <= count:
-            raise IndexError("index must be -1 (the end) or 0..%d, got %d" % (count, index))
+            raise IndexError(f"index must be -1 (the end) or 0..{count}, got {index}")
         before = list(container.devices)
         try:
             inserted = container.insert_device(name, index)
@@ -167,9 +207,10 @@ class DevicesMixin(SurfaceBase):
             except Exception:
                 pass
             raise RuntimeError(
-                "%s Use the name Live shows for a built-in device (plug-ins and "
-                "presets go through load_instrument_or_effect)%s."
-                % (str(e), "; this Live is %s" % edition if edition else "")
+                "{} Use the name Live shows for a built-in device (plug-ins and "
+                "presets go through load_instrument_or_effect){}.".format(
+                    str(e), f"; this Live is {edition}" if edition else ""
+                )
             )
         # Live may not put it where asked: an instrument goes before the
         # effects whatever the index. Find it rather than assume.
@@ -189,7 +230,13 @@ class DevicesMixin(SurfaceBase):
             "devices": self._summarize_devices(devices),
         }
 
-    def _duplicate_device(self, track_index, device_index, track_type="track", device_path=None):
+    def _duplicate_device(
+        self,
+        track_index: int,
+        device_index: int,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
         container, index, device = self._device_container(
             track_index, device_index, track_type, device_path
         )
@@ -202,24 +249,22 @@ class DevicesMixin(SurfaceBase):
 
     def _move_device(
         self,
-        track_index,
-        device_index,
-        target_track_index,
-        target_position=-1,
-        track_type="track",
-        device_path=None,
-        target_track_type="track",
-        target_chain_path=None,
-    ):
+        track_index: int,
+        device_index: int,
+        target_track_index: int,
+        target_position: int | None = -1,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+        target_track_type: str | None = "track",
+        target_chain_path: list[int] | None = None,
+    ) -> dict[str, Any]:
         """Move a device within its track, or to another track or rack chain."""
         _, _, device = self._device_container(track_index, device_index, track_type, device_path)
         target = self._chain_container(target_track_index, target_track_type, target_chain_path)
         count = len(target.devices)
         position = count if target_position in (None, -1) else int(target_position)
         if not 0 <= position <= count:
-            raise IndexError(
-                "target_position must be -1 (the end) or 0..%d, got %d" % (count, position)
-            )
+            raise IndexError(f"target_position must be -1 (the end) or 0..{count}, got {position}")
         name = device.name
         new_index = self._song.move_device(device, target, position)
         return {
@@ -227,3 +272,63 @@ class DevicesMixin(SurfaceBase):
             "device_index": new_index,
             "devices": self._summarize_devices(target.devices),
         }
+
+    def _get_plugin(
+        self,
+        track_index: int,
+        device_index: int,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> PluginDevice:
+        device = self._get_device(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
+        if not hasattr(device, "presets"):
+            raise Exception(f"Device '{device.name}' is not a VST or AU plug-in")
+        return cast("PluginDevice", device)
+
+    def _plugin_state(self, plugin: PluginDevice) -> dict[str, Any]:
+        presets = list(plugin.presets)
+        index = plugin.selected_preset_index
+        state: dict[str, Any] = {
+            "device": plugin.name,
+            "presets": presets,
+            "selected_preset_index": index,
+            "selected_preset": presets[index] if 0 <= index < len(presets) else None,
+        }
+        # is_editor_open is new in Live 12.4.3.
+        if hasattr(plugin, "is_editor_open"):
+            state["editor_open"] = plugin.is_editor_open
+        return state
+
+    def _get_plugin_presets(
+        self,
+        track_index: int,
+        device_index: int,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
+        return self._plugin_state(
+            self._get_plugin(track_index, device_index, track_type, device_path)
+        )
+
+    def _set_plugin_preset(
+        self,
+        track_index: int,
+        device_index: int,
+        preset_index: int | None = None,
+        editor_open: bool | None = None,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
+        plugin = self._get_plugin(track_index, device_index, track_type, device_path)
+        if preset_index is not None:
+            count = len(plugin.presets)
+            if not 0 <= preset_index < count:
+                raise IndexError(f"Preset index {preset_index} out of range (0-{count - 1})")
+            plugin.selected_preset_index = preset_index
+        if editor_open is not None:
+            if not hasattr(plugin, "is_editor_open"):
+                raise Exception("Opening a plug-in window needs Live 12.4.3 or later")
+            plugin.is_editor_open = bool(editor_open)
+        return self._plugin_state(plugin)

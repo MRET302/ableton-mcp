@@ -1,5 +1,8 @@
+# pyright: strict
 """The socket server: accepting clients, reading requests, and running each
 command on Live's main thread."""
+
+from __future__ import annotations
 
 import json
 import queue
@@ -7,17 +10,23 @@ import socket
 import threading
 import time
 import traceback
+from collections.abc import Callable
+from typing import Any
 
 from ._base import SurfaceBase
 from ._protocol import DEFAULT_PORT, HOST, may_be_complete, parse_request
-from ._support import WAIT, Deferred
+from ._support import WAIT, Deferred, Params
+
+# A command's reply: {"status": "success", "result": ...} or
+# {"status": "error", "message": ...}.
+Response = dict[str, Any]
 
 # Commands that must not be wrapped in an undo step of their own.
 _NO_UNDO_STEP = frozenset(["undo", "redo"])
 
 
 class ServerMixin(SurfaceBase):
-    def start_server(self):
+    def start_server(self) -> None:
         """Start the socket server in a separate thread"""
         try:
             self.server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -35,7 +44,7 @@ class ServerMixin(SurfaceBase):
             self.log_message("Error starting server: " + str(e))
             self.show_message("AbletonMCP: Error starting server - " + str(e))
 
-    def _server_thread(self):
+    def _server_thread(self) -> None:
         """Server thread implementation - handles client connections"""
         try:
             self.log_message("Server thread started")
@@ -63,7 +72,7 @@ class ServerMixin(SurfaceBase):
                     # Clean up finished client threads
                     self.client_threads = [t for t in self.client_threads if t.is_alive()]
 
-                except socket.timeout:
+                except TimeoutError:
                     # No connection yet, just continue
                     continue
                 except Exception as e:
@@ -75,7 +84,7 @@ class ServerMixin(SurfaceBase):
         except Exception as e:
             self.log_message("Server thread error: " + str(e))
 
-    def _handle_client(self, client):
+    def _handle_client(self, client: socket.socket) -> None:
         """Handle communication with a connected client"""
         self.log_message("Client handler started")
         client.settimeout(None)  # No timeout for client socket
@@ -113,15 +122,21 @@ class ServerMixin(SurfaceBase):
         finally:
             try:
                 client.close()
-            except:
+            except Exception:
                 pass
             self.log_message("Client handler stopped")
 
     @staticmethod
-    def _send_json(client, payload):
+    def _send_json(client: socket.socket, payload: Response) -> None:
         client.sendall(json.dumps(payload).encode("utf-8"))
 
-    def _run_on_main_thread(self, func, params, timeout, undo_step=False):
+    def _run_on_main_thread(
+        self,
+        func: Callable[[Params], Any],
+        params: Params,
+        timeout: float,
+        undo_step: bool = False,
+    ) -> Response:
         """Run ``func(params)`` on Live's main thread and return its response.
 
         Returns a response dict of the same shape as :meth:`_process_command`.
@@ -134,11 +149,11 @@ class ServerMixin(SurfaceBase):
         the task is already running, the outcome is unknown and the error says
         so, because a blind retry could apply the change twice.
         """
-        response_queue = queue.Queue(maxsize=1)
+        response_queue: queue.Queue[Response] = queue.Queue(maxsize=1)
         lock = threading.Lock()
         state = {"phase": "pending"}  # pending -> running -> done, or cancelled
 
-        def run_step(call):
+        def run_step(call: Callable[[], Any]) -> tuple[Any, Exception | None]:
             """One tick of work inside its own undo step. Returns (result, error)."""
             undo_open = False
             try:
@@ -157,28 +172,28 @@ class ServerMixin(SurfaceBase):
                     except Exception as e:
                         self.log_message("end_undo_step failed: " + str(e))
 
-        def finish(response):
+        def finish(response: Response) -> None:
             # Queue the response before marking done, so a waiter that sees
             # "done" can always collect it.
             response_queue.put(response)
             with lock:
                 state["phase"] = "done"
 
-        def close_deferred(deferred, failed):
-            if deferred.cleanup is None:
+        def close_deferred(deferred: Deferred, failed: bool) -> Exception | None:
+            cleanup = deferred.cleanup
+            if cleanup is None:
                 return None
-            _, error = run_step(lambda: deferred.cleanup(failed))
+            _, error = run_step(lambda: cleanup(failed))
             return error
 
-        def poll(deferred, ticks):
+        def poll(deferred: Deferred, ticks: int) -> None:
             result, error = run_step(deferred.step)
             if error is None and result is WAIT:
                 if ticks < deferred.max_ticks:
                     self.schedule_message(1, lambda: poll(deferred, ticks + 1))
                     return
                 error = RuntimeError(
-                    "Live did not settle within %d ticks; outcome unknown. Check the set "
-                    "before retrying." % deferred.max_ticks
+                    f"Live did not settle within {deferred.max_ticks} ticks; outcome unknown. Check the set before retrying."
                 )
             cleanup_error = close_deferred(deferred, error is not None)
             if error is None and cleanup_error is not None:
@@ -188,7 +203,7 @@ class ServerMixin(SurfaceBase):
             else:
                 finish({"status": "success", "result": result})
 
-        def task():
+        def task() -> None:
             with lock:
                 if state["phase"] == "cancelled":
                     self.log_message("Skipping a command that timed out before it started")
@@ -221,22 +236,22 @@ class ServerMixin(SurfaceBase):
         if phase == "pending":
             return {
                 "status": "error",
-                "message": "Timed out after %gs before Live ran the command; it was "
-                "cancelled and will not run, so it is safe to retry." % timeout,
+                "message": f"Timed out after {timeout:g}s before Live ran the command; it was "
+                "cancelled and will not run, so it is safe to retry.",
             }
         if phase == "done":
             # Finished in the instant between the timeout and the check.
             return response_queue.get()
         return {
             "status": "error",
-            "message": "Timed out after %gs while Live was still running the command; "
-            "its outcome is unknown. Check the set's state before retrying." % timeout,
+            "message": f"Timed out after {timeout:g}s while Live was still running the command; "
+            "its outcome is unknown. Check the set's state before retrying.",
         }
 
-    def _process_command(self, command):
+    def _process_command(self, command: dict[str, Any]) -> Response:
         """Process a command from the client and return a response"""
-        command_type = command.get("type", "")
-        params = command.get("params", {})
+        command_type: str = command.get("type", "")
+        params: Params = command.get("params", {})
 
         handler = self._get_command_handlers().get(command_type)
         if handler is None:

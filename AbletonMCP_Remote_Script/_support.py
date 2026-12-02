@@ -1,9 +1,13 @@
 """Pieces every handler module shares: the command record, number checks, and
 the deferred result for work that needs more of Live's ticks."""
 
+# pyright: strict
 import math
 from collections.abc import Callable
 from typing import Any, NamedTuple
+
+# A command's parameters, as the request's JSON object decoded them.
+Params = dict[str, Any]
 
 
 # A single command handler: the callable that runs it (taking the params dict),
@@ -13,28 +17,28 @@ from typing import Any, NamedTuple
 # thread, even for reads. Only get_events, which reads the event journal and
 # may wait for it, runs on the socket thread.
 class Command(NamedTuple):
-    func: Callable[[dict[str, Any]], Any]
+    func: Callable[[Params], Any]
     mutates: bool
     timeout: float
     main_thread: bool
 
 
-def finite_number(value, name, minimum, maximum):
+def finite_number(value: object, name: str, minimum: float, maximum: float) -> float:
     """``value`` as a float within [minimum, maximum], or a clear error.
 
     Live clamps or rejects out-of-range values with errors that don't name the
     parameter, and NaN or infinity can be accepted silently, so check first.
     """
     if isinstance(value, bool):
-        raise TypeError("%s must be a number, not a boolean" % name)
+        raise TypeError(f"{name} must be a number, not a boolean")
     try:
-        number = float(value)
+        number = float(value)  # pyright: ignore[reportArgumentType]  # checked below
     except (TypeError, ValueError):
-        raise ValueError("%s must be a number, got %r" % (name, value))
+        raise ValueError(f"{name} must be a number, got {value!r}")
     if math.isnan(number) or math.isinf(number):
-        raise ValueError("%s must be finite" % name)
+        raise ValueError(f"{name} must be finite")
     if not minimum <= number <= maximum:
-        raise ValueError("%s must be between %g and %g, got %g" % (name, minimum, maximum, number))
+        raise ValueError(f"{name} must be between {minimum:g} and {maximum:g}, got {number:g}")
     return number
 
 
@@ -55,11 +59,16 @@ class Deferred:
     of ticks), to put back anything the handler changed along the way.
     """
 
-    def __init__(self, step, cleanup=None, max_ticks=20):
+    def __init__(
+        self,
+        step: Callable[[], Any],
+        cleanup: Callable[[bool], None] | None = None,
+        max_ticks: int = 20,
+    ) -> None:
         self.step = step
         self.cleanup = cleanup
         self.max_ticks = max_ticks
 
 
 # Returned by a Deferred step that is still waiting for Live.
-WAIT = object()
+WAIT: object = object()

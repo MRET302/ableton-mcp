@@ -1,15 +1,30 @@
+# pyright: strict
 """Simpler and its sample: playback mode, slices, sample range, warping, loading."""
 
+from __future__ import annotations
+
 import os
+from collections.abc import Iterable
+from typing import TYPE_CHECKING, Any, cast
 
 from ._base import SurfaceBase
 from ._support import WAIT, Deferred
+
+if TYPE_CHECKING:
+    from Live.Sample import Sample
+    from Live.SimplerDevice import SimplerDevice
 
 
 class SimplerMixin(SurfaceBase):
     # ── Simpler / sample implementations ──────────────────────────────────────
 
-    def _get_simpler(self, track_index, device_index, track_type="track", device_path=None):
+    def _get_simpler(
+        self,
+        track_index: int,
+        device_index: int,
+        track_type: str | None = "track",
+        device_path: Iterable[object] | None = None,
+    ) -> SimplerDevice:
         """Return a Simpler device, raising if the device isn't a Simpler.
 
         Simpler-specific attributes are accessed via getattr because the base
@@ -19,15 +34,21 @@ class SimplerMixin(SurfaceBase):
             track_index, device_index, track_type=track_type, device_path=device_path
         )
         if device.class_name != "OriginalSimpler":
-            raise Exception("Device '%s' is not a Simpler" % device.name)
-        return device
+            raise Exception(f"Device '{device.name}' is not a Simpler")
+        return cast("SimplerDevice", device)
 
-    def _get_simpler_info(self, track_index, device_index, track_type="track", device_path=None):
+    def _get_simpler_info(
+        self,
+        track_index: int,
+        device_index: int,
+        track_type: str | None = "track",
+        device_path: Iterable[object] | None = None,
+    ) -> dict[str, Any]:
         simpler = self._get_simpler(
             track_index, device_index, track_type=track_type, device_path=device_path
         )
-        sample = getattr(simpler, "sample", None)
-        info = {
+        sample: Sample | None = getattr(simpler, "sample", None)
+        info: dict[str, Any] = {
             "track_index": track_index,
             "device_index": device_index,
             "name": simpler.name,
@@ -35,7 +56,7 @@ class SimplerMixin(SurfaceBase):
             "has_sample": sample is not None,
         }
         if sample is not None:
-            slices = list(getattr(sample, "slices", []))
+            slices: list[int] = list(getattr(sample, "slices", []))
             info["sample"] = {
                 "file_path": sample.file_path,
                 "length": sample.length,
@@ -47,37 +68,42 @@ class SimplerMixin(SurfaceBase):
         return info
 
     def _set_simpler_playback_mode(
-        self, track_index, device_index, mode, track_type="track", device_path=None
-    ):
+        self,
+        track_index: int,
+        device_index: int,
+        mode: int,
+        track_type: str | None = "track",
+        device_path: Iterable[object] | None = None,
+    ) -> dict[str, Any]:
         simpler = self._get_simpler(
             track_index, device_index, track_type=track_type, device_path=device_path
         )
-        current = getattr(simpler, "playback_mode")
-        setattr(simpler, "playback_mode", type(current)(int(mode)))
+        current = simpler.playback_mode
+        simpler.playback_mode = type(current)(int(mode))
         return {
             "device_index": device_index,
-            "playback_mode": int(getattr(simpler, "playback_mode")),
+            "playback_mode": int(simpler.playback_mode),
         }
 
     def _slice_sample(
         self,
-        track_index,
-        device_index,
-        style,
-        region_count,
-        sensitivity,
-        track_type="track",
-        device_path=None,
-    ):
+        track_index: int,
+        device_index: int,
+        style: int | None,
+        region_count: int | None,
+        sensitivity: float | None,
+        track_type: str | None = "track",
+        device_path: Iterable[object] | None = None,
+    ) -> dict[str, Any]:
         simpler = self._get_simpler(
             track_index, device_index, track_type=track_type, device_path=device_path
         )
-        sample = getattr(simpler, "sample", None)
+        sample: Sample | None = getattr(simpler, "sample", None)
         if sample is None:
             raise Exception("Simpler has no sample loaded")
         # PlaybackMode.slicing == 2. Construct the right enum from the int.
-        current = getattr(simpler, "playback_mode")
-        setattr(simpler, "playback_mode", type(current)(2))
+        current = simpler.playback_mode
+        simpler.playback_mode = type(current)(2)
         if style is not None:
             sample.slicing_style = type(sample.slicing_style)(int(style))
         if region_count is not None:
@@ -87,51 +113,72 @@ class SimplerMixin(SurfaceBase):
         return {
             "track_index": track_index,
             "device_index": device_index,
-            "playback_mode": int(getattr(simpler, "playback_mode")),
+            "playback_mode": int(simpler.playback_mode),
             "slice_count": len(list(sample.slices)),
         }
 
     def _add_slice(
-        self, track_index, device_index, slice_time, track_type="track", device_path=None
-    ):
+        self,
+        track_index: int,
+        device_index: int,
+        slice_time: int,
+        track_type: str | None = "track",
+        device_path: Iterable[object] | None = None,
+    ) -> dict[str, Any]:
         simpler = self._get_simpler(
             track_index, device_index, track_type=track_type, device_path=device_path
         )
-        sample = getattr(simpler, "sample", None)
+        sample: Sample | None = getattr(simpler, "sample", None)
         if sample is None:
             raise Exception("Simpler has no sample loaded")
         sample.insert_slice(int(slice_time))
         return {"device_index": device_index, "slice_count": len(list(sample.slices))}
 
     def _remove_slice(
-        self, track_index, device_index, slice_time, track_type="track", device_path=None
-    ):
+        self,
+        track_index: int,
+        device_index: int,
+        slice_time: int,
+        track_type: str | None = "track",
+        device_path: Iterable[object] | None = None,
+    ) -> dict[str, Any]:
         simpler = self._get_simpler(
             track_index, device_index, track_type=track_type, device_path=device_path
         )
-        sample = getattr(simpler, "sample", None)
+        sample: Sample | None = getattr(simpler, "sample", None)
         if sample is None:
             raise Exception("Simpler has no sample loaded")
         sample.remove_slice(int(slice_time))
         return {"device_index": device_index, "slice_count": len(list(sample.slices))}
 
-    def _clear_slices(self, track_index, device_index, track_type="track", device_path=None):
+    def _clear_slices(
+        self,
+        track_index: int,
+        device_index: int,
+        track_type: str | None = "track",
+        device_path: Iterable[object] | None = None,
+    ) -> dict[str, Any]:
         simpler = self._get_simpler(
             track_index, device_index, track_type=track_type, device_path=device_path
         )
-        sample = getattr(simpler, "sample", None)
+        sample: Sample | None = getattr(simpler, "sample", None)
         if sample is None:
             raise Exception("Simpler has no sample loaded")
         sample.clear_slices()
         return {"device_index": device_index, "cleared": True}
 
     def _set_sample_gain(
-        self, track_index, device_index, gain, track_type="track", device_path=None
-    ):
+        self,
+        track_index: int,
+        device_index: int,
+        gain: float,
+        track_type: str | None = "track",
+        device_path: Iterable[object] | None = None,
+    ) -> dict[str, Any]:
         simpler = self._get_simpler(
             track_index, device_index, track_type=track_type, device_path=device_path
         )
-        sample = getattr(simpler, "sample", None)
+        sample: Sample | None = getattr(simpler, "sample", None)
         if sample is None:
             raise Exception("Simpler has no sample loaded")
         sample.gain = float(gain)
@@ -140,15 +187,20 @@ class SimplerMixin(SurfaceBase):
     # ── Live API additions (docs/live-api/findings-12.4.16.md) ────────────────
 
     def _load_sample_file(
-        self, track_index, device_index, file_path, track_type="track", device_path=None
-    ):
+        self,
+        track_index: int,
+        device_index: int,
+        file_path: str | None,
+        track_type: str | None = "track",
+        device_path: Iterable[object] | None = None,
+    ) -> Deferred:
         """Load an audio file from disk into a Simpler (Live 12.4+)."""
         simpler = self._get_simpler(
             track_index, device_index, track_type=track_type, device_path=device_path
         )
         path = os.path.abspath(os.path.expanduser(str(file_path or "")))
         if not os.path.isfile(path):
-            raise ValueError("No file at %s" % path)
+            raise ValueError(f"No file at {path}")
         replace = getattr(simpler, "replace_sample", None)
         if replace is None:
             raise RuntimeError(
@@ -157,8 +209,8 @@ class SimplerMixin(SurfaceBase):
         replace(path)
         name = os.path.basename(path)
 
-        def loaded():
-            sample = getattr(simpler, "sample", None)
+        def loaded() -> object:
+            sample: Sample | None = getattr(simpler, "sample", None)
             loaded_path = getattr(sample, "file_path", "") if sample is not None else ""
             if not loaded_path or os.path.basename(loaded_path) != name:
                 return WAIT
@@ -174,12 +226,18 @@ class SimplerMixin(SurfaceBase):
     # ── Simpler sample-range / warp implementations ───────────────────────────
 
     def _set_simpler_sample_range(
-        self, track_index, device_index, start, end, track_type="track", device_path=None
-    ):
+        self,
+        track_index: int,
+        device_index: int,
+        start: int,
+        end: int,
+        track_type: str | None = "track",
+        device_path: Iterable[object] | None = None,
+    ) -> dict[str, Any]:
         simpler = self._get_simpler(
             track_index, device_index, track_type=track_type, device_path=device_path
         )
-        sample = getattr(simpler, "sample", None)
+        sample: Sample | None = getattr(simpler, "sample", None)
         if sample is None:
             raise Exception("Simpler has no sample loaded")
         sample.start_marker = int(start)
@@ -191,12 +249,18 @@ class SimplerMixin(SurfaceBase):
         }
 
     def _set_simpler_warp(
-        self, track_index, device_index, warping, warp_mode, track_type="track", device_path=None
-    ):
+        self,
+        track_index: int,
+        device_index: int,
+        warping: bool,
+        warp_mode: int | None,
+        track_type: str | None = "track",
+        device_path: Iterable[object] | None = None,
+    ) -> dict[str, Any]:
         simpler = self._get_simpler(
             track_index, device_index, track_type=track_type, device_path=device_path
         )
-        sample = getattr(simpler, "sample", None)
+        sample: Sample | None = getattr(simpler, "sample", None)
         if sample is None:
             raise Exception("Simpler has no sample loaded")
         sample.warping = bool(warping)

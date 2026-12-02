@@ -1,13 +1,21 @@
+# pyright: strict
 """Clips: session clip slots, clip properties, notes, envelopes and warp markers."""
 
+from __future__ import annotations
+
 import os
+from typing import TYPE_CHECKING, Any
 
 from ._base import SurfaceBase
 from ._support import finite_number
 
+if TYPE_CHECKING:
+    from Live.Clip import Clip, MidiNoteSpecification
+    from Live.DeviceParameter import DeviceParameter
+
 
 class ClipsMixin(SurfaceBase):
-    def _create_clip(self, track_index, clip_index, length):
+    def _create_clip(self, track_index: int, clip_index: int, length: float) -> dict[str, Any]:
         """Create a new MIDI clip in the specified track and clip slot"""
         try:
             clip_slot = self._get_clip_slot(track_index, clip_index)
@@ -25,7 +33,7 @@ class ClipsMixin(SurfaceBase):
             self.log_message("Error creating clip: " + str(e))
             raise
 
-    def _create_audio_clip(self, track_index, clip_index, path):
+    def _create_audio_clip(self, track_index: int, clip_index: int, path: str) -> dict[str, Any]:
         """Create an audio clip in the specified audio track clip slot by importing a file.
 
         Requires Ableton Live 12.0.5 or newer (the underlying
@@ -37,7 +45,7 @@ class ClipsMixin(SurfaceBase):
                 raise ValueError("Audio file path is required")
 
             if not os.path.isabs(path):
-                raise ValueError("Audio file path must be absolute (got: %s)" % path)
+                raise ValueError(f"Audio file path must be absolute (got: {path})")
 
             track = self._get_track(track_index)
 
@@ -47,7 +55,7 @@ class ClipsMixin(SurfaceBase):
             if getattr(track, "has_midi_input", False) or not getattr(
                 track, "has_audio_input", True
             ):
-                raise ValueError("Track %d is not an audio track" % track_index)
+                raise ValueError(f"Track {track_index} is not an audio track")
 
             clip_slot = self._get_clip_slot(track_index, clip_index)
 
@@ -72,7 +80,9 @@ class ClipsMixin(SurfaceBase):
             self.log_message("Error creating audio clip: " + str(e))
             raise
 
-    def _add_notes_to_clip(self, track_index, clip_index, notes):
+    def _add_notes_to_clip(
+        self, track_index: int, clip_index: int, notes: list[dict[str, Any]]
+    ) -> dict[str, Any]:
         """Add MIDI notes to a clip"""
         try:
             clip_slot = self._get_clip_slot(track_index, clip_index)
@@ -83,7 +93,7 @@ class ClipsMixin(SurfaceBase):
             clip = clip_slot.clip
 
             # Convert note data to Live's format
-            live_notes = []
+            live_notes: list[tuple[int, float, float, float, bool]] = []
             for note in notes:
                 pitch = note.get("pitch", 60)
                 start_time = note.get("start_time", 0.0)
@@ -102,7 +112,7 @@ class ClipsMixin(SurfaceBase):
             self.log_message("Error adding notes to clip: " + str(e))
             raise
 
-    def _set_clip_name(self, track_index, clip_index, name):
+    def _set_clip_name(self, track_index: int, clip_index: int, name: str) -> dict[str, Any]:
         """Set the name of a clip"""
         try:
             clip_slot = self._get_clip_slot(track_index, clip_index)
@@ -119,7 +129,7 @@ class ClipsMixin(SurfaceBase):
             self.log_message("Error setting clip name: " + str(e))
             raise
 
-    def _fire_clip(self, track_index, clip_index):
+    def _fire_clip(self, track_index: int, clip_index: int) -> dict[str, Any]:
         """Fire a clip"""
         try:
             clip_slot = self._get_clip_slot(track_index, clip_index)
@@ -135,7 +145,7 @@ class ClipsMixin(SurfaceBase):
             self.log_message("Error firing clip: " + str(e))
             raise
 
-    def _stop_clip(self, track_index, clip_index):
+    def _stop_clip(self, track_index: int, clip_index: int) -> dict[str, Any]:
         """Stop a clip"""
         try:
             clip_slot = self._get_clip_slot(track_index, clip_index)
@@ -150,19 +160,24 @@ class ClipsMixin(SurfaceBase):
 
     # ── Clip editing implementations ──────────────────────────────────────────
 
-    def _get_clip_notes(self, track_index, clip_index):
+    def _get_clip_notes(self, track_index: int, clip_index: int) -> dict[str, Any]:
         clip = self._get_clip(track_index, clip_index)
         if not clip.is_midi_clip:
             raise Exception("Clip is not a MIDI clip")
-        notes = []
+        notes: list[dict[str, Any]] = []
         for note in clip.get_notes_extended(0, 128, 0.0, clip.length):
             notes.append(
                 {
+                    # modify_notes finds notes by this id.
+                    "note_id": note.note_id,
                     "pitch": note.pitch,
                     "start_time": note.start_time,
                     "duration": note.duration,
                     "velocity": note.velocity,
                     "mute": note.mute,
+                    "probability": note.probability,
+                    "velocity_deviation": note.velocity_deviation,
+                    "release_velocity": note.release_velocity,
                 }
             )
         return {
@@ -172,14 +187,16 @@ class ClipsMixin(SurfaceBase):
             "notes": notes,
         }
 
-    def _remove_clip_notes(self, track_index, clip_index):
+    def _remove_clip_notes(self, track_index: int, clip_index: int) -> dict[str, Any]:
         clip = self._get_clip(track_index, clip_index)
         if not clip.is_midi_clip:
             raise Exception("Clip is not a MIDI clip")
         clip.remove_notes_extended(0, 128, 0.0, clip.length)
         return {"track_index": track_index, "clip_index": clip_index, "cleared": True}
 
-    def _set_clip_loop(self, track_index, clip_index, loop_start, loop_end, looping):
+    def _set_clip_loop(
+        self, track_index: int, clip_index: int, loop_start: float, loop_end: float, looping: bool
+    ) -> dict[str, Any]:
         clip = self._get_clip(track_index, clip_index)
         clip.looping = bool(looping)
         if looping:
@@ -192,7 +209,9 @@ class ClipsMixin(SurfaceBase):
             "looping": clip.looping,
         }
 
-    def _duplicate_clip(self, track_index, clip_index, target_clip_index):
+    def _duplicate_clip(
+        self, track_index: int, clip_index: int, target_clip_index: int
+    ) -> dict[str, Any]:
         track = self._get_track(track_index)
         source = self._get_clip_slot(track_index, clip_index)
         if not source.has_clip:
@@ -202,14 +221,16 @@ class ClipsMixin(SurfaceBase):
         source.duplicate_clip_to(track.clip_slots[target_clip_index])
         return {"track_index": track_index, "from_clip": clip_index, "to_clip": target_clip_index}
 
-    def _delete_clip(self, track_index, clip_index):
+    def _delete_clip(self, track_index: int, clip_index: int) -> dict[str, Any]:
         clip_slot = self._get_clip_slot(track_index, clip_index)
         if not clip_slot.has_clip:
             raise Exception("No clip in slot")
         clip_slot.delete_clip()
         return {"track_index": track_index, "clip_index": clip_index, "deleted": True}
 
-    def _quantize_clip(self, track_index, clip_index, quantization, amount):
+    def _quantize_clip(
+        self, track_index: int, clip_index: int, quantization: int, amount: float
+    ) -> dict[str, Any]:
         clip = self._get_clip(track_index, clip_index)
         clip.quantize(int(quantization), float(amount))
         return {
@@ -219,7 +240,7 @@ class ClipsMixin(SurfaceBase):
             "amount": float(amount),
         }
 
-    def _set_clip_gain(self, track_index, clip_index, gain):
+    def _set_clip_gain(self, track_index: int, clip_index: int, gain: float) -> dict[str, Any]:
         clip = self._get_clip(track_index, clip_index)
         if not clip.is_audio_clip:
             raise Exception("Clip is not an audio clip")
@@ -228,7 +249,9 @@ class ClipsMixin(SurfaceBase):
 
     # ── Deep clip editing implementations ─────────────────────────────────────
 
-    def _add_notes_extended(self, track_index, clip_index, notes):
+    def _add_notes_extended(
+        self, track_index: int, clip_index: int, notes: list[dict[str, Any]]
+    ) -> dict[str, Any]:
         # MidiNoteSpecification carries probability / velocity_deviation /
         # release_velocity that the classic set_notes tuple format can't.
         from Live.Clip import MidiNoteSpecification
@@ -236,7 +259,7 @@ class ClipsMixin(SurfaceBase):
         clip = self._get_clip(track_index, clip_index)
         if not clip.is_midi_clip:
             raise Exception("Clip is not a MIDI clip")
-        specs = []
+        specs: list[MidiNoteSpecification] = []
         for note in notes:
             specs.append(
                 MidiNoteSpecification(
@@ -253,52 +276,65 @@ class ClipsMixin(SurfaceBase):
         clip.add_new_notes(specs)
         return {"track_index": track_index, "clip_index": clip_index, "note_count": len(specs)}
 
-    def _set_clip_pitch(self, track_index, clip_index, coarse, fine):
+    def _set_clip_pitch(
+        self, track_index: int, clip_index: int, coarse: int, fine: float
+    ) -> dict[str, Any]:
         clip = self._get_clip(track_index, clip_index)
         clip.pitch_coarse = int(coarse)
         clip.pitch_fine = float(fine)
         return {"pitch_coarse": clip.pitch_coarse, "pitch_fine": clip.pitch_fine}
 
-    def _set_clip_warping(self, track_index, clip_index, warping):
+    def _set_clip_warping(self, track_index: int, clip_index: int, warping: bool) -> dict[str, Any]:
         clip = self._get_clip(track_index, clip_index)
         if not clip.is_audio_clip:
             raise Exception("Clip is not an audio clip")
         clip.warping = bool(warping)
         return {"warping": clip.warping}
 
-    def _crop_clip(self, track_index, clip_index):
+    def _crop_clip(self, track_index: int, clip_index: int) -> dict[str, Any]:
         clip = self._get_clip(track_index, clip_index)
         clip.crop()
         return {"cropped": True, "length": clip.length}
 
-    def _duplicate_clip_loop(self, track_index, clip_index):
+    def _duplicate_clip_loop(self, track_index: int, clip_index: int) -> dict[str, Any]:
         clip = self._get_clip(track_index, clip_index)
         clip.duplicate_loop()
         return {"duplicated_loop": True, "length": clip.length}
 
-    def _set_clip_color(self, track_index, clip_index, color):
+    def _set_clip_color(self, track_index: int, clip_index: int, color: int) -> dict[str, Any]:
         clip = self._get_clip(track_index, clip_index)
         clip.color = int(color)
         return {"color": clip.color}
 
-    def _set_clip_launch_quantization(self, track_index, clip_index, value):
+    def _set_clip_launch_quantization(
+        self, track_index: int, clip_index: int, value: int
+    ) -> dict[str, Any]:
         clip = self._get_clip(track_index, clip_index)
         current = clip.launch_quantization
         clip.launch_quantization = type(current)(int(value))
         return {"launch_quantization": int(clip.launch_quantization)}
 
-    def _set_clip_launch_mode(self, track_index, clip_index, value):
+    def _set_clip_launch_mode(
+        self, track_index: int, clip_index: int, value: int
+    ) -> dict[str, Any]:
         clip = self._get_clip(track_index, clip_index)
         current = clip.launch_mode
         clip.launch_mode = type(current)(int(value))
         return {"launch_mode": int(clip.launch_mode)}
 
-    def _set_clip_legato(self, track_index, clip_index, on):
+    def _set_clip_legato(self, track_index: int, clip_index: int, on: bool) -> dict[str, Any]:
         clip = self._get_clip(track_index, clip_index)
         clip.legato = bool(on)
         return {"legato": clip.legato}
 
-    def _set_clip_envelope(self, track_index, clip_index, device_index, parameter_index, points):
+    def _set_clip_envelope(
+        self,
+        track_index: int,
+        clip_index: int,
+        device_index: int,
+        parameter_index: int,
+        points: list[dict[str, Any]],
+    ) -> dict[str, Any]:
         clip = self._get_clip(track_index, clip_index)
         device = self._get_device(track_index, device_index)
         if parameter_index < 0 or parameter_index >= len(device.parameters):
@@ -322,7 +358,9 @@ class ClipsMixin(SurfaceBase):
             "point_count": len(pts),
         }
 
-    def _clear_clip_envelope(self, track_index, clip_index, device_index, parameter_index):
+    def _clear_clip_envelope(
+        self, track_index: int, clip_index: int, device_index: int, parameter_index: int
+    ) -> dict[str, Any]:
         clip = self._get_clip(track_index, clip_index)
         device = self._get_device(track_index, device_index)
         if parameter_index < 0 or parameter_index >= len(device.parameters):
@@ -333,7 +371,7 @@ class ClipsMixin(SurfaceBase):
 
     # ── Cue points / groove / scale / master & returns implementations ────────
 
-    def _song_tempo_parameter(self):
+    def _song_tempo_parameter(self) -> DeviceParameter:
         """The Song Tempo as an automatable DeviceParameter.
 
         Tempo looks like a plain Song property, but the MAIN track's mixer
@@ -351,7 +389,9 @@ class ClipsMixin(SurfaceBase):
             )
         return param
 
-    def _set_clip_tempo_envelope(self, track_index, clip_index, points):
+    def _set_clip_tempo_envelope(
+        self, track_index: int, clip_index: int, points: list[dict[str, Any]]
+    ) -> dict[str, Any]:
         """Write a tempo automation envelope into a clip.
 
         Envelopes are per-clip, so the clip carrying this becomes the thing
@@ -382,7 +422,7 @@ class ClipsMixin(SurfaceBase):
 
     # ── Capability discovery / observability implementations ──────────────────
 
-    def _get_clip_file_path(self, track_index, clip_index):
+    def _get_clip_file_path(self, track_index: int, clip_index: int) -> dict[str, Any]:
         """Return the on-disk sample path of an audio clip (e.g. a resampling).
 
         This is the bridge that lets the MCP server pick a recorded clip up off
@@ -418,15 +458,15 @@ class ClipsMixin(SurfaceBase):
 
     # ── Live API additions (docs/live-api/findings-12.4.16.md) ────────────────
 
-    def _get_clip_info(self, track_index, clip_index):
+    def _get_clip_info(self, track_index: int, clip_index: int) -> dict[str, Any]:
         """Everything readable about one Session clip."""
         clip = self._get_clip(track_index, clip_index)
 
-        def read(attr, default=None):
+        def read(attr: str, default: Any = None) -> Any:
             value = self._safe_song_property_of(clip, attr, default)
             return int(value) if isinstance(value, int) and not isinstance(value, bool) else value
 
-        info = {
+        info: dict[str, Any] = {
             "track_index": track_index,
             "clip_index": clip_index,
             "name": clip.name,
@@ -471,7 +511,9 @@ class ClipsMixin(SurfaceBase):
             )
         return info
 
-    def _get_clip_envelope(self, track_index, clip_index, device_index, parameter_index):
+    def _get_clip_envelope(
+        self, track_index: int, clip_index: int, device_index: int, parameter_index: int
+    ) -> dict[str, Any]:
         """A clip's automation for one device parameter, as breakpoints.
 
         ``events_in_range`` reports some parameters in their internal unit
@@ -487,7 +529,7 @@ class ClipsMixin(SurfaceBase):
         if parameter_index < 0 or parameter_index >= len(device.parameters):
             raise IndexError("Parameter index out of range")
         param = device.parameters[parameter_index]
-        result = {
+        result: dict[str, Any] = {
             "track_index": track_index,
             "clip_index": clip_index,
             "device": device.name,
@@ -495,13 +537,14 @@ class ClipsMixin(SurfaceBase):
             "min": param.min,
             "max": param.max,
         }
+        # None when the clip has no automation for param; the stub says otherwise.
         envelope = clip.automation_envelope(param)
         if envelope is None:
             result.update({"has_envelope": False, "events": []})
             return result
         end = max(clip.length, self._safe_song_property_of(clip, "loop_end", 0.0) or 0.0)
         raw = list(envelope.events_in_range(0.0, end))
-        events = []
+        events: list[dict[str, Any]] = []
         for i, event in enumerate(raw):
             t = event.time
             # value_at_time at a jump returns the value before it, so read
@@ -520,16 +563,18 @@ class ClipsMixin(SurfaceBase):
         result.update({"has_envelope": True, "events": events})
         return result
 
-    def _get_audio_clip(self, track_index, clip_index):
+    def _get_audio_clip(self, track_index: int, clip_index: int) -> Clip:
         clip = self._get_clip(track_index, clip_index)
         if not clip.is_audio_clip:
-            raise ValueError("Clip '%s' is not an audio clip" % clip.name)
+            raise ValueError(f"Clip '{clip.name}' is not an audio clip")
         return clip
 
-    def _warp_markers(self, clip):
+    def _warp_markers(self, clip: Clip) -> list[dict[str, Any]]:
         return [{"beat_time": m.beat_time, "sample_time": m.sample_time} for m in clip.warp_markers]
 
-    def _add_warp_marker(self, track_index, clip_index, beat_time, sample_time=None):
+    def _add_warp_marker(
+        self, track_index: int, clip_index: int, beat_time: float, sample_time: float | None = None
+    ) -> dict[str, Any]:
         """Add a warp marker. ``sample_time`` is in seconds of audio, like the
         markers Live lists (a 4 s file's end marker is at 4.0). Without it,
         the marker pins the audio that currently plays at ``beat_time``
@@ -552,7 +597,9 @@ class ClipsMixin(SurfaceBase):
         markers = self._warp_markers(clip)
         return {"added": len(markers) > before, "warp_markers": markers}
 
-    def _remove_warp_marker(self, track_index, clip_index, beat_time):
+    def _remove_warp_marker(
+        self, track_index: int, clip_index: int, beat_time: float
+    ) -> dict[str, Any]:
         clip = self._get_audio_clip(track_index, clip_index)
         before = len(clip.warp_markers)
         clip.remove_warp_marker(finite_number(beat_time, "beat_time", -1e7, 1e7))
@@ -562,18 +609,33 @@ class ClipsMixin(SurfaceBase):
     # ── Selective note-editing implementations ────────────────────────────────
 
     def _remove_notes_range(
-        self, track_index, clip_index, from_pitch, pitch_span, from_time, time_span
-    ):
+        self,
+        track_index: int,
+        clip_index: int,
+        from_pitch: int,
+        pitch_span: int,
+        from_time: float,
+        time_span: float | None,
+    ) -> dict[str, Any]:
         clip = self._get_clip(track_index, clip_index)
         if not clip.is_midi_clip:
             raise Exception("Clip is not a MIDI clip")
         span = float(clip.length) if time_span is None else float(time_span)
-        clip.remove_notes_extended(int(from_pitch), int(pitch_span), float(from_time), span)
-        return {"track_index": track_index, "clip_index": clip_index, "removed_range": True}
+        args = (int(from_pitch), int(pitch_span), float(from_time), span)
+        count = len(clip.get_notes_extended(*args))
+        clip.remove_notes_extended(*args)
+        return {"track_index": track_index, "clip_index": clip_index, "removed": count}
 
     def _transpose_clip_notes(
-        self, track_index, clip_index, semitones, from_pitch, pitch_span, from_time, time_span
-    ):
+        self,
+        track_index: int,
+        clip_index: int,
+        semitones: int,
+        from_pitch: int,
+        pitch_span: int,
+        from_time: float,
+        time_span: float | None,
+    ) -> dict[str, Any]:
         from Live.Clip import MidiNoteSpecification
 
         clip = self._get_clip(track_index, clip_index)
@@ -584,7 +646,7 @@ class ClipsMixin(SurfaceBase):
         ft = float(from_time)
         ts = float(clip.length) if time_span is None else float(time_span)
         shift = int(semitones)
-        specs = []
+        specs: list[MidiNoteSpecification] = []
         for note in clip.get_notes_extended(fp, ps, ft, ts):
             new_pitch = max(0, min(127, int(note.pitch) + shift))
             specs.append(
@@ -607,3 +669,80 @@ class ClipsMixin(SurfaceBase):
             "transposed": len(specs),
             "semitones": shift,
         }
+
+    def _modify_notes(
+        self, track_index: int, clip_index: int, changes: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        """Change existing notes in place, found by note_id; untouched fields
+        (and the id) stay as they were."""
+        clip = self._get_clip(track_index, clip_index)
+        if not clip.is_midi_clip:
+            raise Exception("Clip is not a MIDI clip")
+        if not isinstance(changes, list) or not changes:  # pyright: ignore[reportUnnecessaryIsInstance]  # JSON input
+            raise ValueError("changes must be a non-empty list of {note_id, ...}")
+        notes = clip.get_all_notes_extended()
+        by_id = {note.note_id: note for note in notes}
+        missing: list[object] = []
+        changed = 0
+        for change in changes:
+            note = by_id.get(change.get("note_id"))  # pyright: ignore[reportArgumentType, reportCallIssue]  # JSON input
+            if note is None:
+                missing.append(change.get("note_id"))
+                continue
+            for field, value in change.items():
+                if field == "note_id":
+                    continue
+                if field not in _NOTE_FIELDS:
+                    raise ValueError(
+                        "Unknown note field '{}'; use {}".format(
+                            field, ", ".join(sorted(_NOTE_FIELDS))
+                        )
+                    )
+                low, high = _NOTE_FIELDS[field]
+                if field == "mute":
+                    note.mute = bool(value)
+                    continue
+                number = finite_number(value, field, low, high)
+                setattr(note, field, int(number) if field == "pitch" else number)
+            changed += 1
+        if changed:
+            clip.apply_note_modifications(notes)
+        return {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "changed": changed,
+            "missing_note_ids": missing,
+        }
+
+    def _set_clip_groove(
+        self, track_index: int, clip_index: int, groove_index: int | None
+    ) -> dict[str, Any]:
+        """Apply a groove from the pool to a clip, or (None) remove it."""
+        clip = self._get_clip(track_index, clip_index)
+        if groove_index is None:
+            clip.groove = None
+            return {"track_index": track_index, "clip_index": clip_index, "groove": None}
+        grooves = list(self._song.groove_pool.grooves)
+        if not 0 <= groove_index < len(grooves):
+            raise IndexError(
+                f"Groove index {groove_index} out of range; the pool has {len(grooves)}"
+            )
+        clip.groove = grooves[groove_index]
+        return {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "groove": grooves[groove_index].name,
+        }
+
+
+# Fields modify_notes may change, with their ranges (mute is a bool).
+_NOTE_FIELDS: dict[str, tuple[float, float]] = {
+    "pitch": (0, 127),
+    "start_time": (0.0, 1e6),
+    "duration": (1e-6, 1e6),
+    "velocity": (0.0, 127.0),
+    "mute": (0, 1),
+    "probability": (0.0, 1.0),
+    "velocity_deviation": (-127.0, 127.0),
+    "release_velocity": (0.0, 127.0),
+}

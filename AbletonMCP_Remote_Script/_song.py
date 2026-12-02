@@ -1,10 +1,19 @@
+# pyright: strict
 """Song-wide state: transport, tempo, time signature, groove, scale, undo, and
 the data this script stores in the Live Set."""
 
+from __future__ import annotations
+
 import json
+from typing import TYPE_CHECKING, Any
 
 from ._base import SurfaceBase
 from ._support import SIGNATURE_DENOMINATORS, TEMPO_RANGE, WAIT, Deferred, finite_number
+
+if TYPE_CHECKING:
+    from Live.Groove import Groove
+    from Live.Song import Song
+    from Live.Track import Track
 
 # Prefix for keys this script stores in the Live Set with set_data, so they
 # can't collide with another script's.
@@ -12,10 +21,10 @@ _DATA_KEY_PREFIX = "ableton_mcp:"
 
 
 class SongMixin(SurfaceBase):
-    def _get_session_info(self):
+    def _get_session_info(self) -> dict[str, Any]:
         """Get information about the current session"""
         try:
-            result = {
+            result: dict[str, Any] = {
                 "tempo": self._song.tempo,
                 "signature_numerator": self._song.signature_numerator,
                 "signature_denominator": self._song.signature_denominator,
@@ -45,7 +54,7 @@ class SongMixin(SurfaceBase):
             self.log_message("Error getting session info: " + str(e))
             raise
 
-    def _set_tempo(self, tempo):
+    def _set_tempo(self, tempo: float) -> dict[str, Any]:
         """Set the tempo of the session"""
         try:
             self._song.tempo = finite_number(tempo, "tempo", *TEMPO_RANGE)
@@ -56,7 +65,9 @@ class SongMixin(SurfaceBase):
             self.log_message("Error setting tempo: " + str(e))
             raise
 
-    def _start_playback(self, position=None, from_start_marker=False):
+    def _start_playback(
+        self, position: float | None = None, from_start_marker: bool = False
+    ) -> Deferred:
         """Start the transport at the playhead (or ``position``).
 
         Setting ``current_song_time`` while stopped moves the start marker
@@ -80,7 +91,7 @@ class SongMixin(SurfaceBase):
         else:
             song.continue_playing()
 
-        def started():
+        def started() -> object:
             if not song.is_playing:
                 return WAIT
             if not state["moved"]:
@@ -98,7 +109,7 @@ class SongMixin(SurfaceBase):
 
         return Deferred(started)
 
-    def _stop_playback(self):
+    def _stop_playback(self) -> dict[str, Any]:
         """Stop playing the session"""
         try:
             self._song.stop_playing()
@@ -111,7 +122,7 @@ class SongMixin(SurfaceBase):
 
     # ── Transport / global implementations ────────────────────────────────────
 
-    def _undo(self):
+    def _undo(self) -> dict[str, Any]:
         song = self._song
         if not song.can_undo:
             return {"undone": False, "reason": "Nothing to undo", "can_redo": bool(song.can_redo)}
@@ -123,7 +134,7 @@ class SongMixin(SurfaceBase):
             "can_redo": bool(song.can_redo),
         }
 
-    def _redo(self):
+    def _redo(self) -> dict[str, Any]:
         song = self._song
         if not song.can_redo:
             return {"redone": False, "reason": "Nothing to redo", "can_undo": bool(song.can_undo)}
@@ -135,12 +146,12 @@ class SongMixin(SurfaceBase):
             "can_redo": bool(song.can_redo),
         }
 
-    def _set_metronome(self, on):
+    def _set_metronome(self, on: bool) -> dict[str, Any]:
         # Echo the intended value; Live applies boolean writes on the next tick.
         self._song.metronome = bool(on)
         return {"metronome": bool(on)}
 
-    def _set_loop(self, loop_start, loop_length, enabled):
+    def _set_loop(self, loop_start: float, loop_length: float, enabled: bool) -> dict[str, Any]:
         self._song.loop_start = float(loop_start)
         self._song.loop_length = float(loop_length)
         self._song.loop = bool(enabled)
@@ -150,15 +161,15 @@ class SongMixin(SurfaceBase):
             "loop": bool(enabled),
         }
 
-    def _stop_all_clips(self):
+    def _stop_all_clips(self) -> dict[str, Any]:
         self._song.stop_all_clips()
         return {"stopped": True}
 
-    def _capture_midi(self):
+    def _capture_midi(self) -> dict[str, Any]:
         self._song.capture_midi()
         return {"captured": True}
 
-    def _set_time_signature(self, numerator, denominator):
+    def _set_time_signature(self, numerator: float, denominator: float) -> dict[str, Any]:
         numerator = finite_number(numerator, "numerator", 1, 99)
         denominator = finite_number(denominator, "denominator", 1, 16)
         if (
@@ -167,8 +178,9 @@ class SongMixin(SurfaceBase):
             or int(denominator) not in SIGNATURE_DENOMINATORS
         ):
             raise ValueError(
-                "Time signature must be a whole numerator 1-99 over one of %s"
-                % ", ".join(str(d) for d in SIGNATURE_DENOMINATORS)
+                "Time signature must be a whole numerator 1-99 over one of {}".format(
+                    ", ".join(str(d) for d in SIGNATURE_DENOMINATORS)
+                )
             )
         self._song.signature_numerator = int(numerator)
         self._song.signature_denominator = int(denominator)
@@ -179,15 +191,17 @@ class SongMixin(SurfaceBase):
 
     # ── Cue points / groove / scale / master & returns implementations ────────
 
-    def _set_groove_amount(self, amount):
+    def _set_groove_amount(self, amount: float) -> dict[str, Any]:
         self._song.groove_amount = float(amount)
         return {"groove_amount": self._song.groove_amount}
 
-    def _set_swing_amount(self, amount):
+    def _set_swing_amount(self, amount: float) -> dict[str, Any]:
         self._song.swing_amount = float(amount)
         return {"swing_amount": self._song.swing_amount}
 
-    def _set_scale(self, scale_name, root_note, scale_mode):
+    def _set_scale(
+        self, scale_name: str | None, root_note: int | None, scale_mode: bool | None
+    ) -> dict[str, Any]:
         if scale_name is not None:
             self._song.scale_name = scale_name
         if root_note is not None:
@@ -202,9 +216,9 @@ class SongMixin(SurfaceBase):
 
     # ── Capability discovery / observability implementations ──────────────────
 
-    def _get_transport_state(self):
+    def _get_transport_state(self) -> dict[str, Any]:
         song = self._song
-        tracks = []
+        tracks: list[dict[str, Any]] = []
         for i, track in enumerate(song.tracks):
             tracks.append(
                 {
@@ -250,7 +264,7 @@ class SongMixin(SurfaceBase):
             "tracks": tracks,
         }
 
-    def _get_scale(self):
+    def _get_scale(self) -> dict[str, Any]:
         return {
             "scale_name": self._safe_song_property("scale_name", str, ""),
             "root_note": self._safe_song_property("root_note", int, 0),
@@ -259,31 +273,35 @@ class SongMixin(SurfaceBase):
 
     # ── Live API additions (docs/live-api/findings-12.4.16.md) ────────────────
 
-    def _beats_song_time(self):
+    def _beats_song_time(self) -> str | None:
         """The playhead as Live writes it: "bars.beats.sixteenths.ticks"."""
         try:
             t = self._song.get_current_beats_song_time()
-            return "%d.%d.%d.%d" % (t.bars, t.beats, t.sub_division, t.ticks)
+            return f"{t.bars}.{t.beats}.{t.sub_division}.{t.ticks}"
         except (AttributeError, RuntimeError):
             return None
 
-    def _data_owner(self, scope, track_index):
+    def _data_owner(self, scope: str | None, track_index: int) -> Song | Track:
         scope = (scope or "song").lower()
         if scope == "song":
             return self._song
         return self._get_any_track(track_index, scope)
 
-    def _set_stored_data(self, key, value, scope="song", track_index=0):
+    def _set_stored_data(
+        self, key: object, value: Any, scope: str = "song", track_index: int = 0
+    ) -> dict[str, Any]:
         """Store a JSON value in the Live Set; it is saved with the set."""
         if not key or not isinstance(key, str):
             raise ValueError("key must be a non-empty string")
         text = json.dumps(value)
         if len(text) > 1000000:
-            raise ValueError("Value is %d bytes as JSON; the limit is 1,000,000" % len(text))
+            raise ValueError(f"Value is {len(text)} bytes as JSON; the limit is 1,000,000")
         self._data_owner(scope, track_index).set_data(_DATA_KEY_PREFIX + key, text)
         return {"key": key, "scope": scope, "bytes": len(text)}
 
-    def _get_stored_data(self, key, scope="song", track_index=0):
+    def _get_stored_data(
+        self, key: object, scope: str = "song", track_index: int = 0
+    ) -> dict[str, Any]:
         if not key or not isinstance(key, str):
             raise ValueError("key must be a non-empty string")
         text = self._data_owner(scope, track_index).get_data(_DATA_KEY_PREFIX + key, None)
@@ -291,9 +309,9 @@ class SongMixin(SurfaceBase):
             return {"key": key, "scope": scope, "found": False, "value": None}
         return {"key": key, "scope": scope, "found": True, "value": json.loads(text)}
 
-    def _get_performance(self):
+    def _get_performance(self) -> dict[str, Any]:
         app = self.application()
-        tracks = []
+        tracks: list[dict[str, Any]] = []
         for i, track in enumerate(self._song.tracks):
             tracks.append(
                 {
@@ -311,3 +329,45 @@ class SongMixin(SurfaceBase):
             "peak_process_usage": self._safe_song_property_of(app, "peak_process_usage", None),
             "tracks": tracks,
         }
+
+    def _get_grooves(self) -> dict[str, Any]:
+        """The groove pool: each groove's amounts, plus the global amount."""
+        grooves = [
+            _groove_fields(i, groove) for i, groove in enumerate(self._song.groove_pool.grooves)
+        ]
+        return {"groove_amount": self._song.groove_amount, "grooves": grooves}
+
+    def _set_groove(
+        self,
+        groove_index: int,
+        timing_amount: float | None = None,
+        random_amount: float | None = None,
+        velocity_amount: float | None = None,
+        quantization_amount: float | None = None,
+    ) -> dict[str, Any]:
+        grooves = list(self._song.groove_pool.grooves)
+        if not 0 <= groove_index < len(grooves):
+            raise IndexError(
+                f"Groove index {groove_index} out of range; the pool has {len(grooves)}"
+            )
+        groove = grooves[groove_index]
+        for name, value in (
+            ("timing_amount", timing_amount),
+            ("random_amount", random_amount),
+            ("velocity_amount", velocity_amount),
+            ("quantization_amount", quantization_amount),
+        ):
+            if value is not None:
+                setattr(groove, name, finite_number(value, name, -1000.0, 1000.0))
+        return _groove_fields(groove_index, groove)
+
+
+def _groove_fields(index: int, groove: Groove) -> dict[str, Any]:
+    return {
+        "index": index,
+        "name": groove.name,
+        "timing_amount": groove.timing_amount,
+        "random_amount": groove.random_amount,
+        "velocity_amount": groove.velocity_amount,
+        "quantization_amount": groove.quantization_amount,
+    }

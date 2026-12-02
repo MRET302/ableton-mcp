@@ -1,8 +1,15 @@
+# pyright: strict
 """Live's browser: walking, searching, loading items, previewing."""
 
+from __future__ import annotations
+
 import traceback
+from typing import TYPE_CHECKING, Any, cast
 
 from ._base import SurfaceBase
+
+if TYPE_CHECKING:
+    from Live.Browser import Browser, BrowserItem
 
 # Browser nodes search_browser may visit before giving up (it runs on the
 # main thread). Narrow the query or category when this is hit.
@@ -13,15 +20,20 @@ class BrowserMixin(SurfaceBase):
     # ── Browser sample-loading implementations ────────────────────────────────
 
     def _load_sample_to_device(
-        self, track_index, device_index, sample_uri, track_type="track", device_path=None
-    ):
+        self,
+        track_index: int,
+        device_index: int,
+        sample_uri: str,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
         device = self._get_device(
             track_index, device_index, track_type=track_type, device_path=device_path
         )
         browser = self.application().browser
         item = self._find_browser_item_by_uri(browser, sample_uri)
         if not item:
-            raise ValueError("Browser item with URI '%s' not found" % sample_uri)
+            raise ValueError(f"Browser item with URI '{sample_uri}' not found")
         # Hotswap loads the item into the targeted device (e.g. a sample into a
         # Simpler) rather than adding a new device to the track.
         browser.hotswap_target = device
@@ -31,21 +43,21 @@ class BrowserMixin(SurfaceBase):
             browser.hotswap_target = None
         return {"loaded": True, "device_index": device_index, "item_name": item.name}
 
-    def _preview_browser_item(self, uri):
+    def _preview_browser_item(self, uri: str) -> dict[str, Any]:
         browser = self.application().browser
         item = self._find_browser_item_by_uri(browser, uri)
         if not item:
-            raise ValueError("Browser item with URI '%s' not found" % uri)
+            raise ValueError(f"Browser item with URI '{uri}' not found")
         browser.preview_item(item)
         return {"previewing": item.name}
 
-    def _stop_preview(self):
+    def _stop_preview(self) -> dict[str, Any]:
         self.application().browser.stop_preview()
         return {"stopped": True}
 
     # ── Browser search implementations ────────────────────────────────────────
 
-    def _browser_category_roots(self, browser, category):
+    def _browser_category_roots(self, browser: Browser, category: str | None) -> list[BrowserItem]:
         standard = [
             "instruments",
             "sounds",
@@ -59,7 +71,7 @@ class BrowserMixin(SurfaceBase):
             "user_library",
         ]
         names = standard if (not category or category == "all") else [category]
-        roots = []
+        roots: list[BrowserItem] = []
         for name in names:
             if hasattr(browser, name):
                 try:
@@ -68,16 +80,18 @@ class BrowserMixin(SurfaceBase):
                     pass
         return roots
 
-    def _search_browser(self, query, category, limit):
+    def _search_browser(
+        self, query: str | None, category: str | None, limit: int | None
+    ) -> dict[str, Any]:
         browser = self.application().browser
         needle = (query or "").lower()
         cap = int(limit) if limit else 50
-        results = []
+        results: list[dict[str, Any]] = []
         # The walk runs on Live's main thread, so bound the work as well as the
         # results: a broad query over a large library must not freeze the UI.
         budget = {"nodes": BROWSER_SEARCH_NODE_BUDGET}
 
-        def walk(item, depth):
+        def walk(item: BrowserItem, depth: int) -> None:
             if len(results) >= cap or depth > 8 or budget["nodes"] <= 0:
                 return
             try:
@@ -114,7 +128,7 @@ class BrowserMixin(SurfaceBase):
 
     # ── Browser implementations ───────────────────────────────────────────────
 
-    def _get_browser_item(self, uri, path):
+    def _get_browser_item(self, uri: str | None, path: str | None) -> dict[str, Any]:
         """Get a browser item by URI or path"""
         try:
             # Access the application's browser instance instead of creating a new one
@@ -122,7 +136,7 @@ class BrowserMixin(SurfaceBase):
             if not app:
                 raise RuntimeError("Could not access Live application")
 
-            result = {"uri": uri, "path": path, "found": False}
+            result: dict[str, Any] = {"uri": uri, "path": path, "found": False}
 
             # Try to find by URI first if provided
             if uri:
@@ -175,7 +189,7 @@ class BrowserMixin(SurfaceBase):
                             break
 
                     if not found:
-                        result["error"] = "Path part '{0}' not found".format(part)
+                        result["error"] = f"Path part '{part}' not found"
                         return result
 
                 # Found the item
@@ -194,7 +208,9 @@ class BrowserMixin(SurfaceBase):
             self.log_message(traceback.format_exc())
             raise
 
-    def _load_browser_item(self, track_index, item_uri, track_type="track"):
+    def _load_browser_item(
+        self, track_index: int, item_uri: str, track_type: str | None = "track"
+    ) -> dict[str, Any]:
         """Load a browser item onto a regular, return or master track by its URI"""
         try:
             track = self._get_any_track(track_index, track_type)
@@ -206,7 +222,7 @@ class BrowserMixin(SurfaceBase):
             item = self._find_browser_item_by_uri(app.browser, item_uri)
 
             if not item:
-                raise ValueError("Browser item with URI '{0}' not found".format(item_uri))
+                raise ValueError(f"Browser item with URI '{item_uri}' not found")
 
             # Select the track
             self._song.view.selected_track = track
@@ -223,7 +239,7 @@ class BrowserMixin(SurfaceBase):
             # Diff positionally-agnostic but count-aware, so loading a second
             # copy of an existing device still reports the new one.
             leftover = list(devices_before)
-            new_devices = []
+            new_devices: list[str] = []
             for name in devices_after:
                 if name in leftover:
                     leftover.remove(name)
@@ -240,7 +256,7 @@ class BrowserMixin(SurfaceBase):
             }
             return result
         except Exception as e:
-            self.log_message("Error loading browser item: {0}".format(str(e)))
+            self.log_message(f"Error loading browser item: {e!s}")
             self.log_message(traceback.format_exc())
             raise
 
@@ -263,7 +279,9 @@ class BrowserMixin(SurfaceBase):
         ("midi_effects", ("query:midi effects", "midieffects", "/midi_effects/")),
     )
 
-    def _order_roots_by_uri(self, roots, uri):
+    def _order_roots_by_uri(
+        self, roots: list[tuple[str, BrowserItem]], uri: str | None
+    ) -> list[tuple[str, BrowserItem]]:
         """Reorder ``roots`` so the URI's likely root is walked first."""
         if not isinstance(uri, str) or not uri:
             return roots
@@ -275,14 +293,20 @@ class BrowserMixin(SurfaceBase):
                 return head + tail
         return roots
 
-    def _find_browser_item_by_uri(self, browser_or_item, uri, max_depth=10, current_depth=0):
+    def _find_browser_item_by_uri(
+        self,
+        browser_or_item: Browser | BrowserItem,
+        uri: str,
+        max_depth: int = 10,
+        current_depth: int = 0,
+    ) -> BrowserItem | None:
         """Find a browser item by its URI.
 
         Top-level lookups are memoised on ``self._uri_cache`` so repeated
         loads of the same URI don't re-walk the entire browser tree.
         """
         if current_depth == 0:
-            cache = getattr(self, "_uri_cache", None)
+            cache: dict[str, BrowserItem] | None = getattr(self, "_uri_cache", None)
             if cache is None:
                 self._uri_cache = cache = {}
             if uri in cache:
@@ -293,12 +317,22 @@ class BrowserMixin(SurfaceBase):
             return result
         return self._walk_browser_for_uri(browser_or_item, uri, max_depth, current_depth)
 
-    def _walk_browser_for_uri(self, browser_or_item, uri, max_depth, current_depth):
+    def _walk_browser_for_uri(
+        self,
+        browser_or_item: Browser | BrowserItem,
+        uri: str,
+        max_depth: int,
+        current_depth: int,
+    ) -> BrowserItem | None:
         """Recursive walk used by :py:meth:`_find_browser_item_by_uri`."""
+        # The hasattr checks below tell a Browser from a BrowserItem; the
+        # checker can't narrow a union on hasattr, so these name each view.
+        browser = cast("Browser", browser_or_item)
+        node = cast("BrowserItem", browser_or_item)
         try:
             # Check if this is the item we're looking for
-            if hasattr(browser_or_item, "uri") and browser_or_item.uri == uri:
-                return browser_or_item
+            if hasattr(browser_or_item, "uri") and node.uri == uri:
+                return node
 
             # Stop recursion if we've reached max depth
             if current_depth >= max_depth:
@@ -306,21 +340,19 @@ class BrowserMixin(SurfaceBase):
 
             # Check if this is a browser with root categories
             if hasattr(browser_or_item, "instruments"):
-                roots = [
-                    ("instruments", browser_or_item.instruments),
-                    ("sounds", browser_or_item.sounds),
-                    ("drums", browser_or_item.drums),
-                    ("audio_effects", browser_or_item.audio_effects),
-                    ("midi_effects", browser_or_item.midi_effects),
+                roots: list[tuple[str, BrowserItem]] = [
+                    ("instruments", browser.instruments),
+                    ("sounds", browser.sounds),
+                    ("drums", browser.drums),
+                    ("audio_effects", browser.audio_effects),
+                    ("midi_effects", browser.midi_effects),
                 ]
                 for extra_attr in ("plugins", "max_for_live", "user_library", "packs", "samples"):
                     if hasattr(browser_or_item, extra_attr):
                         try:
                             roots.append((extra_attr, getattr(browser_or_item, extra_attr)))
                         except (AttributeError, RuntimeError) as e:
-                            self.log_message(
-                                "Could not access browser.{0}: {1}".format(extra_attr, str(e))
-                            )
+                            self.log_message(f"Could not access browser.{extra_attr}: {e!s}")
 
                 for _attr, category in self._order_roots_by_uri(roots, uri):
                     item = self._find_browser_item_by_uri(
@@ -332,18 +364,18 @@ class BrowserMixin(SurfaceBase):
                 return None
 
             # Check if this item has children
-            if hasattr(browser_or_item, "children") and browser_or_item.children:
-                for child in browser_or_item.children:
+            if hasattr(browser_or_item, "children") and node.children:
+                for child in node.children:
                     item = self._find_browser_item_by_uri(child, uri, max_depth, current_depth + 1)
                     if item:
                         return item
 
             return None
         except Exception as e:
-            self.log_message("Error finding browser item by URI: {0}".format(str(e)))
+            self.log_message(f"Error finding browser item by URI: {e!s}")
             return None
 
-    def get_browser_tree(self, category_type="all"):
+    def get_browser_tree(self, category_type: str = "all") -> dict[str, Any]:
         """
         Get a simplified tree of browser categories.
 
@@ -360,25 +392,25 @@ class BrowserMixin(SurfaceBase):
                 raise RuntimeError("Could not access Live application")
 
             # Check if browser is available
-            if not hasattr(app, "browser") or app.browser is None:
+            if not hasattr(app, "browser") or app.browser is None:  # pyright: ignore[reportUnnecessaryComparison]  # defensive: Live may lack it
                 raise RuntimeError("Browser is not available in the Live application")
 
             # Log available browser attributes to help diagnose issues
             browser_attrs = [attr for attr in dir(app.browser) if not attr.startswith("_")]
-            self.log_message("Available browser attributes: {0}".format(browser_attrs))
+            self.log_message(f"Available browser attributes: {browser_attrs}")
 
-            result = {
+            result: dict[str, Any] = {
                 "type": category_type,
                 "categories": [],
                 "available_categories": browser_attrs,
             }
 
             # Helper function to process a browser item and its children
-            def process_item(item, depth=0):
+            def process_item(item: BrowserItem, depth: int = 0) -> dict[str, Any] | None:
                 if not item:
                     return None
 
-                result = {
+                result: dict[str, Any] = {
                     "name": item.name if hasattr(item, "name") else "Unknown",
                     "is_folder": hasattr(item, "children") and bool(item.children),
                     "is_device": hasattr(item, "is_device") and item.is_device,
@@ -399,7 +431,7 @@ class BrowserMixin(SurfaceBase):
                         instruments["name"] = "Instruments"  # Ensure consistent naming
                         result["categories"].append(instruments)
                 except Exception as e:
-                    self.log_message("Error processing instruments: {0}".format(str(e)))
+                    self.log_message(f"Error processing instruments: {e!s}")
 
             if (category_type == "all" or category_type == "sounds") and hasattr(
                 app.browser, "sounds"
@@ -410,7 +442,7 @@ class BrowserMixin(SurfaceBase):
                         sounds["name"] = "Sounds"  # Ensure consistent naming
                         result["categories"].append(sounds)
                 except Exception as e:
-                    self.log_message("Error processing sounds: {0}".format(str(e)))
+                    self.log_message(f"Error processing sounds: {e!s}")
 
             if (category_type == "all" or category_type == "drums") and hasattr(
                 app.browser, "drums"
@@ -421,7 +453,7 @@ class BrowserMixin(SurfaceBase):
                         drums["name"] = "Drums"  # Ensure consistent naming
                         result["categories"].append(drums)
                 except Exception as e:
-                    self.log_message("Error processing drums: {0}".format(str(e)))
+                    self.log_message(f"Error processing drums: {e!s}")
 
             if (category_type == "all" or category_type == "audio_effects") and hasattr(
                 app.browser, "audio_effects"
@@ -432,7 +464,7 @@ class BrowserMixin(SurfaceBase):
                         audio_effects["name"] = "Audio Effects"  # Ensure consistent naming
                         result["categories"].append(audio_effects)
                 except Exception as e:
-                    self.log_message("Error processing audio_effects: {0}".format(str(e)))
+                    self.log_message(f"Error processing audio_effects: {e!s}")
 
             if (category_type == "all" or category_type == "midi_effects") and hasattr(
                 app.browser, "midi_effects"
@@ -443,7 +475,7 @@ class BrowserMixin(SurfaceBase):
                         midi_effects["name"] = "MIDI Effects"
                         result["categories"].append(midi_effects)
                 except Exception as e:
-                    self.log_message("Error processing midi_effects: {0}".format(str(e)))
+                    self.log_message(f"Error processing midi_effects: {e!s}")
 
             # Try to process other potentially available categories
             for attr in browser_attrs:
@@ -462,21 +494,21 @@ class BrowserMixin(SurfaceBase):
                                 category["name"] = attr.capitalize()
                                 result["categories"].append(category)
                     except Exception as e:
-                        self.log_message("Error processing {0}: {1}".format(attr, str(e)))
+                        self.log_message(f"Error processing {attr}: {e!s}")
 
             self.log_message(
-                "Browser tree generated for {0} with {1} root categories".format(
+                "Browser tree generated for {} with {} root categories".format(
                     category_type, len(result["categories"])
                 )
             )
             return result
 
         except Exception as e:
-            self.log_message("Error getting browser tree: {0}".format(str(e)))
+            self.log_message(f"Error getting browser tree: {e!s}")
             self.log_message(traceback.format_exc())
             raise
 
-    def get_browser_items_at_path(self, path, limit=None):
+    def get_browser_items_at_path(self, path: str, limit: int | None = None) -> dict[str, Any]:
         """
         Get browser items at a specific path.
 
@@ -496,12 +528,12 @@ class BrowserMixin(SurfaceBase):
                 raise RuntimeError("Could not access Live application")
 
             # Check if browser is available
-            if not hasattr(app, "browser") or app.browser is None:
+            if not hasattr(app, "browser") or app.browser is None:  # pyright: ignore[reportUnnecessaryComparison]  # defensive: Live may lack it
                 raise RuntimeError("Browser is not available in the Live application")
 
             # Log available browser attributes to help diagnose issues
             browser_attrs = [attr for attr in dir(app.browser) if not attr.startswith("_")]
-            self.log_message("Available browser attributes: {0}".format(browser_attrs))
+            self.log_message(f"Available browser attributes: {browser_attrs}")
 
             # Parse the path
             path_parts = path.split("/")
@@ -510,7 +542,7 @@ class BrowserMixin(SurfaceBase):
 
             # Determine the root category
             root_category = path_parts[0].lower()
-            current_item = None
+            current_item: BrowserItem | None = None
 
             # Check standard categories first
             if root_category == "instruments" and hasattr(app.browser, "instruments"):
@@ -533,15 +565,13 @@ class BrowserMixin(SurfaceBase):
                             found = True
                             break
                         except Exception as e:
-                            self.log_message(
-                                "Error accessing browser attribute {0}: {1}".format(attr, str(e))
-                            )
+                            self.log_message(f"Error accessing browser attribute {attr}: {e!s}")
 
                 if not found:
                     # If we still haven't found the category, return available categories
                     return {
                         "path": path,
-                        "error": "Unknown or unavailable category: {0}".format(root_category),
+                        "error": f"Unknown or unavailable category: {root_category}",
                         "available_categories": browser_attrs,
                         "items": [],
                     }
@@ -558,7 +588,7 @@ class BrowserMixin(SurfaceBase):
                 if not hasattr(current_item, "children"):
                     return {
                         "path": path,
-                        "error": "Item at '{0}' has no children".format("/".join(path_parts[:i])),
+                        "error": "Item at '{}' has no children".format("/".join(path_parts[:i])),
                         "items": [],
                     }
 
@@ -572,12 +602,12 @@ class BrowserMixin(SurfaceBase):
                 if not found:
                     return {
                         "path": path,
-                        "error": "Path part '{0}' not found".format(part),
+                        "error": f"Path part '{part}' not found",
                         "items": [],
                     }
 
             # Get items at the current path
-            items = []
+            items: list[dict[str, Any]] = []
             total_children = 0
             cap = int(limit) if limit else None
             if hasattr(current_item, "children"):
@@ -606,10 +636,10 @@ class BrowserMixin(SurfaceBase):
                 "items": items,
             }
 
-            self.log_message("Retrieved {0} items at path: {1}".format(len(items), path))
+            self.log_message(f"Retrieved {len(items)} items at path: {path}")
             return result
 
         except Exception as e:
-            self.log_message("Error getting browser items at path: {0}".format(str(e)))
+            self.log_message(f"Error getting browser items at path: {e!s}")
             self.log_message(traceback.format_exc())
             raise

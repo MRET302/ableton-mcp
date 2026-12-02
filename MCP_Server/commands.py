@@ -51,6 +51,9 @@ class CommandName(str, Enum):
     GET_CLIP_ENVELOPE = "get_clip_envelope"
     # Runs on the Remote Script's socket thread and may wait for a change.
     GET_EVENTS = "get_events"
+    GET_TAKE_LANES = "get_take_lanes"
+    GET_GROOVES = "get_grooves"
+    GET_PLUGIN_PRESETS = "get_plugin_presets"
     LOM_GET = "lom_get"
     SEARCH_BROWSER = "search_browser"
 
@@ -186,6 +189,16 @@ class CommandName(str, Enum):
     SET_STORED_DATA = "set_stored_data"
     ADD_WARP_MARKER = "add_warp_marker"
     REMOVE_WARP_MARKER = "remove_warp_marker"
+    MODIFY_NOTES = "modify_notes"
+    CREATE_TAKE_LANE = "create_take_lane"
+    CREATE_TAKE_LANE_CLIP = "create_take_lane_clip"
+    CAPTURE_SCENE = "capture_scene"
+    SET_SCENE_TIME_SIGNATURE = "set_scene_time_signature"
+    SET_DRUM_CHAIN = "set_drum_chain"
+    INSERT_RACK_CHAIN = "insert_rack_chain"
+    SET_GROOVE = "set_groove"
+    SET_CLIP_GROOVE = "set_clip_groove"
+    SET_PLUGIN_PRESET = "set_plugin_preset"
 
     def __str__(self) -> str:
         return self.value
@@ -327,5 +340,15 @@ MODIFYING_COMMANDS: frozenset[CommandName] = frozenset(
         CommandName.SET_STORED_DATA,
         CommandName.ADD_WARP_MARKER,
         CommandName.REMOVE_WARP_MARKER,
+        CommandName.MODIFY_NOTES,
+        CommandName.CREATE_TAKE_LANE,
+        CommandName.CREATE_TAKE_LANE_CLIP,
+        CommandName.CAPTURE_SCENE,
+        CommandName.SET_SCENE_TIME_SIGNATURE,
+        CommandName.SET_DRUM_CHAIN,
+        CommandName.INSERT_RACK_CHAIN,
+        CommandName.SET_GROOVE,
+        CommandName.SET_CLIP_GROOVE,
+        CommandName.SET_PLUGIN_PRESET,
     }
 )

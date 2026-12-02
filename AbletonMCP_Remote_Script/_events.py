@@ -1,7 +1,10 @@
+# pyright: strict
 """The event journal: changes Live reported through listeners, for ``get_events``."""
 
 import threading
 import time
+from collections.abc import Iterable, Sized
+from typing import Any, cast
 
 # Longest get_events may wait for a change, in seconds.
 MAX_EVENT_WAIT = 30.0
@@ -50,18 +53,18 @@ TRACK_EVENTS = (
 MIXER_EVENTS = ("volume", "panning")
 
 
-def event_value(value):
+def event_value(value: object) -> object:
     """A listener's new value as JSON: plain values as they are, Live objects
     by name, Live lists by length."""
     if value is None or isinstance(value, (bool, str, float)):
         return value
     if isinstance(value, int):
         return int(value)  # Live enums are int subclasses
-    name = getattr(value, "name", None)
+    name: object = getattr(value, "name", None)
     if isinstance(name, str):
         return name
     try:
-        return len(value)
+        return len(cast(Sized, value))  # Live lists; anything else raises TypeError
     except TypeError:
         return str(value)
 
@@ -77,15 +80,17 @@ class EventJournal:
     than the oldest dropped entry is told it missed some.
     """
 
-    def __init__(self, limit=512):
-        self.epoch = "%x" % int(time.time() * 1000)
+    def __init__(self, limit: int = 512) -> None:
+        self.epoch = f"{int(time.time() * 1000):x}"
         self._limit = limit
         self._cond = threading.Condition()
         self._seq = 0
         self._dropped_through = 0
-        self._latest = {}  # key -> event, in seq order (re-inserted on change)
+        self._latest: dict[
+            str, dict[str, Any]
+        ] = {}  # key -> event, in seq order (re-inserted on change)
 
-    def record(self, key, event):
+    def record(self, key: str, event: dict[str, Any]) -> None:
         with self._cond:
             self._seq += 1
             self._latest.pop(key, None)
@@ -99,7 +104,13 @@ class EventJournal:
                 self._dropped_through = self._latest.pop(oldest)["seq"]
             self._cond.notify_all()
 
-    def since(self, cursor=None, kinds=None, timeout=0.0, epoch=None):
+    def since(
+        self,
+        cursor: int | None = None,
+        kinds: Iterable[str] | None = None,
+        timeout: float | None = 0.0,
+        epoch: str | None = None,
+    ) -> dict[str, Any]:
         """Events after ``cursor``, waiting up to ``timeout`` seconds for one.
 
         A ``cursor`` of None starts watching: no events, just the current
@@ -117,7 +128,7 @@ class EventJournal:
         with self._cond:
             while True:
                 if cursor is None:
-                    events = []
+                    events: list[dict[str, Any]] = []
                     break
                 events = [
                     e

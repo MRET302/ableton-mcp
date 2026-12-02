@@ -1,4 +1,9 @@
+# pyright: strict
 """Selection and Live's views."""
+
+from __future__ import annotations
+
+from typing import Any
 
 from ._base import SurfaceBase
 
@@ -6,24 +11,30 @@ from ._base import SurfaceBase
 class ViewMixin(SurfaceBase):
     # ── Selection / navigation implementations ────────────────────────────────
 
-    def _select_track(self, track_index):
+    def _select_track(self, track_index: int) -> dict[str, Any]:
         track = self._get_track(track_index)
         self._song.view.selected_track = track
         return {"selected_track": track.name}
 
-    def _select_scene(self, scene_index):
+    def _select_scene(self, scene_index: int) -> dict[str, Any]:
         scene = self._get_scene(scene_index)
         self._song.view.selected_scene = scene
         return {"selected_scene": scene.name}
 
-    def _select_clip(self, track_index, clip_index):
+    def _select_clip(self, track_index: int, clip_index: int) -> dict[str, Any]:
         clip_slot = self._get_clip_slot(track_index, clip_index)
         self._song.view.highlighted_clip_slot = clip_slot
         if clip_slot.has_clip:
             self._song.view.detail_clip = clip_slot.clip
         return {"track_index": track_index, "clip_index": clip_index}
 
-    def _select_device(self, track_index, device_index, track_type="track", device_path=None):
+    def _select_device(
+        self,
+        track_index: int,
+        device_index: int,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
         device = self._get_device(
             track_index, device_index, track_type=track_type, device_path=device_path
         )
@@ -34,21 +45,21 @@ class ViewMixin(SurfaceBase):
             "device_name": device.name,
         }
 
-    def _show_view(self, view_name):
+    def _show_view(self, view_name: str) -> dict[str, Any]:
         self.application().view.show_view(view_name)
         return {"view": view_name, "shown": True}
 
-    def _hide_view(self, view_name):
+    def _hide_view(self, view_name: str) -> dict[str, Any]:
         self.application().view.hide_view(view_name)
         return {"view": view_name, "hidden": True}
 
-    def _set_follow_song(self, on):
+    def _set_follow_song(self, on: bool) -> dict[str, Any]:
         self._song.view.follow_song = bool(on)
         return {"follow_song": bool(on)}
 
     # ── Capability discovery / observability implementations ──────────────────
 
-    def _get_selection(self):
+    def _get_selection(self) -> dict[str, Any]:
         view = self._song.view
         track_index = None
         for i, track in enumerate(self._song.tracks):
@@ -62,6 +73,7 @@ class ViewMixin(SurfaceBase):
                 break
         selected_device = None
         try:
+            # None on a track with no devices, though the stub does not say so.
             device = view.selected_track.view.selected_device
             selected_device = device.name if device is not None else None
         except (AttributeError, RuntimeError):

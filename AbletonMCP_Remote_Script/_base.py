@@ -16,7 +16,7 @@ from __future__ import annotations
 import socket
 import threading
 from collections.abc import Callable, Iterable
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 from _Framework.ControlSurface import ControlSurface
 
@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from Live.Clip import Clip
     from Live.ClipSlot import ClipSlot
     from Live.Device import Device
+    from Live.RackDevice import RackDevice
     from Live.Scene import Scene
     from Live.Song import Song
     from Live.Track import Track
@@ -134,7 +135,7 @@ class SurfaceBase(ControlSurface):
             return self._get_return_track(track_index)
         if kind == "master":
             return self._song.master_track
-        raise ValueError("track_type must be 'track', 'return' or 'master', got %r" % track_type)
+        raise ValueError(f"track_type must be 'track', 'return' or 'master', got {track_type!r}")
 
     def _device_container(
         self,
@@ -159,12 +160,12 @@ class SurfaceBase(ControlSurface):
         if not path or len(path) % 2 == 0:
             raise ValueError(
                 "device_path must alternate device and chain indices and end on a "
-                "device, e.g. [2] or [2, 0, 1]; got %r" % (device_path,)
+                f"device, e.g. [2] or [2, 0, 1]; got {device_path!r}"
             )
         steps: list[int] = []
         for step in path:
             if isinstance(step, bool) or not isinstance(step, int):
-                raise TypeError("device_path entries must be integers, got %r" % (step,))
+                raise TypeError(f"device_path entries must be integers, got {step!r}")
             steps.append(step)
         container: Track | Chain = track
         device: Device | None = None
@@ -173,19 +174,17 @@ class SurfaceBase(ControlSurface):
             devices = container.devices
             if index < 0 or index >= len(devices):
                 raise IndexError(
-                    "Device index %d out of range at depth %d (%d devices)"
-                    % (index, depth // 2, len(devices))
+                    f"Device index {index} out of range at depth {depth // 2} ({len(devices)} devices)"
                 )
             device = devices[index]
             if depth + 1 < len(steps):
                 chain_index = steps[depth + 1]
                 if not getattr(device, "can_have_chains", False):
-                    raise ValueError("Device '%s' is not a rack; it has no chains" % device.name)
-                chains = getattr(device, "chains")
+                    raise ValueError(f"Device '{device.name}' is not a rack; it has no chains")
+                chains = cast("RackDevice", device).chains
                 if chain_index < 0 or chain_index >= len(chains):
                     raise IndexError(
-                        "Chain index %d out of range on '%s' (%d chains)"
-                        % (chain_index, device.name, len(chains))
+                        f"Chain index {chain_index} out of range on '{device.name}' ({len(chains)} chains)"
                     )
                 container = chains[chain_index]
         assert device is not None  # path is non-empty, so the loop ran
@@ -244,5 +243,5 @@ class SurfaceBase(ControlSurface):
                 return "midi_effect"
             else:
                 return "unknown"
-        except:
+        except Exception:
             return "unknown"

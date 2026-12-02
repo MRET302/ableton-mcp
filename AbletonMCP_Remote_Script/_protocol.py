@@ -1,7 +1,9 @@
+# pyright: strict
 """The wire protocol: where the server listens and how a request is parsed."""
 
 import json
 import os
+from typing import Any, cast
 
 # Constants for socket communication
 DEFAULT_PORT = 9877
@@ -12,7 +14,7 @@ HOST = os.environ.get("ABLETON_MCP_HOST", "127.0.0.1")
 MAX_REQUEST_BYTES = 16 * 1024 * 1024
 
 
-def parse_request(buffer):
+def parse_request(buffer: bytes | bytearray) -> dict[str, Any] | None:
     """Parse one request from the bytes received so far.
 
     Returns the command dict, or None when the buffer is a valid prefix of a
@@ -21,7 +23,7 @@ def parse_request(buffer):
     request, so the caller can drop the connection instead of waiting forever.
     """
     if len(buffer) > MAX_REQUEST_BYTES:
-        raise ValueError("Request exceeds %d bytes" % MAX_REQUEST_BYTES)
+        raise ValueError(f"Request exceeds {MAX_REQUEST_BYTES} bytes")
     try:
         text = buffer.decode("utf-8")
     except UnicodeDecodeError as e:
@@ -30,10 +32,10 @@ def parse_request(buffer):
             return None
         raise ValueError("Request is not valid UTF-8")
     try:
-        command = json.loads(text)
+        command: object = json.loads(text)
     except ValueError as e:
-        msg = getattr(e, "msg", "")
-        pos = getattr(e, "pos", 0)
+        msg: str = getattr(e, "msg", "")
+        pos: int = getattr(e, "pos", 0)
         if (
             msg.startswith("Unterminated string")
             or pos >= len(text.rstrip())
@@ -44,10 +46,10 @@ def parse_request(buffer):
         raise ValueError("Malformed request JSON: " + str(e))
     if not isinstance(command, dict):
         raise TypeError("Request must be a JSON object")
-    return command
+    return cast("dict[str, Any]", command)
 
 
-def may_be_complete(buffer, chunk):
+def may_be_complete(buffer: bytes | bytearray, chunk: bytes | bytearray) -> bool:
     """Whether parsing ``buffer`` (which ends with ``chunk``) is worth trying.
 
     Parsing on every chunk re-decodes and re-scans everything received so far,

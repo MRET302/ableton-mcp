@@ -1,19 +1,27 @@
+# pyright: strict
 """Tracks: creating and deleting them, their mixer, master and return tracks,
 routing, grouping and meters."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
 from ._base import SurfaceBase
+
+if TYPE_CHECKING:
+    from Live.Track import Track
 
 
 class TracksMixin(SurfaceBase):
-    def _get_track_info(self, track_index):
+    def _get_track_info(self, track_index: int) -> dict[str, Any]:
         """Get information about a track"""
         try:
             track = self._get_track(track_index)
 
             # Get clip slots
-            clip_slots = []
+            clip_slots: list[dict[str, Any]] = []
             for slot_index, slot in enumerate(track.clip_slots):
-                clip_info = None
+                clip_info: dict[str, Any] | None = None
                 if slot.has_clip:
                     clip = slot.clip
                     clip_info = {
@@ -29,12 +37,12 @@ class TracksMixin(SurfaceBase):
 
             # Send levels, one per return track. Previously unreadable from the
             # server: set_track_send could write them but nothing reported them.
-            sends = []
+            sends: list[dict[str, Any]] = []
             for send_index, send in enumerate(track.mixer_device.sends):
                 sends.append({"index": send_index, "value": send.value})
 
             # Get devices
-            devices = []
+            devices: list[dict[str, Any]] = []
             for device_index, device in enumerate(track.devices):
                 devices.append(
                     {
@@ -64,7 +72,7 @@ class TracksMixin(SurfaceBase):
             self.log_message("Error getting track info: " + str(e))
             raise
 
-    def _create_midi_track(self, index):
+    def _create_midi_track(self, index: int) -> dict[str, Any]:
         """Create a new MIDI track at the specified index"""
         try:
             # Create the track
@@ -80,7 +88,7 @@ class TracksMixin(SurfaceBase):
             self.log_message("Error creating MIDI track: " + str(e))
             raise
 
-    def _set_track_name(self, track_index, name):
+    def _set_track_name(self, track_index: int, name: str) -> dict[str, Any]:
         """Set the name of a track"""
         try:
             # Set the name
@@ -95,17 +103,17 @@ class TracksMixin(SurfaceBase):
 
     # ── Mixer implementations ─────────────────────────────────────────────────
 
-    def _set_track_volume(self, track_index, value):
+    def _set_track_volume(self, track_index: int, value: float) -> dict[str, Any]:
         track = self._get_track(track_index)
         track.mixer_device.volume.value = float(value)
         return {"track_index": track_index, "volume": track.mixer_device.volume.value}
 
-    def _set_track_pan(self, track_index, pan):
+    def _set_track_pan(self, track_index: int, pan: float) -> dict[str, Any]:
         track = self._get_track(track_index)
         track.mixer_device.panning.value = float(pan)
         return {"track_index": track_index, "panning": track.mixer_device.panning.value}
 
-    def _set_track_send(self, track_index, send_index, value):
+    def _set_track_send(self, track_index: int, send_index: int, value: float) -> dict[str, Any]:
         track = self._get_track(track_index)
         sends = track.mixer_device.sends
         if send_index < 0 or send_index >= len(sends):
@@ -117,47 +125,51 @@ class TracksMixin(SurfaceBase):
             "value": sends[send_index].value,
         }
 
-    def _set_track_mute(self, track_index, mute):
+    def _set_track_mute(self, track_index: int, mute: bool) -> dict[str, Any]:
         track = self._get_track(track_index)
         track.mute = bool(mute)
         return {"track_index": track_index, "mute": track.mute}
 
-    def _set_track_solo(self, track_index, solo):
+    def _set_track_solo(self, track_index: int, solo: bool) -> dict[str, Any]:
         track = self._get_track(track_index)
         track.solo = bool(solo)
         return {"track_index": track_index, "solo": track.solo}
 
-    def _set_track_arm(self, track_index, arm):
+    def _set_track_arm(self, track_index: int, arm: bool) -> dict[str, Any]:
         track = self._get_track(track_index)
         if not track.can_be_armed:
-            raise Exception("Track %d cannot be armed" % track_index)
+            # A track that can't be armed (a group, or a track with no input)
+            # is already disarmed, so disarming it is done, not an error.
+            if arm:
+                raise Exception(f"Track {track_index} cannot be armed")
+            return {"track_index": track_index, "arm": False}
         track.arm = bool(arm)
         return {"track_index": track_index, "arm": track.arm}
 
-    def _set_track_color(self, track_index, color):
+    def _set_track_color(self, track_index: int, color: int) -> dict[str, Any]:
         track = self._get_track(track_index)
         track.color = int(color)
         return {"track_index": track_index, "color": track.color}
 
     # ── Track management implementations ──────────────────────────────────────
 
-    def _create_audio_track(self, index):
+    def _create_audio_track(self, index: int) -> dict[str, Any]:
         self._song.create_audio_track(index)
         new_index = len(self._song.tracks) - 1 if index == -1 else index
         track = self._song.tracks[new_index]
         return {"index": new_index, "name": track.name}
 
-    def _create_return_track(self):
+    def _create_return_track(self) -> dict[str, Any]:
         self._song.create_return_track()
         idx = len(self._song.return_tracks) - 1
         return {"index": idx, "name": self._song.return_tracks[idx].name}
 
-    def _delete_track(self, track_index):
+    def _delete_track(self, track_index: int) -> dict[str, Any]:
         name = self._get_track(track_index).name
         self._song.delete_track(track_index)
         return {"deleted_track": name, "track_count": len(self._song.tracks)}
 
-    def _duplicate_track(self, track_index):
+    def _duplicate_track(self, track_index: int) -> dict[str, Any]:
         self._get_track(track_index)
         self._song.duplicate_track(track_index)
         new_index = track_index + 1
@@ -165,29 +177,29 @@ class TracksMixin(SurfaceBase):
 
     # ── Cue points / groove / scale / master & returns implementations ────────
 
-    def _set_master_volume(self, value):
+    def _set_master_volume(self, value: float) -> dict[str, Any]:
         self._song.master_track.mixer_device.volume.value = float(value)
         return {"volume": self._song.master_track.mixer_device.volume.value}
 
-    def _set_master_pan(self, pan):
+    def _set_master_pan(self, pan: float) -> dict[str, Any]:
         self._song.master_track.mixer_device.panning.value = float(pan)
         return {"panning": self._song.master_track.mixer_device.panning.value}
 
-    def _set_return_volume(self, return_index, value):
+    def _set_return_volume(self, return_index: int, value: float) -> dict[str, Any]:
         track = self._get_return_track(return_index)
         track.mixer_device.volume.value = float(value)
         return {"return_index": return_index, "volume": track.mixer_device.volume.value}
 
-    def _set_return_pan(self, return_index, pan):
+    def _set_return_pan(self, return_index: int, pan: float) -> dict[str, Any]:
         track = self._get_return_track(return_index)
         track.mixer_device.panning.value = float(pan)
         return {"return_index": return_index, "panning": track.mixer_device.panning.value}
 
-    def _get_return_tracks(self):
+    def _get_return_tracks(self) -> dict[str, Any]:
         """List the return tracks with their mixer state and devices."""
-        returns = []
+        returns: list[dict[str, Any]] = []
         for index, track in enumerate(self._song.return_tracks):
-            devices = []
+            devices: list[dict[str, Any]] = []
             for device_index, device in enumerate(track.devices):
                 devices.append(
                     {
@@ -211,7 +223,7 @@ class TracksMixin(SurfaceBase):
 
     # ── Track routing / grouping implementations ──────────────────────────────
 
-    def _get_track_routing(self, track_index):
+    def _get_track_routing(self, track_index: int) -> dict[str, Any]:
         track = self._get_track(track_index)
         return {
             "track_index": track_index,
@@ -226,50 +238,50 @@ class TracksMixin(SurfaceBase):
         }
 
     @staticmethod
-    def _safe_monitoring_state(track):
+    def _safe_monitoring_state(track: Track) -> int | None:
         try:
             return track.current_monitoring_state
         except (AttributeError, RuntimeError):
             return None
 
-    def _set_track_input_routing(self, track_index, routing_name):
+    def _set_track_input_routing(self, track_index: int, routing_name: str) -> dict[str, Any]:
         track = self._get_track(track_index)
         for routing in track.available_input_routing_types:
             if routing.display_name == routing_name:
                 track.input_routing_type = routing
                 return {"track_index": track_index, "input_routing": routing.display_name}
-        raise Exception("Input routing '%s' not found" % routing_name)
+        raise Exception(f"Input routing '{routing_name}' not found")
 
-    def _set_track_output_routing(self, track_index, routing_name):
+    def _set_track_output_routing(self, track_index: int, routing_name: str) -> dict[str, Any]:
         track = self._get_track(track_index)
         for routing in track.available_output_routing_types:
             if routing.display_name == routing_name:
                 track.output_routing_type = routing
                 return {"track_index": track_index, "output_routing": routing.display_name}
-        raise Exception("Output routing '%s' not found" % routing_name)
+        raise Exception(f"Output routing '{routing_name}' not found")
 
-    def _set_track_monitoring(self, track_index, state):
+    def _set_track_monitoring(self, track_index: int, state: int) -> dict[str, Any]:
         track = self._get_track(track_index)
         if getattr(track, "is_foldable", False):
             raise ValueError(
-                "Track %d is a group track; group tracks have no monitoring state" % track_index
+                f"Track {track_index} is a group track; group tracks have no monitoring state"
             )
         track.current_monitoring_state = int(state)
         return {"track_index": track_index, "monitoring_state": track.current_monitoring_state}
 
-    def _set_group_fold(self, track_index, folded):
+    def _set_group_fold(self, track_index: int, folded: bool) -> dict[str, Any]:
         track = self._get_track(track_index)
         if not track.is_foldable:
-            raise Exception("Track %d is not a group track" % track_index)
+            raise Exception(f"Track {track_index} is not a group track")
         track.fold_state = bool(folded)
         return {"track_index": track_index, "fold_state": track.fold_state}
 
     # ── Capability discovery / observability implementations ──────────────────
 
-    def _get_meters(self):
+    def _get_meters(self) -> dict[str, Any]:
         """Per-track and master output/input meter levels (peak, 0.0-1.0)."""
 
-        def track_meter(track):
+        def track_meter(track: Track) -> dict[str, Any]:
             return {
                 "output_left": self._safe_song_property_of(track, "output_meter_left", 0.0),
                 "output_right": self._safe_song_property_of(track, "output_meter_right", 0.0),
@@ -277,7 +289,7 @@ class TracksMixin(SurfaceBase):
                 "input_level": self._safe_song_property_of(track, "input_meter_level", 0.0),
             }
 
-        tracks = []
+        tracks: list[dict[str, Any]] = []
         for i, track in enumerate(self._song.tracks):
             meter = track_meter(track)
             meter["index"] = i

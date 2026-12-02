@@ -1,6 +1,26 @@
+# pyright: strict
 """Racks and drum racks: chains, drum pads, macros and variations."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, cast
+
 from ._base import SurfaceBase
+
+if TYPE_CHECKING:
+    from Live.Chain import Chain
+    from Live.DrumChain import DrumChain
+    from Live.DrumPad import DrumPad
+    from Live.RackDevice import RackDevice
+
+
+def _drum_chain_fields(chain: object) -> dict[str, Any]:
+    """A Drum Rack chain's receive note, play note and choke group; {} for
+    chains of other racks, which have none."""
+    if not hasattr(chain, "in_note"):
+        return {}
+    drum = cast("DrumChain", chain)
+    return {"in_note": drum.in_note, "out_note": drum.out_note, "choke_group": drum.choke_group}
 
 
 class RacksMixin(SurfaceBase):
@@ -8,46 +28,68 @@ class RacksMixin(SurfaceBase):
     #
     # Rack-specific members (chains, drum_pads, variations, ...) live on
     # RackDevice, a subclass the base Device type doesn't statically expose, so
-    # they're reached via getattr — same duck-typed pattern as the Simpler tools.
+    # _get_rack casts to it once can_have_chains has been checked.
 
-    def _get_rack(self, track_index, device_index, track_type="track", device_path=None):
+    def _get_rack(
+        self,
+        track_index: int,
+        device_index: int,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> RackDevice:
         device = self._get_device(
             track_index, device_index, track_type=track_type, device_path=device_path
         )
         if not device.can_have_chains:
-            raise Exception("Device '%s' is not a rack" % device.name)
-        return device
+            raise Exception(f"Device '{device.name}' is not a rack")
+        return cast("RackDevice", device)
 
     def _get_chain(
-        self, track_index, device_index, chain_index, track_type="track", device_path=None
-    ):
+        self,
+        track_index: int,
+        device_index: int,
+        chain_index: int,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> Chain:
         rack = self._get_rack(
             track_index, device_index, track_type=track_type, device_path=device_path
         )
-        chains = getattr(rack, "chains")
+        chains = rack.chains
         if chain_index < 0 or chain_index >= len(chains):
             raise IndexError("Chain index out of range")
         return chains[chain_index]
 
     def _get_drum_pad(
-        self, track_index, device_index, pad_note, track_type="track", device_path=None
-    ):
+        self,
+        track_index: int,
+        device_index: int,
+        pad_note: int,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> DrumPad:
         rack = self._get_rack(
             track_index, device_index, track_type=track_type, device_path=device_path
         )
         if not rack.can_have_drum_pads:
-            raise Exception("Device '%s' is not a drum rack" % rack.name)
-        pads = getattr(rack, "drum_pads")
+            raise Exception(f"Device '{rack.name}' is not a drum rack")
+        pads = rack.drum_pads
         if pad_note < 0 or pad_note >= len(pads):
             raise IndexError("Pad note out of range (0-127)")
         return pads[pad_note]
 
-    def _get_rack_chains(self, track_index, device_index, track_type="track", device_path=None):
+    def _get_rack_chains(
+        self,
+        track_index: int,
+        device_index: int,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
         rack = self._get_rack(
             track_index, device_index, track_type=track_type, device_path=device_path
         )
-        chains = []
-        for i, chain in enumerate(getattr(rack, "chains")):
+        chains: list[dict[str, Any]] = []
+        for i, chain in enumerate(rack.chains):
             chains.append(
                 {
                     "index": i,
@@ -55,6 +97,7 @@ class RacksMixin(SurfaceBase):
                     "mute": chain.mute,
                     "solo": chain.solo,
                     "color": chain.color,
+                    **_drum_chain_fields(chain),
                     # Extend this rack's device_path with [chain index, device
                     # index] to address one of these.
                     "devices": self._summarize_devices(chain.devices),
@@ -69,14 +112,20 @@ class RacksMixin(SurfaceBase):
             "chains": chains,
         }
 
-    def _get_drum_pads(self, track_index, device_index, track_type="track", device_path=None):
+    def _get_drum_pads(
+        self,
+        track_index: int,
+        device_index: int,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
         rack = self._get_rack(
             track_index, device_index, track_type=track_type, device_path=device_path
         )
         if not rack.can_have_drum_pads:
-            raise Exception("Device '%s' is not a drum rack" % rack.name)
-        pads = []
-        for pad in getattr(rack, "visible_drum_pads"):
+            raise Exception(f"Device '{rack.name}' is not a drum rack")
+        pads: list[dict[str, Any]] = []
+        for pad in rack.visible_drum_pads:
             pads.append(
                 {
                     "note": pad.note,
@@ -89,8 +138,14 @@ class RacksMixin(SurfaceBase):
         return {"track_index": track_index, "device_index": device_index, "drum_pads": pads}
 
     def _set_chain_mute(
-        self, track_index, device_index, chain_index, mute, track_type="track", device_path=None
-    ):
+        self,
+        track_index: int,
+        device_index: int,
+        chain_index: int,
+        mute: bool,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
         chain = self._get_chain(
             track_index, device_index, chain_index, track_type=track_type, device_path=device_path
         )
@@ -98,8 +153,14 @@ class RacksMixin(SurfaceBase):
         return {"chain_index": chain_index, "mute": chain.mute}
 
     def _set_chain_solo(
-        self, track_index, device_index, chain_index, solo, track_type="track", device_path=None
-    ):
+        self,
+        track_index: int,
+        device_index: int,
+        chain_index: int,
+        solo: bool,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
         chain = self._get_chain(
             track_index, device_index, chain_index, track_type=track_type, device_path=device_path
         )
@@ -107,8 +168,14 @@ class RacksMixin(SurfaceBase):
         return {"chain_index": chain_index, "solo": chain.solo}
 
     def _set_chain_name(
-        self, track_index, device_index, chain_index, name, track_type="track", device_path=None
-    ):
+        self,
+        track_index: int,
+        device_index: int,
+        chain_index: int,
+        name: str,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
         chain = self._get_chain(
             track_index, device_index, chain_index, track_type=track_type, device_path=device_path
         )
@@ -116,8 +183,14 @@ class RacksMixin(SurfaceBase):
         return {"chain_index": chain_index, "name": chain.name}
 
     def _set_chain_color(
-        self, track_index, device_index, chain_index, color, track_type="track", device_path=None
-    ):
+        self,
+        track_index: int,
+        device_index: int,
+        chain_index: int,
+        color: int,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
         chain = self._get_chain(
             track_index, device_index, chain_index, track_type=track_type, device_path=device_path
         )
@@ -125,8 +198,14 @@ class RacksMixin(SurfaceBase):
         return {"chain_index": chain_index, "color": chain.color}
 
     def _set_chain_volume(
-        self, track_index, device_index, chain_index, value, track_type="track", device_path=None
-    ):
+        self,
+        track_index: int,
+        device_index: int,
+        chain_index: int,
+        value: float,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
         chain = self._get_chain(
             track_index, device_index, chain_index, track_type=track_type, device_path=device_path
         )
@@ -134,8 +213,14 @@ class RacksMixin(SurfaceBase):
         return {"chain_index": chain_index, "volume": chain.mixer_device.volume.value}
 
     def _set_chain_pan(
-        self, track_index, device_index, chain_index, pan, track_type="track", device_path=None
-    ):
+        self,
+        track_index: int,
+        device_index: int,
+        chain_index: int,
+        pan: float,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
         chain = self._get_chain(
             track_index, device_index, chain_index, track_type=track_type, device_path=device_path
         )
@@ -143,8 +228,14 @@ class RacksMixin(SurfaceBase):
         return {"chain_index": chain_index, "panning": chain.mixer_device.panning.value}
 
     def _set_drum_pad_mute(
-        self, track_index, device_index, pad_note, mute, track_type="track", device_path=None
-    ):
+        self,
+        track_index: int,
+        device_index: int,
+        pad_note: int,
+        mute: bool,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
         pad = self._get_drum_pad(
             track_index, device_index, pad_note, track_type=track_type, device_path=device_path
         )
@@ -152,55 +243,152 @@ class RacksMixin(SurfaceBase):
         return {"pad_note": pad_note, "name": pad.name, "mute": pad.mute}
 
     def _set_drum_pad_solo(
-        self, track_index, device_index, pad_note, solo, track_type="track", device_path=None
-    ):
+        self,
+        track_index: int,
+        device_index: int,
+        pad_note: int,
+        solo: bool,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
         pad = self._get_drum_pad(
             track_index, device_index, pad_note, track_type=track_type, device_path=device_path
         )
         pad.solo = bool(solo)
         return {"pad_note": pad_note, "name": pad.name, "solo": pad.solo}
 
-    def _randomize_macros(self, track_index, device_index, track_type="track", device_path=None):
+    def _randomize_macros(
+        self,
+        track_index: int,
+        device_index: int,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
         rack = self._get_rack(
             track_index, device_index, track_type=track_type, device_path=device_path
         )
-        getattr(rack, "randomize_macros")()
+        rack.randomize_macros()
         return {"track_index": track_index, "device_index": device_index, "randomized": True}
 
-    def _get_variations(self, track_index, device_index, track_type="track", device_path=None):
+    def _get_variations(
+        self,
+        track_index: int,
+        device_index: int,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
         rack = self._get_rack(
             track_index, device_index, track_type=track_type, device_path=device_path
         )
         return {
             "track_index": track_index,
             "device_index": device_index,
-            "variation_count": getattr(rack, "variation_count"),
-            "selected_variation_index": getattr(rack, "selected_variation_index"),
+            "variation_count": rack.variation_count,
+            "selected_variation_index": rack.selected_variation_index,
         }
 
-    def _store_variation(self, track_index, device_index, track_type="track", device_path=None):
+    def _store_variation(
+        self,
+        track_index: int,
+        device_index: int,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
         rack = self._get_rack(
             track_index, device_index, track_type=track_type, device_path=device_path
         )
-        getattr(rack, "store_variation")()
-        return {"variation_count": getattr(rack, "variation_count")}
+        rack.store_variation()
+        return {"variation_count": rack.variation_count}
 
     def _recall_variation(
-        self, track_index, device_index, variation_index, track_type="track", device_path=None
-    ):
+        self,
+        track_index: int,
+        device_index: int,
+        variation_index: int,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
         rack = self._get_rack(
             track_index, device_index, track_type=track_type, device_path=device_path
         )
-        setattr(rack, "selected_variation_index", int(variation_index))
-        getattr(rack, "recall_selected_variation")()
-        return {"selected_variation_index": getattr(rack, "selected_variation_index")}
+        rack.selected_variation_index = int(variation_index)
+        rack.recall_selected_variation()
+        return {"selected_variation_index": rack.selected_variation_index}
 
     def _delete_variation(
-        self, track_index, device_index, variation_index, track_type="track", device_path=None
-    ):
+        self,
+        track_index: int,
+        device_index: int,
+        variation_index: int,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
         rack = self._get_rack(
             track_index, device_index, track_type=track_type, device_path=device_path
         )
-        setattr(rack, "selected_variation_index", int(variation_index))
-        getattr(rack, "delete_selected_variation")()
-        return {"variation_count": getattr(rack, "variation_count")}
+        rack.selected_variation_index = int(variation_index)
+        rack.delete_selected_variation()
+        return {"variation_count": rack.variation_count}
+
+    def _set_drum_chain(
+        self,
+        track_index: int,
+        device_index: int,
+        chain_index: int,
+        in_note: int | None = None,
+        out_note: int | None = None,
+        choke_group: int | None = None,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
+        """Set a Drum Rack chain's receive note (-1 = all), play note and
+        choke group (0 = none, 1-16)."""
+        rack = self._get_rack(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
+        if not rack.can_have_drum_pads:
+            raise Exception(f"Device '{rack.name}' is not a Drum Rack")
+        chain = self._get_chain(
+            track_index, device_index, chain_index, track_type=track_type, device_path=device_path
+        )
+        drum = cast("DrumChain", chain)
+        if in_note is not None:
+            drum.in_note = _note(in_note, "in_note", allow_all=True)
+        if out_note is not None:
+            drum.out_note = _note(out_note, "out_note")
+        if choke_group is not None:
+            if isinstance(choke_group, bool) or not 0 <= int(choke_group) <= 16:
+                raise ValueError("choke_group must be 0 (none) to 16")
+            drum.choke_group = int(choke_group)
+        return {"chain_index": chain_index, "name": drum.name, **_drum_chain_fields(drum)}
+
+    def _insert_rack_chain(
+        self,
+        track_index: int,
+        device_index: int,
+        index: int = -1,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
+        """Add an empty chain to a rack, at ``index`` or (-1) at the end."""
+        rack = self._get_rack(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
+        count = len(rack.chains)
+        if index != -1 and not 0 <= index <= count:
+            raise IndexError(f"Chain index {index} out of range (0-{count}, or -1 to append)")
+        rack.insert_chain(index)
+        position = count if index == -1 else index
+        return {
+            "rack_name": rack.name,
+            "chain_index": position,
+            "chain_count": len(rack.chains),
+        }
+
+
+def _note(value: int, name: str, allow_all: bool = False) -> int:
+    """A MIDI note 0-127 (or -1 for "all notes" where Live allows it)."""
+    low = -1 if allow_all else 0
+    if isinstance(value, bool) or not low <= int(value) <= 127:
+        raise ValueError(f"{name} must be {low} to 127")
+    return int(value)

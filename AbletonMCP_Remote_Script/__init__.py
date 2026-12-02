@@ -1,3 +1,4 @@
+# pyright: strict
 """AbletonMCP Remote Script for Ableton Live.
 
 Live loads this package from "<User Library>/Remote Scripts/AbletonMCP/" and
@@ -6,6 +7,11 @@ Live (``_song``, ``_tracks``, ``_clips``, ...), all built on ``SurfaceBase``
 (``_base``), which holds the shared lookups and declares the instance state.
 This module puts them together and owns the command dispatch table.
 """
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
 
 from _Framework.ControlSurface import ControlSurface
 
@@ -25,14 +31,14 @@ from ._scenes import ScenesMixin
 from ._server import ServerMixin
 from ._simpler import SimplerMixin
 from ._song import SongMixin
-from ._support import WAIT, Command, Deferred, finite_number
+from ._support import WAIT, Command, Deferred, Params, finite_number
 from ._tracks import TracksMixin
 from ._view import ViewMixin
 
 # Bumped whenever the command set changes. Exposed via get_capabilities so a
 # client can detect when the installed Remote Script is older than the MCP
 # server's tool list (reinstall the Remote Script after updating).
-REMOTE_SCRIPT_VERSION = "2.13.2"
+REMOTE_SCRIPT_VERSION = "2.14.0"
 
 # The names these helpers had when the script was a single module, for tests
 # and tools that reach into it (``import AbletonMCP_Remote_Script as remote``).
@@ -55,7 +61,7 @@ _resolve_lom_path = resolve_lom_path
 __all__ = ["HOST", "MAX_REQUEST_BYTES", "REMOTE_SCRIPT_VERSION", "AbletonMCP", "create_instance"]
 
 
-def create_instance(c_instance):
+def create_instance(c_instance: object) -> AbletonMCP:
     """Create and return the AbletonMCP script instance"""
     return AbletonMCP(c_instance)
 
@@ -79,7 +85,7 @@ class AbletonMCP(
 ):
     """AbletonMCP Remote Script for Ableton Live"""
 
-    def __init__(self, c_instance):
+    def __init__(self, c_instance: object) -> None:
         """Initialize the control surface"""
         ControlSurface.__init__(self, c_instance)
         self.log_message("AbletonMCP Remote Script initializing...")
@@ -113,7 +119,7 @@ class AbletonMCP(
         # Show a message in Ableton
         self.show_message("AbletonMCP: Listening for commands on port " + str(DEFAULT_PORT))
 
-    def disconnect(self):
+    def disconnect(self) -> None:
         """Called when Ableton closes or the control surface is removed"""
         self.log_message("AbletonMCP disconnecting...")
         self.running = False
@@ -124,7 +130,7 @@ class AbletonMCP(
         if self.server:
             try:
                 self.server.close()
-            except:
+            except Exception:
                 pass
 
         # Wait for the server thread to exit
@@ -140,7 +146,7 @@ class AbletonMCP(
         ControlSurface.disconnect(self)
         self.log_message("AbletonMCP disconnected")
 
-    def _get_command_handlers(self):
+    def _get_command_handlers(self) -> dict[str, Command]:
         """Return the command dispatch table, building it once and caching it.
 
         Each entry maps a command name to a :class:`Command` describing how to
@@ -148,11 +154,16 @@ class AbletonMCP(
         change the set and each get one undo step. Each handler takes the
         request's ``params`` dict.
         """
-        handlers = getattr(self, "_command_handlers", None)
+        handlers: dict[str, Command] | None = getattr(self, "_command_handlers", None)
         if handlers is not None:
             return handlers
 
-        def cmd(func, mutates=False, timeout=10.0, main_thread=True):
+        def cmd(
+            func: Callable[[Params], Any],
+            mutates: bool = False,
+            timeout: float = 10.0,
+            main_thread: bool = True,
+        ) -> Command:
             return Command(func, mutates, timeout, main_thread)
 
         handlers = {
@@ -1026,6 +1037,94 @@ class AbletonMCP(
             "remove_warp_marker": cmd(
                 lambda p: self._remove_warp_marker(
                     p.get("track_index", 0), p.get("clip_index", 0), p.get("beat_time", 0.0)
+                ),
+                mutates=True,
+            ),
+            # ── Production features (Live 12 API) ─────────────────────────────
+            "modify_notes": cmd(
+                lambda p: self._modify_notes(
+                    p.get("track_index", 0), p.get("clip_index", 0), p.get("changes", [])
+                ),
+                mutates=True,
+            ),
+            "get_take_lanes": cmd(lambda p: self._get_take_lanes(p.get("track_index", 0))),
+            "create_take_lane": cmd(
+                lambda p: self._create_take_lane(p.get("track_index", 0), p.get("name")),
+                mutates=True,
+            ),
+            "create_take_lane_clip": cmd(
+                lambda p: self._create_take_lane_clip(
+                    p.get("track_index", 0),
+                    p.get("lane_index", 0),
+                    p.get("start_time", 0.0),
+                    p.get("length", 4.0),
+                    p.get("file_path"),
+                ),
+                mutates=True,
+            ),
+            "capture_scene": cmd(lambda p: self._capture_scene(), mutates=True),
+            "set_scene_time_signature": cmd(
+                lambda p: self._set_scene_time_signature(
+                    p.get("scene_index", 0), p.get("numerator"), p.get("denominator", 4)
+                ),
+                mutates=True,
+            ),
+            "set_drum_chain": cmd(
+                lambda p: self._set_drum_chain(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("chain_index", 0),
+                    p.get("in_note"),
+                    p.get("out_note"),
+                    p.get("choke_group"),
+                    p.get("track_type", "track"),
+                    p.get("device_path"),
+                ),
+                mutates=True,
+            ),
+            "insert_rack_chain": cmd(
+                lambda p: self._insert_rack_chain(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("index", -1),
+                    p.get("track_type", "track"),
+                    p.get("device_path"),
+                ),
+                mutates=True,
+            ),
+            "get_grooves": cmd(lambda p: self._get_grooves()),
+            "set_groove": cmd(
+                lambda p: self._set_groove(
+                    p.get("groove_index", 0),
+                    p.get("timing_amount"),
+                    p.get("random_amount"),
+                    p.get("velocity_amount"),
+                    p.get("quantization_amount"),
+                ),
+                mutates=True,
+            ),
+            "set_clip_groove": cmd(
+                lambda p: self._set_clip_groove(
+                    p.get("track_index", 0), p.get("clip_index", 0), p.get("groove_index")
+                ),
+                mutates=True,
+            ),
+            "get_plugin_presets": cmd(
+                lambda p: self._get_plugin_presets(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("track_type", "track"),
+                    p.get("device_path"),
+                )
+            ),
+            "set_plugin_preset": cmd(
+                lambda p: self._set_plugin_preset(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("preset_index"),
+                    p.get("editor_open"),
+                    p.get("track_type", "track"),
+                    p.get("device_path"),
                 ),
                 mutates=True,
             ),

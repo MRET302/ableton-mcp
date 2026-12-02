@@ -1,58 +1,67 @@
+# pyright: strict
 """Recording: session and arrangement recording, punch, automation, and
 resampling a track into a clip."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, cast
+
 from ._base import SurfaceBase
+
+if TYPE_CHECKING:
+    from Live.ClipSlot import ClipSlot
+    from Live.Track import RoutingType, Track
 
 
 class RecordingMixin(SurfaceBase):
     # ── Recording / performance implementations ───────────────────────────────
 
-    def _set_session_record(self, on):
+    def _set_session_record(self, on: bool) -> dict[str, Any]:
         # Echo the intended value; Live applies boolean writes on the next tick,
         # so reading the property back here returns the pre-change state.
         self._song.session_record = bool(on)
         return {"session_record": bool(on)}
 
-    def _trigger_session_record(self, record_length):
+    def _trigger_session_record(self, record_length: float | None) -> dict[str, Any]:
         if record_length and float(record_length) > 0:
             self._song.trigger_session_record(float(record_length))
         else:
             self._song.trigger_session_record()
         return {"triggered": True}
 
-    def _set_arrangement_overdub(self, on):
+    def _set_arrangement_overdub(self, on: bool) -> dict[str, Any]:
         self._song.arrangement_overdub = bool(on)
         return {"arrangement_overdub": bool(on)}
 
-    def _set_overdub(self, on):
+    def _set_overdub(self, on: bool) -> dict[str, Any]:
         self._song.overdub = bool(on)
         return {"overdub": bool(on)}
 
-    def _set_punch(self, punch_in, punch_out):
+    def _set_punch(self, punch_in: bool, punch_out: bool) -> dict[str, Any]:
         self._song.punch_in = bool(punch_in)
         self._song.punch_out = bool(punch_out)
         return {"punch_in": bool(punch_in), "punch_out": bool(punch_out)}
 
-    def _set_record_mode(self, on):
+    def _set_record_mode(self, on: bool) -> dict[str, Any]:
         # Echo the intended value; the record_mode write is applied on the next
         # tick, so a same-call read-back reports the old ("off") state.
         self._song.record_mode = bool(on)
         return {"record_mode": bool(on)}
 
-    def _re_enable_automation(self):
+    def _re_enable_automation(self) -> dict[str, Any]:
         self._song.re_enable_automation()
         return {"re_enabled": True}
 
-    def _set_session_automation_record(self, on):
+    def _set_session_automation_record(self, on: bool) -> dict[str, Any]:
         self._song.session_automation_record = bool(on)
         return {"session_automation_record": bool(on)}
 
-    def _set_clip_trigger_quantization(self, value):
+    def _set_clip_trigger_quantization(self, value: int) -> dict[str, Any]:
         current = self._song.clip_trigger_quantization
         self._song.clip_trigger_quantization = type(current)(int(value))
         return {"clip_trigger_quantization": int(self._song.clip_trigger_quantization)}
 
-    def _set_midi_recording_quantization(self, value):
+    def _set_midi_recording_quantization(self, value: int) -> dict[str, Any]:
         current = self._song.midi_recording_quantization
         self._song.midi_recording_quantization = type(current)(int(value))
         return {"midi_recording_quantization": int(self._song.midi_recording_quantization)}
@@ -61,13 +70,13 @@ class RecordingMixin(SurfaceBase):
 
     def _record_resample(
         self,
-        track_index,
-        clip_index,
-        start_playback=True,
-        record_length_beats=None,
-        quantize_start=True,
-        start_quantum_bars=None,
-    ):
+        track_index: int,
+        clip_index: int,
+        start_playback: bool = True,
+        record_length_beats: float | None = None,
+        quantize_start: bool = True,
+        start_quantum_bars: int | None = None,
+    ) -> dict[str, Any]:
         """Start recording Live's master output ("Resampling") into a session slot.
 
         Two mechanisms, chosen by ``record_length_beats``:
@@ -96,13 +105,13 @@ class RecordingMixin(SurfaceBase):
         if clip_slot.has_clip:
             raise Exception("Clip slot already has a clip; pick an empty slot to record into")
 
-        resampling = None
+        resampling: RoutingType | None = None
         for routing in track.available_input_routing_types:
             if routing.display_name == "Resampling":
                 resampling = routing
                 break
         if resampling is None:
-            raise Exception("'Resampling' input routing not available on track %d" % track_index)
+            raise Exception(f"'Resampling' input routing not available on track {track_index}")
 
         phase_locked = record_length_beats is not None
 
@@ -135,7 +144,7 @@ class RecordingMixin(SurfaceBase):
             except Exception:
                 pass
             self._resample_state = None
-            raise Exception("Track %d cannot be armed" % track_index)
+            raise Exception(f"Track {track_index} cannot be armed")
 
         # From here on the track is already re-routed. Any failure must put it
         # back, or the set is left on Resampling with monitoring and trigger
@@ -162,16 +171,16 @@ class RecordingMixin(SurfaceBase):
 
     def _start_resample(
         self,
-        track,
-        track_index,
-        clip_slot,
-        clip_index,
-        phase_locked,
-        start_playback,
-        record_length_beats,
-        quantize_start,
-        start_quantum_bars,
-    ):
+        track: Track,
+        track_index: int,
+        clip_slot: ClipSlot,
+        clip_index: int,
+        phase_locked: bool,
+        start_playback: bool,
+        record_length_beats: float | None,
+        quantize_start: bool,
+        start_quantum_bars: int | None,
+    ) -> dict[str, Any]:
         """The part of record_resample that runs after the routing switch."""
         state = self._resample_state
         assert state is not None  # set by _record_resample just before this call
@@ -183,8 +192,11 @@ class RecordingMixin(SurfaceBase):
 
         from Live.Song import Quantization
 
+        # The stub types the enum's members as int; at runtime they are
+        # Quantization values, which is what clip_trigger_quantization takes.
+        no_quantization = Quantization.q_no_q
         # Live only offers these bar quanta; map bars -> enum value.
-        bars_to_q = {
+        bars_to_q: dict[int, Quantization] = {
             1: Quantization.q_bar,
             2: Quantization.q_2_bars,
             4: Quantization.q_4_bars,
@@ -194,6 +206,8 @@ class RecordingMixin(SurfaceBase):
         beats_per_bar = self._song.signature_numerator * 4.0 / self._song.signature_denominator
 
         if phase_locked:
+            # phase_locked means _record_resample was given a length.
+            length_beats = cast(float, record_length_beats)
             # Quantize the start so every capture begins at the same phase.
             # IMPORTANT: the quantum must be a multiple of the LOOP length or a
             # short capture can start on different bars of the loop (bimodal
@@ -202,13 +216,13 @@ class RecordingMixin(SurfaceBase):
             # quantum no longer bloats the recording — it only delays the start.
             try:
                 if not quantize_start:
-                    self._song.clip_trigger_quantization = Quantization.q_no_q  # type: ignore
+                    self._song.clip_trigger_quantization = no_quantization
                     start_quantum_bars_eff = 0
                 else:
                     want = int(start_quantum_bars) if start_quantum_bars else 1
                     # Snap to the nearest supported bar quantum (1, 2, 4, 8).
                     bars = min(bars_to_q.keys(), key=lambda b: (abs(b - want), b))
-                    self._song.clip_trigger_quantization = bars_to_q[bars]  # type: ignore
+                    self._song.clip_trigger_quantization = bars_to_q[bars]
                     start_quantum_bars_eff = bars
             except Exception as e:
                 self.log_message("Could not set trigger quantization: " + str(e))
@@ -236,11 +250,11 @@ class RecordingMixin(SurfaceBase):
                 self._song.start_playing()
 
             # Live records exactly this many beats, then auto-stops.
-            self._song.trigger_session_record(float(record_length_beats))
+            self._song.trigger_session_record(float(length_beats))
             return {
                 "recording": True,
                 "phase_locked": True,
-                "record_length_beats": float(record_length_beats),
+                "record_length_beats": float(length_beats),
                 "quantized": bool(quantize_start),
                 "start_quantum_bars": start_quantum_bars_eff,
                 "start_quantum_beats": start_quantum_bars_eff * beats_per_bar,
@@ -252,8 +266,7 @@ class RecordingMixin(SurfaceBase):
         # --- Free-run fallback: fire the slot, client stops by wall-clock. ---
         # Disable quantization so the fired region isn't snapped out to bars.
         try:
-            # Stub bug: q_no_q is typed as int, not Quantization (an int subclass).
-            self._song.clip_trigger_quantization = Quantization.q_no_q  # type: ignore
+            self._song.clip_trigger_quantization = no_quantization
         except Exception as e:
             self.log_message("Could not disable trigger quantization: " + str(e))
 
@@ -269,7 +282,7 @@ class RecordingMixin(SurfaceBase):
             "clip_index": clip_index,
         }
 
-    def _stop_resample(self, track_index, clip_index):
+    def _stop_resample(self, track_index: int, clip_index: int) -> dict[str, Any]:
         """Stop a resampling recording and restore the state record_resample changed.
 
         In phase-locked mode Live has usually auto-stopped the recording after
@@ -289,7 +302,11 @@ class RecordingMixin(SurfaceBase):
         except Exception:
             pass
         clip_slot.stop()
-        result = {"stopped": True, "track_index": track_index, "clip_index": clip_index}
+        result: dict[str, Any] = {
+            "stopped": True,
+            "track_index": track_index,
+            "clip_index": clip_index,
+        }
 
         state = getattr(self, "_resample_state", None)
         if state and state.get("track_index") == track_index:
@@ -302,7 +319,7 @@ class RecordingMixin(SurfaceBase):
             result["file_path"] = getattr(clip_slot.clip, "file_path", "")
         return result
 
-    def _restore_resample_state(self, track, state):
+    def _restore_resample_state(self, track: Track, state: dict[str, Any]) -> bool:
         """Put back what record_resample changed. Returns whether routing came back."""
         # Restore input routing: prefer a fresh object re-resolved by name
         # from the CURRENT available list (Live rejects stale/foreign
@@ -312,7 +329,7 @@ class RecordingMixin(SurfaceBase):
         # failing silently.
         wanted_name = state.get("input_routing_name")
         routing_restored = False
-        fresh = None
+        fresh: RoutingType | None = None
         for routing in track.available_input_routing_types:
             if routing.display_name == wanted_name:
                 fresh = routing
@@ -328,8 +345,8 @@ class RecordingMixin(SurfaceBase):
                 self.log_message("Could not restore input routing: " + str(e))
         if not routing_restored:
             self.log_message(
-                "Input routing '%s' could not be restored (not selectable); "
-                "left on Resampling" % wanted_name
+                f"Input routing '{wanted_name}' could not be restored (not selectable); "
+                "left on Resampling"
             )
         for target, attr, key in (
             (track, "current_monitoring_state", "monitoring_state"),
@@ -339,7 +356,7 @@ class RecordingMixin(SurfaceBase):
             try:
                 setattr(target, attr, state[key])
             except Exception as e:
-                self.log_message("Could not restore %s: %s" % (attr, str(e)))
+                self.log_message(f"Could not restore {attr}: {e!s}")
 
         # Re-arm any tracks phase-locked mode temporarily disarmed.
         for i in state.get("other_armed", []):

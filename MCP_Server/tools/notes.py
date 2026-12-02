@@ -102,7 +102,7 @@ def remove_notes_range(
     - from_time: Start of the time range in beats
     - time_span: Length of the time range in beats (omit = to end of clip)
     """
-    send(
+    result = send(
         CommandName.REMOVE_NOTES_RANGE,
         {
             "track_index": track_index,
@@ -113,7 +113,9 @@ def remove_notes_range(
             "time_span": time_span,
         },
     )
-    return f"Removed notes in range on clip at track {track_index}, slot {clip_index}"
+    count = result.get("removed")
+    what = "notes" if count is None else f"{count} note{'' if count == 1 else 's'}"
+    return f"Removed {what} in range on clip at track {track_index}, slot {clip_index}"
 
 
 @tool()

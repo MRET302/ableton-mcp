@@ -80,6 +80,24 @@ class ExtendedNoteDict(TypedDict, total=False):
     release_velocity: float
 
 
+class NoteChange(TypedDict, total=False):
+    """A change to one existing note, found by ``note_id`` (from get_clip_notes).
+
+    Only the fields given change; the note keeps its id, so its other
+    settings (probability, velocity deviation, release velocity) survive.
+    """
+
+    note_id: int
+    pitch: int
+    start_time: float
+    duration: float
+    velocity: float
+    mute: bool
+    probability: float
+    velocity_deviation: float
+    release_velocity: float
+
+
 class EnvelopePoint(TypedDict, total=False):
     """One breakpoint in a clip automation envelope."""
 

@@ -1,15 +1,23 @@
+# pyright: strict
 """The Arrangement: its view, arrangement clips, cue points and locators."""
 
+from __future__ import annotations
+
 import os
+from typing import TYPE_CHECKING, Any
 
 from ._base import SurfaceBase
 from ._support import WAIT, Deferred, finite_number
+
+if TYPE_CHECKING:
+    from Live.Clip import Clip
+    from Live.Song import CuePoint
 
 
 class ArrangementMixin(SurfaceBase):
     # ── Arrangement view implementations ──────────────────────────────────────
 
-    def _switch_to_arrangement_view(self):
+    def _switch_to_arrangement_view(self) -> dict[str, Any]:
         """Switch Ableton's main window to the Arrangement view"""
         try:
             self.application().view.show_view("Arranger")
@@ -18,7 +26,7 @@ class ArrangementMixin(SurfaceBase):
             self.log_message("Error switching to arrangement view: " + str(e))
             raise
 
-    def _set_current_song_time(self, time_val):
+    def _set_current_song_time(self, time_val: float) -> dict[str, Any]:
         """Move the arrangement playhead to a position in beats"""
         try:
             self._song.current_song_time = float(time_val)
@@ -29,7 +37,7 @@ class ArrangementMixin(SurfaceBase):
             self.log_message("Error setting current song time: " + str(e))
             raise
 
-    def _get_arrangement_clips(self, track_index):
+    def _get_arrangement_clips(self, track_index: int) -> dict[str, Any]:
         """Return all clips placed in the Arrangement timeline for a track.
 
         Each clip dict contains:
@@ -38,7 +46,7 @@ class ArrangementMixin(SurfaceBase):
         """
         try:
             track = self._get_track(track_index)
-            clips = []
+            clips: list[dict[str, Any]] = []
 
             # track.arrangement_clips is available in Live 11 / 12
             for index, clip in enumerate(track.arrangement_clips):
@@ -66,7 +74,9 @@ class ArrangementMixin(SurfaceBase):
             self.log_message("Error getting arrangement clips: " + str(e))
             raise
 
-    def _set_arrangement_clip_name(self, track_index, clip_index, name):
+    def _set_arrangement_clip_name(
+        self, track_index: int, clip_index: int, name: object
+    ) -> dict[str, Any]:
         """Rename an Arrangement clip, by its index in get_arrangement_clips."""
         if not isinstance(name, str):
             raise TypeError("name must be a string")
@@ -74,8 +84,7 @@ class ArrangementMixin(SurfaceBase):
         clips = list(track.arrangement_clips)
         if clip_index < 0 or clip_index >= len(clips):
             raise IndexError(
-                "Arrangement clip index %d out of range (%d clips on track %d)"
-                % (clip_index, len(clips), track_index)
+                f"Arrangement clip index {clip_index} out of range ({len(clips)} clips on track {track_index})"
             )
         clip = clips[clip_index]
         clip.name = name
@@ -86,7 +95,9 @@ class ArrangementMixin(SurfaceBase):
             "start_time": clip.start_time,
         }
 
-    def _duplicate_session_clip_to_arrangement(self, track_index, clip_index, destination_time):
+    def _duplicate_session_clip_to_arrangement(
+        self, track_index: int, clip_index: int, destination_time: float
+    ) -> dict[str, Any]:
         """Copy a Session-view clip into the Arrangement timeline.
 
         Uses the real Live API:
@@ -122,7 +133,9 @@ class ArrangementMixin(SurfaceBase):
 
     # ── Deep clip editing implementations ─────────────────────────────────────
 
-    def _create_arrangement_midi_clip(self, track_index, start_time, length):
+    def _create_arrangement_midi_clip(
+        self, track_index: int, start_time: float, length: float
+    ) -> dict[str, Any]:
         track = self._get_track(track_index)
         clip = track.create_midi_clip(float(start_time), float(length))
         return {
@@ -132,7 +145,9 @@ class ArrangementMixin(SurfaceBase):
             "name": clip.name,
         }
 
-    def _create_arrangement_audio_clip(self, track_index, path, position):
+    def _create_arrangement_audio_clip(
+        self, track_index: int, path: str, position: float
+    ) -> dict[str, Any]:
         if not path or not os.path.isabs(path):
             raise ValueError("Audio file path must be absolute")
         track = self._get_track(track_index)
@@ -141,25 +156,25 @@ class ArrangementMixin(SurfaceBase):
 
     # ── Cue points / groove / scale / master & returns implementations ────────
 
-    def _get_cue_points(self):
-        cues = []
+    def _get_cue_points(self) -> dict[str, Any]:
+        cues: list[dict[str, Any]] = []
         for i, cue in enumerate(self._song.cue_points):
             cues.append({"index": i, "name": cue.name, "time": cue.time})
         return {"cue_count": len(cues), "cue_points": cues}
 
-    def _jump_to_next_cue(self):
+    def _jump_to_next_cue(self) -> dict[str, Any]:
         self._song.jump_to_next_cue()
         return {"current_song_time": self._song.current_song_time}
 
-    def _jump_to_prev_cue(self):
+    def _jump_to_prev_cue(self) -> dict[str, Any]:
         self._song.jump_to_prev_cue()
         return {"current_song_time": self._song.current_song_time}
 
-    def _set_or_delete_cue(self):
+    def _set_or_delete_cue(self) -> dict[str, Any]:
         self._song.set_or_delete_cue()
         return {"cue_count": len(self._song.cue_points)}
 
-    def _create_locator(self, time_beats, name=None):
+    def _create_locator(self, time_beats: object, name: object = None) -> dict[str, Any] | Deferred:
         """Create (or rename) the locator at ``time_beats``, without the playhead race.
 
         ``set_or_delete_cue`` acts at the playhead Live had at the start of the
@@ -176,12 +191,12 @@ class ArrangementMixin(SurfaceBase):
         if song.is_playing:
             raise ValueError("Stop playback before creating a locator (the playhead moves)")
 
-        def at_target(cue):
+        def at_target(cue: CuePoint) -> bool:
             return abs(cue.time - target) < 1e-3
 
         existing = [cue for cue in song.cue_points if at_target(cue)]
         if len(existing) > 1:
-            raise ValueError("Several locators already sit at beat %g" % target)
+            raise ValueError(f"Several locators already sit at beat {target:g}")
         if existing:
             if name is not None:
                 existing[0].name = name
@@ -191,14 +206,14 @@ class ArrangementMixin(SurfaceBase):
         before = list(song.cue_points)
         progress = {"toggled": False}
 
-        def step():
+        def step() -> object:
             if song.is_playing:
                 raise RuntimeError("Playback started while creating the locator")
             if not progress["toggled"]:
                 if abs(song.current_song_time - target) >= 1e-3:
                     return WAIT
                 if any(at_target(cue) for cue in song.cue_points):
-                    raise RuntimeError("A locator appeared at beat %g meanwhile" % target)
+                    raise RuntimeError(f"A locator appeared at beat {target:g} meanwhile")
                 song.set_or_delete_cue()
                 progress["toggled"] = True
                 return WAIT
@@ -215,7 +230,7 @@ class ArrangementMixin(SurfaceBase):
                 new[0].name = name
             return {"time": new[0].time, "name": new[0].name, "created": True}
 
-        def cleanup(_failed):
+        def cleanup(_failed: bool) -> None:
             # Only move the playhead back if nobody else has moved it.
             if not song.is_playing and abs(song.current_song_time - target) < 1e-3:
                 song.current_song_time = original_time
@@ -223,7 +238,9 @@ class ArrangementMixin(SurfaceBase):
         song.current_song_time = target
         return Deferred(step, cleanup)
 
-    def _delete_arrangement_range(self, track_index, start_time, end_time):
+    def _delete_arrangement_range(
+        self, track_index: int, start_time: float, end_time: float
+    ) -> dict[str, Any]:
         """Delete every arrangement clip overlapping [start_time, end_time).
 
         Arrangement editing was write-only: clips could be created and
@@ -234,13 +251,13 @@ class ArrangementMixin(SurfaceBase):
         track = self._get_track(track_index)
         start = float(start_time)
         end = float(end_time)
-        doomed = []
+        doomed: list[Clip] = []
         for clip in track.arrangement_clips:
             # Overlap test, not containment: a clip straddling the boundary
             # still has to go or the hole is not clean.
             if clip.start_time < end and clip.end_time > start:
                 doomed.append(clip)
-        deleted = []
+        deleted: list[dict[str, Any]] = []
         for clip in doomed:
             deleted.append({"start_time": clip.start_time, "end_time": clip.end_time})
             track.delete_clip(clip)
@@ -254,7 +271,7 @@ class ArrangementMixin(SurfaceBase):
 
     # ── Live API additions (docs/live-api/findings-12.4.16.md) ────────────────
 
-    def _back_to_arrangement(self):
+    def _back_to_arrangement(self) -> Deferred:
         """Press "Back to Arrangement".
 
         Launching a Session clip latches each track it plays on to the Session;
@@ -265,7 +282,7 @@ class ArrangementMixin(SurfaceBase):
         was_latched = bool(song.back_to_arranger)
         song.back_to_arranger = False
 
-        def settled():
+        def settled() -> object:
             if song.back_to_arranger:
                 return WAIT
             still = [
@@ -280,3 +297,60 @@ class ArrangementMixin(SurfaceBase):
             }
 
         return Deferred(settled)
+
+    def _get_take_lanes(self, track_index: int) -> dict[str, Any]:
+        track = self._get_track(track_index)
+        lanes: list[dict[str, Any]] = []
+        for i, lane in enumerate(track.take_lanes):
+            lanes.append(
+                {
+                    "index": i,
+                    "name": lane.name,
+                    "clips": [
+                        {
+                            "name": clip.name,
+                            "start_time": clip.start_time,
+                            "end_time": clip.end_time,
+                            "is_midi_clip": clip.is_midi_clip,
+                        }
+                        for clip in lane.arrangement_clips
+                    ],
+                }
+            )
+        return {"track_index": track_index, "track_name": track.name, "take_lanes": lanes}
+
+    def _create_take_lane(self, track_index: int, name: str | None = None) -> dict[str, Any]:
+        track = self._get_track(track_index)
+        lane = track.create_take_lane()
+        if name:
+            lane.name = str(name)
+        index = len(track.take_lanes) - 1
+        return {"track_index": track_index, "lane_index": index, "name": lane.name}
+
+    def _create_take_lane_clip(
+        self,
+        track_index: int,
+        lane_index: int,
+        start_time: float,
+        length: float = 4.0,
+        file_path: str | None = None,
+    ) -> dict[str, Any]:
+        track = self._get_track(track_index)
+        lanes = list(track.take_lanes)
+        if not 0 <= lane_index < len(lanes):
+            raise IndexError(f"Take lane {lane_index} out of range; the track has {len(lanes)}")
+        lane = lanes[lane_index]
+        start = finite_number(start_time, "start_time", 0.0, 1e6)
+        if file_path:
+            if not os.path.isabs(file_path) or not os.path.isfile(file_path):
+                raise ValueError(f"file_path must be an existing absolute path: {file_path}")
+            clip = lane.create_audio_clip(file_path, start)
+        else:
+            clip = lane.create_midi_clip(start, finite_number(length, "length", 0.01, 1e5))
+        return {
+            "track_index": track_index,
+            "lane_index": lane_index,
+            "name": clip.name,
+            "start_time": clip.start_time,
+            "end_time": clip.end_time,
+        }
