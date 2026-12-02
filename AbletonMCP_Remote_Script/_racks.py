@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, cast
 
 from ._base import SurfaceBase
+from ._support import finite_number
 
 if TYPE_CHECKING:
     from Live.Chain import Chain
@@ -109,7 +110,18 @@ class RacksMixin(SurfaceBase):
             "device_path": device_path,
             "device_index": device_index,
             "rack_name": rack.name,
+            "visible_macro_count": self._safe_song_property_of(rack, "visible_macro_count", None),
+            "has_macro_mappings": self._safe_song_property_of(rack, "has_macro_mappings", None),
+            "macros_mapped": list(self._safe_song_property_of(rack, "macros_mapped", []) or []),
             "chains": chains,
+            "return_chains": [
+                {
+                    "index": i,
+                    "name": chain.name,
+                    "devices": self._summarize_devices(chain.devices),
+                }
+                for i, chain in enumerate(self._safe_song_property_of(rack, "return_chains", []))
+            ],
         }
 
     def _get_drum_pads(
@@ -383,6 +395,56 @@ class RacksMixin(SurfaceBase):
             "rack_name": rack.name,
             "chain_index": position,
             "chain_count": len(rack.chains),
+        }
+
+    def _set_visible_macros(
+        self,
+        track_index: int,
+        device_index: int,
+        count: int,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
+        """Show this many macro knobs (Live allows 1 to 16)."""
+        rack = self._get_rack(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
+        target = int(finite_number(count, "count", 1, 16))
+        for _ in range(16):
+            current = int(rack.visible_macro_count)
+            if current == target:
+                break
+            if current < target:
+                rack.add_macro()
+            else:
+                rack.remove_macro()
+        return {"rack_name": rack.name, "visible_macro_count": int(rack.visible_macro_count)}
+
+    def _copy_drum_pad(
+        self,
+        track_index: int,
+        device_index: int,
+        source_note: int,
+        destination_note: int,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
+        """Copy a Drum Rack pad (its chains and devices) onto another pad."""
+        rack = self._get_rack(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
+        if not rack.can_have_drum_pads:
+            raise Exception(f"'{rack.name}' is not a Drum Rack")
+        source = _note(source_note, "source_note")
+        destination = _note(destination_note, "destination_note")
+        rack.copy_pad(source, destination)
+        pad = rack.drum_pads[destination]
+        return {
+            "rack_name": rack.name,
+            "source_note": source,
+            "destination_note": destination,
+            "destination_name": pad.name,
+            "chain_count": len(pad.chains),
         }
 
 

@@ -93,3 +93,14 @@ class ScenesMixin(SurfaceBase):
             scene.time_signature_denominator = int(denominator)
             scene.time_signature_enabled = True
         return {"scene_index": scene_index, "name": scene.name, **_scene_signature(scene)}
+
+    def _duplicate_scene(self, scene_index: int) -> dict[str, Any]:
+        """Duplicate a scene (and its clips) right after itself."""
+        self._get_scene(scene_index)
+        self._song.duplicate_scene(scene_index)
+        new_index = scene_index + 1
+        return {
+            "scene_index": new_index,
+            "name": self._song.scenes[new_index].name,
+            "scene_count": len(self._song.scenes),
+        }

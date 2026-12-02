@@ -652,7 +652,7 @@ class SimplerDevice(Device):
         ...
 
     @property
-    def sample(self) -> Sample:
+    def sample(self) -> Sample | None:
         """Get the loaded Sample."""
         ...
 

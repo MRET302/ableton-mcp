@@ -36,6 +36,7 @@ sys.path.insert(0, str(ROOT))
 from MCP_Server.commands import CommandName as C
 from MCP_Server.connection import send
 from MCP_Server.events import read_changes
+from MCP_Server.live_enums import SlicingStyle
 
 Result = tuple[str, bool, Any]
 results: list[Result] = []
@@ -105,6 +106,7 @@ def main() -> int:
     try:
         run_checks(n, wav)
         run_production_checks(n)
+        run_coverage_checks(n)
     finally:
         send(C.STOP_PLAYBACK, {})
         for i in range(send(C.GET_SESSION_INFO)["track_count"] - 1, n - 1, -1):
@@ -581,6 +583,195 @@ def run_production_checks(n: int) -> None:
         "disarm a track",
         lambda: send(C.SET_TRACK_ARM, {"track_index": n + 2, "arm": False}),
     )
+
+
+def run_coverage_checks(n: int) -> None:
+    """The 2.16 tools, on the scratch tracks: n (MIDI, Drift + Reverb, a clip),
+    n+1 (Simpler with the test tone, Reverb, Audio Effect Rack), n+2 (audio,
+    the tone as a clip), n+3 (Drum Rack with a chain on note 42)."""
+    tc = {"track_index": n, "clip_index": 0}
+
+    # ── Notes by id and by region ────────────────────────────────────────────
+    notes = send(C.GET_CLIP_NOTES, tc)["notes"]
+    copied = check(
+        "duplicate_notes an octave up",
+        lambda: send(C.DUPLICATE_NOTES, {**tc, "note_ids": [notes[0]["note_id"]], "transpose": 12}),
+    )
+    if copied:
+        removed = check(
+            "remove_notes_by_id the copies",
+            lambda: send(C.REMOVE_NOTES_BY_ID, {**tc, "note_ids": copied["new_note_ids"]}),
+        )
+        expect(
+            "every copy removed",
+            bool(removed) and removed["removed"] == len(copied["new_note_ids"]) > 0,
+            removed,
+        )
+    region = check(
+        "duplicate_clip_region beat 0 onto beat 2",
+        lambda: send(
+            C.DUPLICATE_CLIP_REGION,
+            {**tc, "region_start": 0.0, "region_length": 1.0, "destination_time": 2.0},
+        ),
+    )
+    expect("region copy added a note", bool(region) and region["notes_added"] >= 1, region)
+    check(
+        "quantize_clip_pitch", lambda: send(C.QUANTIZE_CLIP_PITCH, {**tc, "pitch": 60, "grid": 5})
+    )
+
+    # ── Automation housekeeping ──────────────────────────────────────────────
+    send(
+        C.SET_CLIP_ENVELOPE,
+        {
+            **tc,
+            "device_index": 1,
+            "parameter_index": 1,
+            "points": [{"time": 0.0, "value": 0.2}, {"time": 2.0, "value": 0.8}],
+        },
+    )
+    listed = check("get_clip_envelopes", lambda: send(C.GET_CLIP_ENVELOPES, tc))
+    expect(
+        "the Reverb envelope is listed",
+        bool(listed)
+        and any(
+            e.get("device_index") == 1 and e.get("parameter_index") == 1
+            for e in listed["envelopes"]
+        ),
+        listed,
+    )
+    check(
+        "clear_clip_envelope_range 1 to 3",
+        lambda: send(
+            C.CLEAR_CLIP_ENVELOPE_RANGE,
+            {**tc, "device_index": 1, "parameter_index": 1, "start_time": 1.0, "end_time": 3.0},
+        ),
+    )
+    check("clear_all_clip_envelopes", lambda: send(C.CLEAR_ALL_CLIP_ENVELOPES, tc))
+    after = send(C.GET_CLIP_ENVELOPES, tc)
+    expect("no envelopes left", not after["has_envelopes"] and not after["envelopes"], after)
+    params = send(C.GET_DEVICE_PARAMETERS, {"track_index": n, "device_index": 1})
+    expect(
+        "parameters report automation state and active device",
+        "automation_state" in params["parameters"][1] and params["is_active"] is True,
+        params["parameters"][1],
+    )
+
+    # ── Audio clip ───────────────────────────────────────────────────────────
+    audio = {"track_index": n + 2, "clip_index": 0}
+    ram = check("set_clip_ram_mode", lambda: send(C.SET_CLIP_RAM_MODE, {**audio, "on": True}))
+    expect("RAM mode on", bool(ram) and ram["ram_mode"] is True, ram)
+    info = send(C.GET_CLIP_INFO, audio)
+    expect(
+        "clip info lists available warp modes",
+        bool(info.get("available_warp_modes")),
+        info.get("available_warp_modes"),
+    )
+    send(C.ADD_WARP_MARKER, {**audio, "beat_time": 1.0})
+    moved = check(
+        "move_warp_marker 1 -> 1.5",
+        lambda: send(C.MOVE_WARP_MARKER, {**audio, "beat_time": 1.0, "distance": 0.5}),
+    )
+    expect(
+        "warp marker now at 1.5",
+        bool(moved) and any(abs(m["beat_time"] - 1.5) < 1e-6 for m in moved["warp_markers"]),
+        moved,
+    )
+
+    # ── Scenes, returns, mixer ───────────────────────────────────────────────
+    before = send(C.GET_SCENES)["scene_count"]
+    dup = check("duplicate_scene", lambda: send(C.DUPLICATE_SCENE, {"scene_index": 0}))
+    expect("one more scene", bool(dup) and dup["scene_count"] == before + 1, dup)
+    returns = len(send(C.GET_RETURN_TRACKS)["return_tracks"])
+    try:
+        send(C.CREATE_RETURN_TRACK)
+    except Exception as e:
+        print(f"     (no return track created, so delete_return_track not checked: {e})")
+    else:
+        deleted = check(
+            "delete_return_track",
+            lambda: send(C.DELETE_RETURN_TRACK, {"return_index": returns}),
+        )
+        expect(
+            "return count back", bool(deleted) and deleted["return_track_count"] == returns, deleted
+        )
+    split = check(
+        "split-stereo panning",
+        lambda: send(
+            C.SET_TRACK_PANNING, {"track_index": n, "mode": "split", "left": -1.0, "right": 1.0}
+        ),
+    )
+    expect(
+        "split pans read back",
+        bool(split) and split["panning_mode"] == "split" and split["left"] == -1.0,
+        split,
+    )
+    send(C.SET_TRACK_PANNING, {"track_index": n, "mode": "stereo"})
+    fade = check(
+        "set_crossfade_assign A",
+        lambda: send(C.SET_CROSSFADE_ASSIGN, {"track_index": n, "assign": "A"}),
+    )
+    expect("assigned to A", bool(fade) and fade["crossfade_assign"] == "A", fade)
+    send(C.SET_CROSSFADE_ASSIGN, {"track_index": n, "assign": "none"})
+    master = check(
+        "set_master_mixer crossfader", lambda: send(C.SET_MASTER_MIXER, {"crossfader": 0.0})
+    )
+    expect("crossfader centred", bool(master) and master["crossfader"] == 0.0, master)
+    session = send(C.GET_SESSION_INFO)
+    expect(
+        "session info has the set's options",
+        "count_in_bars" in session.get("options", {}),
+        session.get("options"),
+    )
+
+    # ── Racks and drum pads ──────────────────────────────────────────────────
+    rack_index = next(
+        d["index"]
+        for d in send(C.GET_TRACK_INFO, {"track_index": n + 1})["devices"]
+        if d["name"] == "Audio Effect Rack"
+    )
+    macros = check(
+        "set_visible_macros 12",
+        lambda: send(
+            C.SET_VISIBLE_MACROS, {"track_index": n + 1, "device_index": rack_index, "count": 12}
+        ),
+    )
+    expect("12 macros shown", bool(macros) and macros["visible_macro_count"] == 12, macros)
+    pad = check(
+        "copy_drum_pad 42 -> 43",
+        lambda: send(
+            C.COPY_DRUM_PAD,
+            {"track_index": n + 3, "device_index": 0, "source_note": 42, "destination_note": 43},
+        ),
+    )
+    expect("pad 43 has a chain", bool(pad) and pad["chain_count"] >= 1, pad)
+
+    # ── Simpler ──────────────────────────────────────────────────────────────
+    simpler = {"track_index": n + 1, "device_index": 0}
+    options = check(
+        "set_simpler_options mono",
+        lambda: send(C.SET_SIMPLER_OPTIONS, {**simpler, "voices": 1, "retrigger": True}),
+    )
+    expect("one voice", bool(options) and options["voices"] == 1, options)
+    check(
+        "set_sample_warp_settings",
+        lambda: send(C.SET_SAMPLE_WARP_SETTINGS, {**simpler, "settings": {"texture_flux": 40.0}}),
+    )
+    send(C.SLICE_SAMPLE, {**simpler, "style": SlicingStyle.MANUAL.live_value})
+    send(C.ADD_SLICE, {**simpler, "slice_time": 22050})
+    moved_slice = check(
+        "move_slice 22050 -> 30000",
+        lambda: send(C.MOVE_SLICE, {**simpler, "old_time": 22050, "new_time": 30000}),
+    )
+    expect("slice moved", bool(moved_slice) and 30000 in moved_slice["slices"], moved_slice)
+    reversed_ = check(
+        "simpler_sample_action reverse",
+        lambda: send(C.SIMPLER_SAMPLE_ACTION, {**simpler, "action": "reverse"}),
+    )
+    expect("still has a sample", bool(reversed_) and reversed_["has_sample"], reversed_)
+
+    # ── Live's dialogs ───────────────────────────────────────────────────────
+    dialog = check("get_dialog", lambda: send(C.GET_DIALOG))
+    expect("no dialog open", bool(dialog) and dialog["open_dialog_count"] == 0, dialog)
 
 
 def run_set_checks() -> None:

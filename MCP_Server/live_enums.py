@@ -271,6 +271,7 @@ _READ_FIELDS: dict[str, type[LiveEnum]] = {
     "launch_mode": LaunchMode,
     "launch_quantization": ClipLaunchQuantization,
     "warp_mode": WarpMode,
+    "available_warp_modes": WarpMode,
     "monitoring_state": MonitoringState,
     "playback_mode": SimplerPlaybackMode,
     "slicing_style": SlicingStyle,
@@ -300,6 +301,11 @@ def name_enums(value: Any) -> Any:
             enum_cls = _READ_FIELDS.get(key) if isinstance(key, str) else None
             if enum_cls is not None and isinstance(item, int) and not isinstance(item, bool):
                 out[key] = label_for(enum_cls, item)
+            elif enum_cls is not None and isinstance(item, list):
+                out[key] = [
+                    label_for(enum_cls, v) if isinstance(v, int) and not isinstance(v, bool) else v
+                    for v in cast(list[Any], item)
+                ]
             else:
                 out[key] = name_enums(item)
         return out

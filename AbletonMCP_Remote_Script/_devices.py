@@ -16,6 +16,11 @@ if TYPE_CHECKING:
     from Live.Track import Track
 
 
+# DeviceParameter.automation_state, by name: none, has automation that plays,
+# or overridden by a manual change (re_enable_automation brings it back).
+_AUTOMATION_STATES = {0: "none", 1: "playing", 2: "overridden"}
+
+
 class DevicesMixin(SurfaceBase):
     # ── Shared lookup helpers ─────────────────────────────────────────────────
 
@@ -29,7 +34,7 @@ class DevicesMixin(SurfaceBase):
             default_value = param.default_value
         except (RuntimeError, AttributeError):
             default_value = None
-        return {
+        result: dict[str, Any] = {
             "index": index,
             "name": param.name,
             "value": param.value,
@@ -39,7 +44,23 @@ class DevicesMixin(SurfaceBase):
             "is_quantized": param.is_quantized,
             "is_enabled": param.is_enabled,
             "display_value": param.str_for_value(param.value),
+            "automation_state": _AUTOMATION_STATES.get(
+                int(getattr(param, "automation_state", 0)), "none"
+            ),
         }
+        try:
+            original = param.original_name
+        except (RuntimeError, AttributeError):
+            original = param.name
+        if original != param.name:
+            result["original_name"] = original
+        if param.is_quantized:
+            # The choices of a switch or list parameter, by value (0, 1, ...).
+            try:
+                result["value_items"] = list(param.value_items)
+            except (RuntimeError, AttributeError):
+                pass
+        return result
 
     # ── Device parameter implementations ──────────────────────────────────────
 
@@ -60,6 +81,9 @@ class DevicesMixin(SurfaceBase):
             "device_path": device_path,
             "device_index": device_index,
             "device_name": device.name,
+            "is_active": self._safe_song_property_of(device, "is_active", True),
+            "latency_in_ms": self._safe_song_property_of(device, "latency_in_ms", None),
+            "latency_in_samples": self._safe_song_property_of(device, "latency_in_samples", None),
             "parameters": params,
         }
 

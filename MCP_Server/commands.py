@@ -56,6 +56,28 @@ class CommandName(str, Enum):
     GET_SET_INFO = "get_set_info"
     SAVE_LIVE_SET = "save_live_set"
     NEW_LIVE_SET = "new_live_set"
+    GET_DIALOG = "get_dialog"
+    GET_CLIP_ENVELOPES = "get_clip_envelopes"
+    PRESS_DIALOG_BUTTON = "press_dialog_button"
+    DUPLICATE_SCENE = "duplicate_scene"
+    DELETE_RETURN_TRACK = "delete_return_track"
+    SET_TRACK_PANNING = "set_track_panning"
+    SET_CROSSFADE_ASSIGN = "set_crossfade_assign"
+    SET_MASTER_MIXER = "set_master_mixer"
+    DUPLICATE_NOTES = "duplicate_notes"
+    REMOVE_NOTES_BY_ID = "remove_notes_by_id"
+    DUPLICATE_CLIP_REGION = "duplicate_clip_region"
+    QUANTIZE_CLIP_PITCH = "quantize_clip_pitch"
+    CLEAR_ALL_CLIP_ENVELOPES = "clear_all_clip_envelopes"
+    CLEAR_CLIP_ENVELOPE_RANGE = "clear_clip_envelope_range"
+    SET_CLIP_RAM_MODE = "set_clip_ram_mode"
+    MOVE_WARP_MARKER = "move_warp_marker"
+    SET_VISIBLE_MACROS = "set_visible_macros"
+    COPY_DRUM_PAD = "copy_drum_pad"
+    SET_SIMPLER_OPTIONS = "set_simpler_options"
+    SIMPLER_SAMPLE_ACTION = "simpler_sample_action"
+    MOVE_SLICE = "move_slice"
+    SET_SAMPLE_WARP_SETTINGS = "set_sample_warp_settings"
     GET_PLUGIN_PRESETS = "get_plugin_presets"
     LOM_GET = "lom_get"
     SEARCH_BROWSER = "search_browser"
@@ -353,5 +375,25 @@ MODIFYING_COMMANDS: frozenset[CommandName] = frozenset(
         CommandName.SET_GROOVE,
         CommandName.SET_CLIP_GROOVE,
         CommandName.SET_PLUGIN_PRESET,
+        CommandName.PRESS_DIALOG_BUTTON,
+        CommandName.DUPLICATE_SCENE,
+        CommandName.DELETE_RETURN_TRACK,
+        CommandName.SET_TRACK_PANNING,
+        CommandName.SET_CROSSFADE_ASSIGN,
+        CommandName.SET_MASTER_MIXER,
+        CommandName.DUPLICATE_NOTES,
+        CommandName.REMOVE_NOTES_BY_ID,
+        CommandName.DUPLICATE_CLIP_REGION,
+        CommandName.QUANTIZE_CLIP_PITCH,
+        CommandName.CLEAR_ALL_CLIP_ENVELOPES,
+        CommandName.CLEAR_CLIP_ENVELOPE_RANGE,
+        CommandName.SET_CLIP_RAM_MODE,
+        CommandName.MOVE_WARP_MARKER,
+        CommandName.SET_VISIBLE_MACROS,
+        CommandName.COPY_DRUM_PAD,
+        CommandName.SET_SIMPLER_OPTIONS,
+        CommandName.SIMPLER_SAMPLE_ACTION,
+        CommandName.MOVE_SLICE,
+        CommandName.SET_SAMPLE_WARP_SETTINGS,
     }
 )

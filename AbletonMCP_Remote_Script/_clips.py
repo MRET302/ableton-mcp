@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from ._base import SurfaceBase
 from ._support import finite_number
@@ -488,6 +488,10 @@ class ClipsMixin(SurfaceBase):
             "legato": read("legato"),
             "velocity_amount": read("velocity_amount"),
             "has_envelopes": read("has_envelopes"),
+            "has_groove": read("has_groove"),
+            "is_triggered": read("is_triggered"),
+            "is_overdubbing": read("is_overdubbing"),
+            "playing_position": read("playing_position"),
             # Live 12.4.15+. Read-only here on purpose: writing a clip's scale
             # also changes the Set's scale (use set_scale).
             "root_note": read("root_note"),
@@ -507,6 +511,13 @@ class ClipsMixin(SurfaceBase):
                     "sample_length": read("sample_length"),
                     "sample_rate": read("sample_rate"),
                     "warp_markers": self._warp_markers(clip),
+                    "ram_mode": read("ram_mode"),
+                    "available_warp_modes": [
+                        int(mode)
+                        for mode in cast(
+                            "list[int]", list(read("available_warp_modes", None) or [])
+                        )
+                    ],
                 }
             )
         return info
@@ -737,6 +748,193 @@ class ClipsMixin(SurfaceBase):
             "track_index": track_index,
             "clip_index": clip_index,
             "groove": grooves[groove_index].name,
+        }
+
+    # ── Notes by id, regions, pitch quantize ────────────────────────────────
+
+    @staticmethod
+    def _note_ids(note_ids: object) -> list[int]:
+        if not isinstance(note_ids, list) or not note_ids:
+            raise ValueError("note_ids must be a non-empty list of note ids")
+        ids: list[int] = []
+        for note_id in cast("list[object]", note_ids):
+            if isinstance(note_id, bool) or not isinstance(note_id, int):
+                raise TypeError(f"note ids are integers, got {note_id!r}")
+            ids.append(note_id)
+        return ids
+
+    def _existing_note_ids(self, clip: Clip) -> set[int]:
+        return {int(note.note_id) for note in clip.get_all_notes_extended()}
+
+    def _duplicate_notes(
+        self,
+        track_index: int,
+        clip_index: int,
+        note_ids: object,
+        destination_time: float | None = None,
+        transpose: int = 0,
+    ) -> dict[str, Any]:
+        """Copy notes by id, to a time (default: right after them) and/or transposed."""
+        clip = self._get_midi_clip(track_index, clip_index)
+        ids = self._note_ids(note_ids)
+        missing = sorted(set(ids) - self._existing_note_ids(clip))
+        if missing:
+            raise ValueError(f"No notes with ids {missing} in this clip")
+        destination = (
+            None
+            if destination_time is None
+            else finite_number(destination_time, "destination_time", 0.0, 1e6)
+        )
+        shift = int(finite_number(transpose, "transpose", -127, 127))
+        new_ids = clip.duplicate_notes_by_id(ids, destination, shift)
+        return {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "new_note_ids": [int(i) for i in new_ids],
+        }
+
+    def _remove_notes_by_id(
+        self, track_index: int, clip_index: int, note_ids: object
+    ) -> dict[str, Any]:
+        clip = self._get_midi_clip(track_index, clip_index)
+        ids = self._note_ids(note_ids)
+        present = self._existing_note_ids(clip)
+        found = [i for i in ids if i in present]
+        if found:
+            clip.remove_notes_by_id(found)
+        return {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "removed": len(found),
+            "missing_note_ids": [i for i in ids if i not in present],
+        }
+
+    def _duplicate_clip_region(
+        self,
+        track_index: int,
+        clip_index: int,
+        region_start: float,
+        region_length: float,
+        destination_time: float,
+        pitch: int = -1,
+        transpose: int = 0,
+    ) -> dict[str, Any]:
+        """Copy the notes in a time range (optionally one pitch) to another time."""
+        clip = self._get_midi_clip(track_index, clip_index)
+        start = finite_number(region_start, "region_start", 0.0, 1e6)
+        length = finite_number(region_length, "region_length", 0.001, 1e6)
+        destination = finite_number(destination_time, "destination_time", 0.0, 1e6)
+        only = int(finite_number(pitch, "pitch", -1, 127))
+        shift = int(finite_number(transpose, "transpose", -127, 127))
+        before = len(clip.get_all_notes_extended())
+        clip.duplicate_region(start, length, destination, only, shift)
+        return {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "notes_added": len(clip.get_all_notes_extended()) - before,
+            "clip_length": clip.length,
+        }
+
+    def _quantize_clip_pitch(
+        self, track_index: int, clip_index: int, pitch: int, grid: int, amount: float = 1.0
+    ) -> dict[str, Any]:
+        clip = self._get_midi_clip(track_index, clip_index)
+        note = int(finite_number(pitch, "pitch", 0, 127))
+        clip.quantize_pitch(note, int(grid), finite_number(amount, "amount", 0.0, 1.0))
+        return {"track_index": track_index, "clip_index": clip_index, "pitch": note}
+
+    def _get_midi_clip(self, track_index: int, clip_index: int) -> Clip:
+        clip = self._get_clip(track_index, clip_index)
+        if not clip.is_midi_clip:
+            raise Exception("This is an audio clip; notes need a MIDI clip")
+        return clip
+
+    # ── Automation: listing, clearing all, clearing a range ─────────────────
+
+    def _get_clip_envelopes(self, track_index: int, clip_index: int) -> dict[str, Any]:
+        """Which parameters a clip automates."""
+        clip = self._get_clip(track_index, clip_index)
+        track = self._get_track(track_index)
+        devices = list(track.devices)
+        found: list[dict[str, Any]] = []
+        for device_index, device in enumerate(devices):
+            for parameter_index, param in enumerate(device.parameters):
+                if clip.automation_envelope(param) is not None:
+                    found.append(
+                        {
+                            "device_index": device_index,
+                            "device": device.name,
+                            "parameter_index": parameter_index,
+                            "parameter": param.name,
+                        }
+                    )
+        mixer = track.mixer_device
+        mixer_params = [("Track Volume", mixer.volume), ("Track Panning", mixer.panning)]
+        mixer_params += [(f"Send {i}", send) for i, send in enumerate(mixer.sends)]
+        for name, param in mixer_params:
+            if clip.automation_envelope(param) is not None:
+                found.append({"device": "Mixer", "parameter": name})
+        return {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "has_envelopes": bool(clip.has_envelopes),
+            "envelopes": found,
+        }
+
+    def _clear_all_clip_envelopes(self, track_index: int, clip_index: int) -> dict[str, Any]:
+        clip = self._get_clip(track_index, clip_index)
+        had = bool(clip.has_envelopes)
+        clip.clear_all_envelopes()
+        return {"track_index": track_index, "clip_index": clip_index, "cleared": had}
+
+    def _clear_clip_envelope_range(
+        self,
+        track_index: int,
+        clip_index: int,
+        device_index: int,
+        parameter_index: int,
+        start_time: float,
+        end_time: float,
+    ) -> dict[str, Any]:
+        clip = self._get_clip(track_index, clip_index)
+        device = self._get_device(track_index, device_index)
+        if parameter_index < 0 or parameter_index >= len(device.parameters):
+            raise IndexError("Parameter index out of range")
+        param = device.parameters[parameter_index]
+        envelope = clip.automation_envelope(param)
+        if envelope is None:
+            raise Exception(f"The clip has no automation for '{param.name}'")
+        start = finite_number(start_time, "start_time", 0.0, 1e6)
+        end = finite_number(end_time, "end_time", start, 1e6)
+        envelope.delete_events_in_range(start, end)
+        return {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "parameter": param.name,
+            "start_time": start,
+            "end_time": end,
+        }
+
+    # ── Audio clip settings ──────────────────────────────────────────────────
+
+    def _set_clip_ram_mode(self, track_index: int, clip_index: int, on: bool) -> dict[str, Any]:
+        clip = self._get_audio_clip(track_index, clip_index)
+        clip.ram_mode = bool(on)
+        return {"track_index": track_index, "clip_index": clip_index, "ram_mode": clip.ram_mode}
+
+    def _move_warp_marker(
+        self, track_index: int, clip_index: int, beat_time: float, distance: float
+    ) -> dict[str, Any]:
+        """Move the warp marker at beat_time by distance beats."""
+        clip = self._get_audio_clip(track_index, clip_index)
+        beat = finite_number(beat_time, "beat_time", -1e6, 1e6)
+        if not any(abs(m.beat_time - beat) < 1e-6 for m in clip.warp_markers):
+            raise ValueError(f"No warp marker at beat {beat:g}")
+        clip.move_warp_marker(beat, finite_number(distance, "distance", -1e6, 1e6))
+        return {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "warp_markers": self._warp_markers(clip),
         }
 
 

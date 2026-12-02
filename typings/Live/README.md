@@ -19,5 +19,6 @@ then extended to Live 12.4.16 from `docs/live-api/live-12.4.16.json`:
 When a newer `ableton-live-stubs` covers 12.4, delete this folder and bump
 the dependency; `just api-audit` lists what Live has that the stubs lack.
 
-Corrected: `Clip.automation_envelope` and `Track.View.selected_device` return
-`None` when there is no envelope or no selection.
+Corrected: `Clip.automation_envelope`, `Track.View.selected_device` and
+`SimplerDevice.sample` return `None` when there is no envelope, no selection
+or no sample.

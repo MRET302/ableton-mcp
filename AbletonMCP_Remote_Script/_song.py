@@ -22,6 +22,9 @@ if TYPE_CHECKING:
 # can't collide with another script's.
 _DATA_KEY_PREFIX = "ableton_mcp:"
 
+# Song.count_in_duration is an index into these bar counts.
+_COUNT_IN_BARS = (0, 1, 2, 4)
+
 # Live's licensing bridge, found once (see _licensing_bridge). False: looked, absent.
 _bridge_cache: list[Any] = []
 
@@ -74,6 +77,8 @@ class SongMixin(SurfaceBase):
                     "name": "Master",
                     "volume": self._song.master_track.mixer_device.volume.value,
                     "panning": self._song.master_track.mixer_device.panning.value,
+                    "crossfader": self._mixer_value("crossfader"),
+                    "cue_volume": self._mixer_value("cue_volume"),
                     # Address these with track_type="master".
                     "devices": self._summarize_devices(self._song.master_track.devices),
                 },
@@ -88,6 +93,8 @@ class SongMixin(SurfaceBase):
                 "loop": self._safe_song_property("loop", bool, False),
                 "loop_start": self._safe_song_property("loop_start", float, 0.0),
                 "loop_length": self._safe_song_property("loop_length", float, 0.0),
+                # Live's preferences for the set (read-only to scripts).
+                "options": self._get_song_options(),
             }
             return result
         except Exception as e:
@@ -473,6 +480,49 @@ class SongMixin(SurfaceBase):
             )
         self.schedule_message(3, bridge.create_new_live_set)
         return {"new_set": True, "discarded_unsaved_changes": unsaved}
+
+    # ── Song options and Live's dialogs ──────────────────────────────────────
+
+    def _mixer_value(self, name: str) -> float | None:
+        """A master mixer parameter's value, None where Live lacks it."""
+        param = self._safe_song_property_of(self._song.master_track.mixer_device, name, None)
+        return None if param is None else float(param.value)
+
+    def _get_song_options(self) -> dict[str, Any]:
+        def read(name: str) -> Any:
+            return self._safe_song_property_of(self._song, name, None)
+
+        count_in = read("count_in_duration")
+        return {
+            "count_in_bars": _COUNT_IN_BARS[count_in]
+            if isinstance(count_in, int) and 0 <= count_in < len(_COUNT_IN_BARS)
+            else None,
+            "is_counting_in": read("is_counting_in"),
+            "exclusive_arm": read("exclusive_arm"),
+            "exclusive_solo": read("exclusive_solo"),
+            "select_on_launch": read("select_on_launch"),
+        }
+
+    def _get_dialog(self) -> dict[str, Any]:
+        """Live's open dialogs: how many, the last one's text and its buttons."""
+        app = self.application()
+        count = int(app.open_dialog_count)
+        return {
+            "open_dialog_count": count,
+            "message": app.current_dialog_message or None,
+            "button_count": int(app.current_dialog_button_count) if count else 0,
+        }
+
+    def _press_dialog_button(self, button_index: int) -> dict[str, Any]:
+        app = self.application()
+        if not app.open_dialog_count:
+            raise Exception("No dialog is open")
+        buttons = int(app.current_dialog_button_count)
+        if not 0 <= button_index < buttons:
+            raise IndexError(f"Button index {button_index} out of range ({buttons} buttons)")
+        message = app.current_dialog_message
+        app.press_current_dialog_button(button_index)
+        return {"pressed": button_index, "message": message or None}
 
 
 def _groove_fields(index: int, groove: Groove) -> dict[str, Any]:

@@ -8,7 +8,7 @@ the browser. It can also listen: it records Live's own output and measures
 loudness, spectrum, key, tempo and stereo image, so it can hear the result of
 what it changed.
 
-It has 175 tools. Live 12 is the target; it is tested against Live 12.4.16
+It has 200 tools. Live 12 is the target; it is tested against Live 12.4.16
 (Intro edition).
 
 ## Contents
@@ -24,7 +24,7 @@ It has 175 tools. Live 12 is the target; it is tested against Live 12.4.16
 
 ## Overview
 
-- **Full control of a Live Set.** Tracks, the mixer, routing, clips, MIDI notes
+- **Full control of a Live Set.** Saving it, tracks, the mixer, routing, clips, MIDI notes
   with per-note probability and velocity deviation, automation envelopes,
   warp markers, devices and their parameters, racks and Drum Racks, Simpler
   slicing, scenes, the Arrangement, locators, take lanes, the groove pool,
@@ -55,9 +55,19 @@ track and index, or by a path into racks (`device_path` = `[2, 0, 1]` is the
 second device in the first chain of the third device); `track_type` picks
 regular, return or master tracks.
 
+### The Live Set as a file
+
+- `get_set_info`: the set's file path and name, and whether it has unsaved
+  changes
+- `save_live_set`: save the set to its file, as Cmd-S does (a set that was
+  never saved is refused, since Live would open a Save As dialog)
+- `new_live_set`: start a new, empty set; refused while there are unsaved
+  changes unless told to discard them
+
 ### Session, transport and song
 
-- `get_session_info`, `get_transport_state` (beats and bars.beats.sixteenths),
+- `get_session_info` (also the crossfader, cue volume, count-in and exclusive
+  arm/solo settings), `get_transport_state` (beats and bars.beats.sixteenths),
   `get_capabilities` (versions of both halves, Live version and edition)
 - `start_playback` (from the playhead or a given beat), `stop_playback`,
   `stop_all_clips`, `back_to_arrangement`
@@ -73,14 +83,17 @@ regular, return or master tracks.
 
 ### Tracks and mixer
 
-- `get_track_info`, `get_return_tracks`
+- `get_track_info` (also frozen, grouped, muted by another solo, panning
+  mode, crossfade side), `get_return_tracks`
 - `create_midi_track`, `create_audio_track`, `create_return_track`,
   `duplicate_track`, `delete_track`
 - `set_track_name`, `set_track_color`, `set_group_fold`
 - `set_track_volume`, `set_track_pan`, `set_track_send`, `set_track_mute`,
   `set_track_solo`, `set_track_arm`
 - `set_master_volume`, `set_master_pan`, `set_return_volume`,
-  `set_return_pan`
+  `set_return_pan`, `delete_return_track`
+- `set_track_panning` (split-stereo, with a pan per channel),
+  `set_crossfade_assign`, `set_master_mixer` (crossfader, cue volume)
 - `get_track_routing`, `set_track_input_routing`, `set_track_output_routing`
   (by the names Live shows), `set_track_monitoring`
 
@@ -92,11 +105,13 @@ regular, return or master tracks.
   markers, launch settings, the clip's scale, gain, pitch, color
 - `set_clip_name`, `set_clip_color`, `set_clip_loop`, `duplicate_clip_loop`,
   `crop_clip`, `quantize_clip`
-- `set_clip_gain`, `set_clip_pitch`, `set_clip_warping`, `add_warp_marker`,
-  `remove_warp_marker`
+- `set_clip_gain`, `set_clip_pitch`, `set_clip_warping`, `set_clip_ram_mode`,
+  `add_warp_marker`, `move_warp_marker`, `remove_warp_marker`
 - `set_clip_launch_mode`, `set_clip_launch_quantization`, `set_clip_legato`
 - `set_clip_envelope`, `get_clip_envelope`, `clear_clip_envelope` (clip
   automation for any device parameter), `set_clip_tempo_envelope`
+- `get_clip_envelopes` (which parameters a clip automates),
+  `clear_clip_envelope_range`, `clear_all_clip_envelopes`
 
 ### MIDI notes
 
@@ -104,6 +119,9 @@ regular, return or master tracks.
   release velocity
 - `add_notes_to_clip`, `add_notes_extended` (probability and humanization)
 - `modify_notes`: change notes in place by id, keeping everything not given
+- `duplicate_notes` (by id, to a time and/or transposed), `remove_notes_by_id`
+- `duplicate_clip_region` (copy a beat range onto another, optionally one
+  pitch), `quantize_clip_pitch` (quantize one pitch only)
 - `transpose_clip_notes` (all notes or a pitch/time subset)
 - `remove_notes_range` (reports how many it removed), `remove_clip_notes`
 
@@ -124,7 +142,7 @@ regular, return or master tracks.
   `delete_scene`, `fire_scene`, `set_scene_name`
 - `set_scene_tempo`, `set_scene_time_signature` (applied when the scene
   launches)
-- `capture_scene`: the clips playing now into a new scene
+- `capture_scene`: the clips playing now into a new scene; `duplicate_scene`
 
 ### Devices and parameters
 
@@ -132,7 +150,8 @@ regular, return or master tracks.
   position or inside a rack chain; it says when the edition lacks a device
 - `load_instrument_or_effect` (by browser URI), `duplicate_device`,
   `move_device` (to another position, track or rack chain), `delete_device`
-- `get_device_parameters`, `set_device_parameter` (by index),
+- `get_device_parameters` (with each switch's choices, automation state, and
+  the device's latency and whether it is active), `set_device_parameter` (by index),
   `set_device_parameter_by_name`, `set_device_parameter_display` (by a real
   value: "3.08 kHz", "600 ms", "-6 dB")
 - Works on master and return track devices as well as regular tracks
@@ -145,15 +164,22 @@ regular, return or master tracks.
   `set_chain_volume`, `set_chain_pan`
 - `get_drum_pads`, `set_drum_pad_mute`, `set_drum_pad_solo`,
   `set_drum_chain` (receive note, play note, choke group)
-- `randomize_macros`, `get_variations`, `store_variation`,
-  `recall_variation`, `delete_variation`
+- `copy_drum_pad` (a pad's sample and devices onto another pad)
+- `set_visible_macros`, `randomize_macros`, `get_variations`,
+  `store_variation`, `recall_variation`, `delete_variation`; `get_rack_chains`
+  also reports mapped macros and return chains
 
 ### Simpler and samples
 
 - `get_simpler_info`, `set_simpler_playback_mode`,
   `set_simpler_sample_range`, `set_simpler_warp`, `set_sample_gain`
+- `set_simpler_options` (voices, retrigger, pitch bend range)
+- `simpler_sample_action`: reverse, crop, double or halve the warp tempo,
+  warp as N beats, reset slices
+- `set_sample_warp_settings` (grain size, flux, formants, transient settings
+  per warp mode)
 - `slice_sample` (transient, beat, region or manual), `add_slice`,
-  `remove_slice`, `clear_slices`
+  `move_slice`, `remove_slice`, `clear_slices`
 - `load_sample_file` (any audio file on disk into a Simpler, Live 12.4+),
   `load_sample_to_device` (from the browser), `load_drum_kit`
 
@@ -173,6 +199,12 @@ regular, return or master tracks.
   `set_arrangement_overdub`, `set_overdub`, `set_punch`
 - `set_session_automation_record`, `re_enable_automation`
 - `set_clip_trigger_quantization`, `set_midi_recording_quantization`
+
+### Live's dialogs
+
+- `get_dialog`: whether Live shows a dialog, its text and buttons
+- `press_dialog_button` (meant for dismissing notices; ask before anything
+  that could discard work)
 
 ### Selection and views
 
@@ -347,7 +379,7 @@ There are two processes:
    | `commands.py` | `CommandName`: the command vocabulary, and which commands modify state |
    | `live_enums.py` | Musical names for Live's integer enums (grids, warp modes, …), both ways |
    | `schemas.py` | Typed shapes for the wire protocol and result payloads |
-   | `tools/` | The 175 tools, split by area of Live (clips, tracks, devices, …) |
+   | `tools/` | The 200 tools, split by area of Live (clips, tracks, devices, …) |
    | `audio/` | Capture (`sources.py`) and measurement (`analysis.py`) |
 
 Because the two processes can't share code, the command vocabulary is a
@@ -423,8 +455,8 @@ while it runs, so open an empty one first.
 
 ## Limitations
 
-- Saving the set is not exposed: Live's API has no plain save, so save your
-  work yourself, and before any long session.
+- `save_live_set` saves only a set that already has a file. Save a new set
+  once in Live; from then on the tools can save it.
 - Live 12 Intro lacks some devices (EQ Eight, Glue Compressor, Operator,
   Sampler and others). `insert_device` says so rather than failing silently.
 - The Remote Script listens on localhost only by default. Anyone who can reach

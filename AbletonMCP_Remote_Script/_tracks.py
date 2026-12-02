@@ -7,9 +7,15 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from ._base import SurfaceBase
+from ._support import finite_number
 
 if TYPE_CHECKING:
     from Live.Track import Track
+
+
+# Live's MixerDevice.panning_mode and crossfade_assign, by name.
+_PANNING_MODES = {0: "stereo", 1: "split"}
+_CROSSFADE = {0: "A", 1: "none", 2: "B"}
 
 
 class TracksMixin(SurfaceBase):
@@ -50,9 +56,14 @@ class TracksMixin(SurfaceBase):
                         "name": device.name,
                         "class_name": device.class_name,
                         "type": self._get_device_type(device),
+                        "is_active": self._safe_song_property_of(device, "is_active", True),
                     }
                 )
 
+            def read(attr: str, default: Any = None) -> Any:
+                return self._safe_song_property_of(track, attr, default)
+
+            group = read("group_track")
             result = {
                 "index": track_index,
                 "name": track.name,
@@ -64,6 +75,20 @@ class TracksMixin(SurfaceBase):
                 "volume": track.mixer_device.volume.value,
                 "panning": track.mixer_device.panning.value,
                 "sends": sends,
+                "panning_mode": _PANNING_MODES.get(
+                    int(self._safe_song_property_of(track.mixer_device, "panning_mode", 0)),
+                    "stereo",
+                ),
+                "crossfade_assign": _CROSSFADE.get(
+                    int(self._safe_song_property_of(track.mixer_device, "crossfade_assign", 1)),
+                    "none",
+                ),
+                "muted_via_solo": read("muted_via_solo"),
+                "is_frozen": read("is_frozen", False),
+                "can_be_frozen": read("can_be_frozen", False),
+                "is_grouped": read("is_grouped", False),
+                "group_track": group.name if group is not None else None,
+                "is_visible": read("is_visible", True),
                 "clip_slots": clip_slots,
                 "devices": devices,
             }
@@ -306,3 +331,69 @@ class TracksMixin(SurfaceBase):
             meter["name"] = track.name
             tracks.append(meter)
         return {"tracks": tracks, "master": track_meter(self._song.master_track)}
+
+    def _delete_return_track(self, return_index: int) -> dict[str, Any]:
+        track = self._get_return_track(return_index)
+        name = track.name
+        self._song.delete_return_track(return_index)
+        return {
+            "deleted": name,
+            "return_index": return_index,
+            "return_track_count": len(self._song.return_tracks),
+        }
+
+    def _set_track_panning(
+        self,
+        track_index: int,
+        mode: str | None = None,
+        left: float | None = None,
+        right: float | None = None,
+        track_type: str | None = "track",
+    ) -> dict[str, Any]:
+        """Stereo or split-stereo panning; left/right are -1..1 in split mode."""
+        track = self._get_any_track(track_index, track_type)
+        mixer = track.mixer_device
+        if mode is not None:
+            modes = {name: value for value, name in _PANNING_MODES.items()}
+            if mode not in modes:
+                raise ValueError(f"mode must be one of {sorted(modes)}")
+            mixer.panning_mode = modes[mode]
+        for value, param, name in (
+            (left, mixer.left_split_stereo, "left"),
+            (right, mixer.right_split_stereo, "right"),
+        ):
+            if value is not None:
+                param.value = finite_number(value, name, param.min, param.max)
+        return {
+            "track_index": track_index,
+            "panning_mode": _PANNING_MODES.get(int(mixer.panning_mode), "stereo"),
+            "left": mixer.left_split_stereo.value,
+            "right": mixer.right_split_stereo.value,
+        }
+
+    def _set_crossfade_assign(
+        self, track_index: int, assign: str, track_type: str | None = "track"
+    ) -> dict[str, Any]:
+        track = self._get_any_track(track_index, track_type)
+        values = {name: value for value, name in _CROSSFADE.items()}
+        if assign not in values:
+            raise ValueError(f"assign must be one of {sorted(values)}")
+        track.mixer_device.crossfade_assign = values[assign]
+        return {
+            "track_index": track_index,
+            "crossfade_assign": _CROSSFADE[int(track.mixer_device.crossfade_assign)],
+        }
+
+    def _set_master_mixer(
+        self, crossfader: float | None = None, cue_volume: float | None = None
+    ) -> dict[str, Any]:
+        mixer = self._song.master_track.mixer_device
+        if crossfader is not None:
+            mixer.crossfader.value = finite_number(
+                crossfader, "crossfader", mixer.crossfader.min, mixer.crossfader.max
+            )
+        if cue_volume is not None:
+            mixer.cue_volume.value = finite_number(
+                cue_volume, "cue_volume", mixer.cue_volume.min, mixer.cue_volume.max
+            )
+        return {"crossfader": mixer.crossfader.value, "cue_volume": mixer.cue_volume.value}

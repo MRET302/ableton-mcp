@@ -8,11 +8,27 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any, cast
 
 from ._base import SurfaceBase
-from ._support import WAIT, Deferred
+from ._support import WAIT, Deferred, finite_number
 
 if TYPE_CHECKING:
     from Live.Sample import Sample
     from Live.SimplerDevice import SimplerDevice
+
+
+# Sample settings for each warp mode, with their ranges in Live 12.4.
+_SAMPLE_WARP_SETTINGS: dict[str, tuple[float, float]] = {
+    "beats_granulation_resolution": (0, 6),
+    "beats_transient_envelope": (0, 100),
+    "beats_transient_loop_mode": (0, 2),
+    "tones_grain_size": (12, 100),
+    "texture_grain_size": (2, 263),
+    "texture_flux": (0, 100),
+    "complex_pro_formants": (0, 100),
+    "complex_pro_envelope": (8, 256),
+}
+
+# What simpler_sample_action can do, and whether it needs a sample.
+_SAMPLE_ACTIONS = ("reverse", "crop", "warp_double", "warp_half", "warp_as", "reset_slices")
 
 
 class SimplerMixin(SurfaceBase):
@@ -54,6 +70,11 @@ class SimplerMixin(SurfaceBase):
             "name": simpler.name,
             "playback_mode": int(getattr(simpler, "playback_mode", 0)),
             "has_sample": sample is not None,
+            "voices": self._safe_song_property_of(simpler, "voices", None),
+            "retrigger": self._safe_song_property_of(simpler, "retrigger", None),
+            "pitch_bend_range": self._safe_song_property_of(simpler, "pitch_bend_range", None),
+            "multi_sample_mode": self._safe_song_property_of(simpler, "multi_sample_mode", None),
+            "can_warp_as": self._safe_song_property_of(simpler, "can_warp_as", None),
         }
         if sample is not None:
             slices: list[int] = list(getattr(sample, "slices", []))
@@ -64,6 +85,11 @@ class SimplerMixin(SurfaceBase):
                 "warping": sample.warping,
                 "slice_count": len(slices),
                 "slices": slices,
+                "warp_mode": self._safe_song_property_of(sample, "warp_mode", None),
+                "warp_settings": {
+                    name: self._safe_song_property_of(sample, name, None)
+                    for name in _SAMPLE_WARP_SETTINGS
+                },
             }
         return info
 
@@ -267,3 +293,123 @@ class SimplerMixin(SurfaceBase):
         if warp_mode is not None:
             sample.warp_mode = type(sample.warp_mode)(int(warp_mode))
         return {"device_index": device_index, "warping": sample.warping}
+
+    def _set_simpler_options(
+        self,
+        track_index: int,
+        device_index: int,
+        voices: int | None = None,
+        retrigger: bool | None = None,
+        pitch_bend_range: int | None = None,
+        track_type: str | None = "track",
+        device_path: Iterable[object] | None = None,
+    ) -> dict[str, Any]:
+        simpler = self._get_simpler(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
+        if voices is not None:
+            simpler.voices = int(finite_number(voices, "voices", 0, 32))
+        if retrigger is not None:
+            simpler.retrigger = bool(retrigger)
+        if pitch_bend_range is not None:
+            simpler.pitch_bend_range = int(
+                finite_number(pitch_bend_range, "pitch_bend_range", 0, 48)
+            )
+        return {
+            "device": simpler.name,
+            "voices": simpler.voices,
+            "retrigger": simpler.retrigger,
+            "pitch_bend_range": simpler.pitch_bend_range,
+        }
+
+    def _simpler_sample_action(
+        self,
+        track_index: int,
+        device_index: int,
+        action: str,
+        beats: float | None = None,
+        track_type: str | None = "track",
+        device_path: Iterable[object] | None = None,
+    ) -> dict[str, Any]:
+        """Reverse, crop, double/halve the warp tempo, warp as N beats, reset slices."""
+        simpler = self._get_simpler(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
+        if action not in _SAMPLE_ACTIONS:
+            raise ValueError(f"action must be one of {_SAMPLE_ACTIONS}")
+        sample = simpler.sample
+        if sample is None:
+            raise Exception("The Simpler has no sample")
+        if action == "reverse":
+            simpler.reverse()
+        elif action == "crop":
+            simpler.crop()
+        elif action == "warp_double":
+            simpler.warp_double()
+        elif action == "warp_half":
+            simpler.warp_half()
+        elif action == "warp_as":
+            if beats is None:
+                raise ValueError("warp_as needs beats (the length to warp the region to)")
+            if not simpler.can_warp_as:
+                raise Exception("warp_as is not available for this sample now")
+            simpler.warp_as(finite_number(beats, "beats", 0.01, 1e4))
+        else:
+            sample.reset_slices()
+        return {
+            "action": action,
+            **self._get_simpler_info(track_index, device_index, track_type, device_path),
+        }
+
+    def _move_slice(
+        self,
+        track_index: int,
+        device_index: int,
+        old_time: int,
+        new_time: int,
+        track_type: str | None = "track",
+        device_path: Iterable[object] | None = None,
+    ) -> dict[str, Any]:
+        """Move a slice point (in sample frames)."""
+        simpler = self._get_simpler(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
+        sample = simpler.sample
+        if sample is None:
+            raise Exception("The Simpler has no sample")
+        if int(old_time) not in list(sample.slices):
+            raise ValueError(f"No slice at frame {old_time}")
+        moved = sample.move_slice(
+            int(old_time), int(finite_number(new_time, "new_time", 0, sample.length))
+        )
+        return {"moved_to": int(moved), "slices": list(sample.slices)}
+
+    def _set_sample_warp_settings(
+        self,
+        track_index: int,
+        device_index: int,
+        settings: dict[str, Any],
+        track_type: str | None = "track",
+        device_path: Iterable[object] | None = None,
+    ) -> dict[str, Any]:
+        """Set the sample's per-warp-mode settings (grain size, formants, ...)."""
+        simpler = self._get_simpler(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
+        sample = simpler.sample
+        if sample is None:
+            raise Exception("The Simpler has no sample")
+        unknown = sorted(set(settings) - set(_SAMPLE_WARP_SETTINGS))
+        if unknown:
+            raise ValueError(f"Unknown settings {unknown}; known: {sorted(_SAMPLE_WARP_SETTINGS)}")
+        for name, value in settings.items():
+            lo, hi = _SAMPLE_WARP_SETTINGS[name]
+            number = finite_number(value, name, lo, hi)
+            setattr(
+                sample,
+                name,
+                int(number)
+                if name == "beats_transient_loop_mode" or name == "beats_granulation_resolution"
+                else number,
+            )
+        return {name: getattr(sample, name) for name in _SAMPLE_WARP_SETTINGS}

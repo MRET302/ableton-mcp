@@ -38,7 +38,7 @@ from ._view import ViewMixin
 # Bumped whenever the command set changes. Exposed via get_capabilities so a
 # client can detect when the installed Remote Script is older than the MCP
 # server's tool list (reinstall the Remote Script after updating).
-REMOTE_SCRIPT_VERSION = "2.15.0"
+REMOTE_SCRIPT_VERSION = "2.16.0"
 
 # The names these helpers had when the script was a single module, for tests
 # and tools that reach into it (``import AbletonMCP_Remote_Script as remote``).
@@ -1037,6 +1037,175 @@ class AbletonMCP(
             "remove_warp_marker": cmd(
                 lambda p: self._remove_warp_marker(
                     p.get("track_index", 0), p.get("clip_index", 0), p.get("beat_time", 0.0)
+                ),
+                mutates=True,
+            ),
+            # ── Full API coverage (2.16) ──────────────────────────────────────
+            "get_dialog": cmd(lambda p: self._get_dialog()),
+            "press_dialog_button": cmd(
+                lambda p: self._press_dialog_button(p.get("button_index", 0)), mutates=True
+            ),
+            "duplicate_scene": cmd(
+                lambda p: self._duplicate_scene(p.get("scene_index", 0)), mutates=True
+            ),
+            "delete_return_track": cmd(
+                lambda p: self._delete_return_track(p.get("return_index", 0)), mutates=True
+            ),
+            "set_track_panning": cmd(
+                lambda p: self._set_track_panning(
+                    p.get("track_index", 0),
+                    p.get("mode"),
+                    p.get("left"),
+                    p.get("right"),
+                    p.get("track_type", "track"),
+                ),
+                mutates=True,
+            ),
+            "set_crossfade_assign": cmd(
+                lambda p: self._set_crossfade_assign(
+                    p.get("track_index", 0), p.get("assign", "none"), p.get("track_type", "track")
+                ),
+                mutates=True,
+            ),
+            "set_master_mixer": cmd(
+                lambda p: self._set_master_mixer(p.get("crossfader"), p.get("cue_volume")),
+                mutates=True,
+            ),
+            "duplicate_notes": cmd(
+                lambda p: self._duplicate_notes(
+                    p.get("track_index", 0),
+                    p.get("clip_index", 0),
+                    p.get("note_ids"),
+                    p.get("destination_time"),
+                    p.get("transpose", 0),
+                ),
+                mutates=True,
+            ),
+            "remove_notes_by_id": cmd(
+                lambda p: self._remove_notes_by_id(
+                    p.get("track_index", 0), p.get("clip_index", 0), p.get("note_ids")
+                ),
+                mutates=True,
+            ),
+            "duplicate_clip_region": cmd(
+                lambda p: self._duplicate_clip_region(
+                    p.get("track_index", 0),
+                    p.get("clip_index", 0),
+                    p.get("region_start", 0.0),
+                    p.get("region_length", 1.0),
+                    p.get("destination_time", 0.0),
+                    p.get("pitch", -1),
+                    p.get("transpose", 0),
+                ),
+                mutates=True,
+            ),
+            "quantize_clip_pitch": cmd(
+                lambda p: self._quantize_clip_pitch(
+                    p.get("track_index", 0),
+                    p.get("clip_index", 0),
+                    p.get("pitch", 60),
+                    p.get("grid", 5),
+                    p.get("amount", 1.0),
+                ),
+                mutates=True,
+            ),
+            "get_clip_envelopes": cmd(
+                lambda p: self._get_clip_envelopes(p.get("track_index", 0), p.get("clip_index", 0))
+            ),
+            "clear_all_clip_envelopes": cmd(
+                lambda p: self._clear_all_clip_envelopes(
+                    p.get("track_index", 0), p.get("clip_index", 0)
+                ),
+                mutates=True,
+            ),
+            "clear_clip_envelope_range": cmd(
+                lambda p: self._clear_clip_envelope_range(
+                    p.get("track_index", 0),
+                    p.get("clip_index", 0),
+                    p.get("device_index", 0),
+                    p.get("parameter_index", 0),
+                    p.get("start_time", 0.0),
+                    p.get("end_time", 0.0),
+                ),
+                mutates=True,
+            ),
+            "set_clip_ram_mode": cmd(
+                lambda p: self._set_clip_ram_mode(
+                    p.get("track_index", 0), p.get("clip_index", 0), bool(p.get("on", False))
+                ),
+                mutates=True,
+            ),
+            "move_warp_marker": cmd(
+                lambda p: self._move_warp_marker(
+                    p.get("track_index", 0),
+                    p.get("clip_index", 0),
+                    p.get("beat_time", 0.0),
+                    p.get("distance", 0.0),
+                ),
+                mutates=True,
+            ),
+            "set_visible_macros": cmd(
+                lambda p: self._set_visible_macros(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("count", 8),
+                    p.get("track_type", "track"),
+                    p.get("device_path"),
+                ),
+                mutates=True,
+            ),
+            "copy_drum_pad": cmd(
+                lambda p: self._copy_drum_pad(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("source_note", 36),
+                    p.get("destination_note", 37),
+                    p.get("track_type", "track"),
+                    p.get("device_path"),
+                ),
+                mutates=True,
+            ),
+            "set_simpler_options": cmd(
+                lambda p: self._set_simpler_options(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("voices"),
+                    p.get("retrigger"),
+                    p.get("pitch_bend_range"),
+                    p.get("track_type", "track"),
+                    p.get("device_path"),
+                ),
+                mutates=True,
+            ),
+            "simpler_sample_action": cmd(
+                lambda p: self._simpler_sample_action(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("action", ""),
+                    p.get("beats"),
+                    p.get("track_type", "track"),
+                    p.get("device_path"),
+                ),
+                mutates=True,
+            ),
+            "move_slice": cmd(
+                lambda p: self._move_slice(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("old_time", 0),
+                    p.get("new_time", 0),
+                    p.get("track_type", "track"),
+                    p.get("device_path"),
+                ),
+                mutates=True,
+            ),
+            "set_sample_warp_settings": cmd(
+                lambda p: self._set_sample_warp_settings(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("settings", {}),
+                    p.get("track_type", "track"),
+                    p.get("device_path"),
                 ),
                 mutates=True,
             ),

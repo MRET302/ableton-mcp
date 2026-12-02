@@ -1403,3 +1403,102 @@ def test_no_bridge_means_a_clear_error(surface, bridge, tmp_path):
     resp = surface._process_command({"type": "save_live_set", "params": {}})
     assert resp["status"] == "error"
     assert "does not expose saving" in resp["message"]
+
+
+# ── Full API coverage (2.16) ──────────────────────────────────────────────────
+
+
+def test_duplicate_notes_by_id_returns_new_ids(surface):
+    clip = _clip_with_notes(surface)
+    calls = []
+    clip.duplicate_notes_by_id = lambda ids, dest, shift: calls.append((ids, dest, shift)) or [7, 8]
+    resp = surface._process_command(
+        {
+            "type": "duplicate_notes",
+            "params": {"track_index": 0, "clip_index": 0, "note_ids": [1, 3], "transpose": 12},
+        }
+    )
+    assert resp["result"]["new_note_ids"] == [7, 8]
+    assert calls == [([1, 3], None, 12)]
+
+
+def test_duplicate_notes_refuses_unknown_ids(surface):
+    _clip_with_notes(surface)
+    resp = surface._process_command(
+        {"type": "duplicate_notes", "params": {"track_index": 0, "clip_index": 0, "note_ids": [9]}}
+    )
+    assert resp["status"] == "error"
+    assert "[9]" in resp["message"]
+
+
+def test_remove_notes_by_id_reports_missing(surface):
+    clip = _clip_with_notes(surface)
+    removed = []
+    clip.remove_notes_by_id = removed.extend
+    resp = surface._process_command(
+        {
+            "type": "remove_notes_by_id",
+            "params": {"track_index": 0, "clip_index": 0, "note_ids": [2, 99]},
+        }
+    )
+    assert removed == [2]
+    assert resp["result"]["removed"] == 1
+    assert resp["result"]["missing_note_ids"] == [99]
+
+
+def test_note_ids_must_be_integers(surface):
+    _clip_with_notes(surface)
+    resp = surface._process_command(
+        {
+            "type": "remove_notes_by_id",
+            "params": {"track_index": 0, "clip_index": 0, "note_ids": ["1"]},
+        }
+    )
+    assert resp["status"] == "error"
+
+
+class _DialogApp(_App):
+    def __init__(self, open_count=0):
+        super().__init__()
+        self.open_dialog_count = open_count
+        self.current_dialog_message = "Missing files" if open_count else ""
+        self.current_dialog_button_count = 2 if open_count else 0
+        self.pressed = []
+
+    def press_current_dialog_button(self, index):
+        self.pressed.append(index)
+
+
+def test_dialog_read_and_press(surface):
+    surface._app = _DialogApp(open_count=1)
+    info = surface._process_command({"type": "get_dialog", "params": {}})["result"]
+    assert info == {"open_dialog_count": 1, "message": "Missing files", "button_count": 2}
+    out_of_range = surface._process_command(
+        {"type": "press_dialog_button", "params": {"button_index": 2}}
+    )
+    assert out_of_range["status"] == "error"
+    resp = surface._process_command({"type": "press_dialog_button", "params": {"button_index": 0}})
+    assert resp["status"] == "success"
+    assert surface._app.pressed == [0]
+
+
+def test_pressing_without_a_dialog_is_refused(surface):
+    surface._app = _DialogApp(open_count=0)
+    resp = surface._process_command({"type": "press_dialog_button", "params": {"button_index": 0}})
+    assert resp["status"] == "error"
+    assert "No dialog" in resp["message"]
+
+
+def test_track_panning_rejects_an_unknown_mode(surface):
+    resp = surface._process_command(
+        {"type": "set_track_panning", "params": {"track_index": 0, "mode": "wide"}}
+    )
+    assert resp["status"] == "error"
+    assert "mode must be one of" in resp["message"]
+
+
+def test_crossfade_assign_rejects_an_unknown_side(surface):
+    resp = surface._process_command(
+        {"type": "set_crossfade_assign", "params": {"track_index": 0, "assign": "C"}}
+    )
+    assert resp["status"] == "error"
