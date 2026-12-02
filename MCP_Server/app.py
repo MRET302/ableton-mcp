@@ -10,7 +10,8 @@ from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from typing import Any, cast
 
-from mcp.server.mcpserver import MCPServer
+import anyio.from_thread
+from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from .connection import (
@@ -78,3 +79,23 @@ def tool[**P, R](
         return run
 
     return register
+
+
+def progress_reporter(ctx: Context | None) -> Callable[[float, float | None, str], None]:
+    """A callback that sends progress notifications for this tool call.
+
+    Tools are sync and run on a worker thread, while ``report_progress`` is
+    async; this hops back to the event loop for each report. It does nothing
+    when the client gave no progress token, and never fails the tool: a lost
+    progress message is not worth an error.
+    """
+
+    def report(done: float, total: float | None, message: str) -> None:
+        if ctx is None:
+            return
+        try:
+            anyio.from_thread.run(ctx.report_progress, done, total, message)
+        except Exception as e:
+            logger.debug("Progress not sent: %s", e)
+
+    return report

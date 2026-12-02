@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -38,6 +39,14 @@ class SendFn(Protocol):
     def __call__(
         self, command_type: CommandName, params: dict[str, Any] | None = None
     ) -> dict[str, Any]: ...
+
+
+# progress(done, total, message): how far a capture has got, for the client.
+ProgressFn = Callable[[float, float | None, str], None]
+
+
+def _no_progress(done: float, total: float | None, message: str) -> None:
+    del done, total, message
 
 
 def _wait_for_readable_wav(path: Path, timeout_s: float, poll_s: float = 0.25) -> bool:
@@ -129,6 +138,7 @@ class ResamplingSource:
         record_seconds: float,
         quantum_seconds: float,
         poll_s: float,
+        progress: ProgressFn = _no_progress,
     ) -> None:
         """Poll until a phase-locked recording has started and then finished.
 
@@ -139,8 +149,10 @@ class ResamplingSource:
         transition can't hang the call.
         """
         started_recording = False
+        started_at = 0.0
         # Upper bound: quantized-start wait (<= one quantum) + record + slack.
         deadline = time.time() + quantum_seconds + record_seconds + 3.0
+        progress(0.0, record_seconds, "Waiting for the bar line")
         while time.time() < deadline:
             info = self.send(
                 CommandName.GET_CLIP_FILE_PATH,
@@ -148,7 +160,11 @@ class ResamplingSource:
             )
             srs = info.get("session_record_status", 0)
             if srs and srs != 0:
+                if not started_recording:
+                    started_at = time.time()
                 started_recording = True
+                done = min(time.time() - started_at, record_seconds)
+                progress(done, record_seconds, f"Recording {done:.0f} of {record_seconds:.0f} s")
             elif started_recording:
                 # Was recording, now back to off -> finished.
                 return
@@ -169,6 +185,7 @@ class ResamplingSource:
         poll_s: float = 0.2,
         path_timeout_s: float = 5.0,
         file_ready_timeout_s: float = 10.0,
+        progress: ProgressFn = _no_progress,
     ) -> Path:
         self._check_preconditions(track_index, clip_index)
         started = self.send(
@@ -202,10 +219,13 @@ class ResamplingSource:
                 record_seconds=record_seconds,
                 quantum_seconds=quantum_seconds,
                 poll_s=poll_s,
+                progress=progress,
             )
         else:
             # Free-run fallback: wall-clock wait, then stop.
+            progress(0.0, record_seconds, f"Recording {record_seconds:.0f} s")
             time.sleep(record_seconds + settle_s)
+        progress(record_seconds, record_seconds, "Recorded; reading the file")
 
         stopped = self.send(
             CommandName.STOP_RESAMPLE, {"track_index": track_index, "clip_index": clip_index}

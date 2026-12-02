@@ -238,6 +238,34 @@ def test_phase_locked_capture_waits_for_completion(monkeypatch, tmp_path):
     assert len(polls) >= 2
 
 
+def test_capture_reports_progress(monkeypatch, tmp_path):
+    """Long captures tell the client how far they have got."""
+    monkeypatch.setattr("MCP_Server.audio.sources.time.sleep", lambda *_: None)
+    wav = tmp_path / "recorded.wav"
+    _write_wav(wav, 8000, [1000] * 8000)
+    reports = []
+    src = audio.ResamplingSource(_FakeSend(file_path=str(wav)))
+
+    src.capture(
+        duration_beats=8.0,
+        track_index=1,
+        clip_index=0,
+        progress=lambda done, total, message: reports.append((done, total, message)),
+    )
+
+    messages = [m for _, _, m in reports]
+    assert messages[0] == "Waiting for the bar line"
+    assert any(m.startswith("Recording") for m in messages)
+    assert messages[-1].startswith("Recorded")
+    assert reports[-1][0] == reports[-1][1] == 2.0  # 8 beats at 240 BPM
+
+
+def test_progress_reporter_without_a_context_does_nothing():
+    from MCP_Server.app import progress_reporter
+
+    progress_reporter(None)(1.0, 2.0, "ignored")
+
+
 def test_start_quantum_bars_is_forwarded(monkeypatch, tmp_path):
     """The loop-length start quantum reaches the Remote Script so short A/B
     captures can be made deterministic on multi-bar loops."""

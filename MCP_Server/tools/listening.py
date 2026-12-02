@@ -7,7 +7,7 @@ from mcp.server.mcpserver import Context, Image
 from mcp.server.mcpserver.exceptions import ToolError
 
 from .. import audio
-from ..app import tool
+from ..app import progress_reporter, tool
 from ..commands import CommandName
 from ..connection import logger, send
 
@@ -190,6 +190,7 @@ def capture_and_analyze(
         start_playback=start_playback,
         quantize_start=quantize_start,
         start_quantum_bars=start_quantum_bars,
+        progress=progress_reporter(ctx),
     )
     # Trim analysis to exactly the requested window — a realtime capture runs
     # slightly long, and that variable tail otherwise adds noise between
