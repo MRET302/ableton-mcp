@@ -493,6 +493,18 @@ def run_production_checks(n: int) -> None:
         "remove the scene's signature",
         lambda: send(C.SET_SCENE_TIME_SIGNATURE, {"scene_index": 0, "numerator": None}),
     )
+    # Eighth notes, so the meter has something to show at every read.
+    send(
+        C.ADD_NOTES_TO_CLIP,
+        {
+            "track_index": n,
+            "clip_index": 0,
+            "notes": [
+                {"pitch": 48, "start_time": b / 2, "duration": 0.4, "velocity": 110}
+                for b in range(8)
+            ],
+        },
+    )
     send(C.FIRE_CLIP, {"track_index": n, "clip_index": 0})
     time.sleep(1.0)
     check("capture_scene", lambda: send(C.CAPTURE_SCENE))
@@ -500,10 +512,10 @@ def run_production_checks(n: int) -> None:
     # ── Meters: output_now moves; output_level is Live's ~1 s peak hold ─────
     time.sleep(2.0)  # past the clip's quantized launch
     samples: list[Any] = []
-    for _ in range(8):
+    for _ in range(16):
         meters = send(C.GET_METERS)
         samples.append(meters["tracks"][n]["output_now"])
-        time.sleep(0.1)
+        time.sleep(0.07)
     expect("output_now changes between reads while playing", len(set(samples)) > 1, samples)
     send(C.STOP_ALL_CLIPS, {})
     send(C.STOP_PLAYBACK, {})
@@ -682,11 +694,11 @@ def run_coverage_checks(n: int) -> None:
     dup = check("duplicate_scene", lambda: send(C.DUPLICATE_SCENE, {"scene_index": 0}))
     expect("one more scene", bool(dup) and dup["scene_count"] == before + 1, dup)
     returns = len(send(C.GET_RETURN_TRACKS)["return_tracks"])
-    try:
-        send(C.CREATE_RETURN_TRACK)
-    except Exception as e:
-        print(f"     (no return track created, so delete_return_track not checked: {e})")
+    if send(C.GET_CAPABILITIES).get("edition") == "Intro" and returns >= 2:
+        # Intro allows two return tracks and says so in a modal dialog.
+        print("     (Intro already has its two return tracks; delete_return_track not checked)")
     else:
+        send(C.CREATE_RETURN_TRACK)
         deleted = check(
             "delete_return_track",
             lambda: send(C.DELETE_RETURN_TRACK, {"return_index": returns}),

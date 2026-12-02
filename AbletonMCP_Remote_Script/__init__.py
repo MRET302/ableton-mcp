@@ -38,7 +38,7 @@ from ._view import ViewMixin
 # Bumped whenever the command set changes. Exposed via get_capabilities so a
 # client can detect when the installed Remote Script is older than the MCP
 # server's tool list (reinstall the Remote Script after updating).
-REMOTE_SCRIPT_VERSION = "2.16.0"
+REMOTE_SCRIPT_VERSION = "2.16.1"
 
 # The names these helpers had when the script was a single module, for tests
 # and tools that reach into it (``import AbletonMCP_Remote_Script as remote``).

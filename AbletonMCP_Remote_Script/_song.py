@@ -35,31 +35,53 @@ def _licensing_bridge() -> Any:
     It is the only part of Live's Python API that can save the set
     (``save_current_set``), report unsaved changes or start a new set. Live
     creates one for its own licensing code and hands it to no control
-    surface, so this looks for that instance among the live objects. Found
-    once and cached.
+    surface, so this looks for that instance: among the objects Python
+    tracks, then among everything those objects refer to, then by
+    constructing one. Found once and cached; ``_bridge_search`` says how.
     """
     if _bridge_cache:
         return _bridge_cache[0]
     bridge: Any = None
     try:
         cls: Any = getattr(importlib.import_module("Licensing"), "PythonLicensingBridge", None)
-    except ImportError:
+    except ImportError as e:
         cls = None
+        _bridge_search["error"] = f"import Licensing: {e}"
+    _bridge_search["class_found"] = cls is not None
     if cls is not None:
-        bridge = next((obj for obj in gc.get_objects() if type(obj) is cls), None)
+        objects = gc.get_objects()
+        bridge = next((obj for obj in objects if type(obj) is cls), None)
+        if bridge is not None:
+            _bridge_search["found_by"] = "tracked objects"
+        else:
+            # Boost.Python instances may not be tracked by the collector;
+            # whatever holds one (a module, an object's __dict__) is.
+            for obj in objects:
+                bridge = next((r for r in gc.get_referents(obj) if type(r) is cls), None)
+                if bridge is not None:
+                    _bridge_search["found_by"] = f"referent of {type(obj).__name__}"
+                    break
         if bridge is None:
             try:
                 bridge = cls()
-            except Exception:
-                bridge = None
+                _bridge_search["found_by"] = "constructor"
+            except Exception as e:
+                _bridge_search["error"] = f"{type(e).__name__}: {e}"
     _bridge_cache.append(bridge)
     return bridge
+
+
+# How _licensing_bridge looked, for get_set_info to report.
+_bridge_search: dict[str, Any] = {}
 
 
 def _require_bridge() -> Any:
     bridge = _licensing_bridge()
     if bridge is None:
-        raise Exception("This Live does not expose saving to scripts (no licensing bridge found)")
+        raise Exception(
+            "This Live does not expose saving to scripts (no licensing bridge found: "
+            f"{_bridge_search.get('error', 'no instance')})"
+        )
     return bridge
 
 
@@ -421,14 +443,15 @@ class SongMixin(SurfaceBase):
         if bridge is not None:
             try:
                 unsaved = bool(bridge.set_has_unsaved_changes)
-            except Exception:
-                unsaved = None
+            except Exception as e:
+                _bridge_search["unsaved_error"] = f"{type(e).__name__}: {e}"
         return {
             "file_path": path or None,
             "name": os.path.splitext(os.path.basename(path))[0] if path else None,
             "saved_before": bool(path),
             "has_unsaved_changes": unsaved,
             "can_save": bridge is not None and bool(path),
+            "save_support": dict(_bridge_search, available=bridge is not None),
         }
 
     def _save_live_set(self) -> dict[str, Any] | Deferred:
