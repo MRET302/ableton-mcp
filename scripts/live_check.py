@@ -122,6 +122,7 @@ def main() -> int:
         shutil.rmtree(tmp, ignore_errors=True)
         after = send(C.GET_SESSION_INFO)["track_count"]
         print(f"track count after cleanup: {after} (was {n})")
+    run_set_checks()
 
     failed = [r for r in results if not r[1]]
     print()
@@ -515,10 +516,91 @@ def run_production_checks(n: int) -> None:
             lambda: send(C.SET_GROOVE, {"groove_index": 0, "timing_amount": g["timing_amount"]}),
         )
 
+    # ── Plug-ins: an effect most Macs have, Apple's or a free one ────────────
+    uri = None
+    for query in ("AUDelay", "Supermassive", "TAL-Chorus", "Surge XT Effects"):
+        found = send(C.SEARCH_BROWSER, {"query": query, "category": "plugins", "limit": 5})
+        # Live marks plug-ins loadable but not is_device.
+        uri = next((r["uri"] for r in found["results"]), None)
+        if uri:
+            break
+    if uri is None:
+        print("     (no known plug-in effect installed; plug-in presets not checked)")
+    else:
+        check(
+            "load an Audio Unit",
+            lambda: send(C.LOAD_BROWSER_ITEM, {"track_index": n + 2, "item_uri": uri}),
+        )
+        devices = send(C.GET_TRACK_INFO, {"track_index": n + 2})["devices"]
+        plugin_index = devices[-1]["index"]
+        presets = check(
+            "get_plugin_presets",
+            lambda: send(
+                C.GET_PLUGIN_PRESETS, {"track_index": n + 2, "device_index": plugin_index}
+            ),
+        )
+        if presets and presets["presets"]:
+            last = len(presets["presets"]) - 1
+            chosen = check(
+                "set_plugin_preset",
+                lambda: send(
+                    C.SET_PLUGIN_PRESET,
+                    {"track_index": n + 2, "device_index": plugin_index, "preset_index": last},
+                ),
+            )
+            expect(
+                "plug-in preset reads back",
+                bool(chosen) and chosen["selected_preset_index"] == last,
+                chosen,
+            )
+        opened = check(
+            "open the plug-in window",
+            lambda: send(
+                C.SET_PLUGIN_PRESET,
+                {"track_index": n + 2, "device_index": plugin_index, "editor_open": True},
+            ),
+        )
+        expect(
+            "plug-in window reads open", bool(opened) and opened.get("editor_open") is True, opened
+        )
+        check(
+            "close the plug-in window",
+            lambda: send(
+                C.SET_PLUGIN_PRESET,
+                {"track_index": n + 2, "device_index": plugin_index, "editor_open": False},
+            ),
+        )
+        check(
+            "a built-in device is not a plug-in",
+            lambda: send(C.GET_PLUGIN_PRESETS, {"track_index": n, "device_index": 0}),
+            expect_error="not a VST or AU plug-in",
+        )
+
     # ── Arm ──────────────────────────────────────────────────────────────────
     check(
         "disarm a track",
         lambda: send(C.SET_TRACK_ARM, {"track_index": n + 2, "arm": False}),
+    )
+
+
+def run_set_checks() -> None:
+    """The set as a file. Saving runs only on a set saved before (a throwaway)."""
+    info = check("get_set_info", lambda: send(C.GET_SET_INFO))
+    if not info:
+        return
+    if not info["saved_before"]:
+        check(
+            "save_live_set refuses an untitled set",
+            lambda: send(C.SAVE_LIVE_SET),
+            expect_error="never been saved",
+        )
+        print("     (save the open set once, as a throwaway, to test saving)")
+        return
+    saved = check("save_live_set", lambda: send(C.SAVE_LIVE_SET))
+    expect(
+        "the set file was written and nothing is unsaved",
+        bool(saved) and saved["written"] and saved["has_unsaved_changes"] is False,
+        saved,
     )
 
 

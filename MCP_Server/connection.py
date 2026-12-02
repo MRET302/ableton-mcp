@@ -48,6 +48,8 @@ LONG_RUNNING_COMMAND_TIMEOUTS: dict[CommandName, float] = {
     CommandName.SEARCH_BROWSER: 35.0,
     CommandName.INTROSPECT_API: 35.0,
     CommandName.LOAD_SAMPLE_FILE: 35.0,
+    # Writing a large set to disk.
+    CommandName.SAVE_LIVE_SET: 35.0,
     # The longest wait get_events allows (_MAX_EVENT_WAIT), plus margin.
     CommandName.GET_EVENTS: 35.0,
 }

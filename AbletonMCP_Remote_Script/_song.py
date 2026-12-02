@@ -4,7 +4,10 @@ the data this script stores in the Live Set."""
 
 from __future__ import annotations
 
+import gc
+import importlib
 import json
+import os
 from typing import TYPE_CHECKING, Any
 
 from ._base import SurfaceBase
@@ -18,6 +21,43 @@ if TYPE_CHECKING:
 # Prefix for keys this script stores in the Live Set with set_data, so they
 # can't collide with another script's.
 _DATA_KEY_PREFIX = "ableton_mcp:"
+
+# Live's licensing bridge, found once (see _licensing_bridge). False: looked, absent.
+_bridge_cache: list[Any] = []
+
+
+def _licensing_bridge() -> Any:
+    """Live's ``Licensing.PythonLicensingBridge``, or None.
+
+    It is the only part of Live's Python API that can save the set
+    (``save_current_set``), report unsaved changes or start a new set. Live
+    creates one for its own licensing code and hands it to no control
+    surface, so this looks for that instance among the live objects. Found
+    once and cached.
+    """
+    if _bridge_cache:
+        return _bridge_cache[0]
+    bridge: Any = None
+    try:
+        cls: Any = getattr(importlib.import_module("Licensing"), "PythonLicensingBridge", None)
+    except ImportError:
+        cls = None
+    if cls is not None:
+        bridge = next((obj for obj in gc.get_objects() if type(obj) is cls), None)
+        if bridge is None:
+            try:
+                bridge = cls()
+            except Exception:
+                bridge = None
+    _bridge_cache.append(bridge)
+    return bridge
+
+
+def _require_bridge() -> Any:
+    bridge = _licensing_bridge()
+    if bridge is None:
+        raise Exception("This Live does not expose saving to scripts (no licensing bridge found)")
+    return bridge
 
 
 class SongMixin(SurfaceBase):
@@ -360,6 +400,79 @@ class SongMixin(SurfaceBase):
             if value is not None:
                 setattr(groove, name, finite_number(value, name, -1000.0, 1000.0))
         return _groove_fields(groove_index, groove)
+
+    # ── The Live Set as a file ───────────────────────────────────────────────
+
+    def _set_file_path(self) -> str:
+        return str(self._safe_song_property_of(self._song, "file_path", "") or "")
+
+    def _get_set_info(self) -> dict[str, Any]:
+        """The open set's file, and whether it has unsaved changes."""
+        path = self._set_file_path()
+        bridge = _licensing_bridge()
+        unsaved: bool | None = None
+        if bridge is not None:
+            try:
+                unsaved = bool(bridge.set_has_unsaved_changes)
+            except Exception:
+                unsaved = None
+        return {
+            "file_path": path or None,
+            "name": os.path.splitext(os.path.basename(path))[0] if path else None,
+            "saved_before": bool(path),
+            "has_unsaved_changes": unsaved,
+            "can_save": bridge is not None and bool(path),
+        }
+
+    def _save_live_set(self) -> dict[str, Any] | Deferred:
+        """Save the open set to its own file (Cmd-S).
+
+        An untitled set has no file, and saving it would open Live's Save As
+        dialog and block Live, so that is refused: save it once by hand.
+        """
+        path = self._set_file_path()
+        if not path:
+            raise Exception(
+                "The set has never been saved, so it has no file; save it once in Live "
+                "(File > Save Live Set As) and this can save it from then on"
+            )
+        bridge = _require_bridge()
+        before = os.path.getmtime(path) if os.path.exists(path) else None
+        bridge.save_current_set()
+
+        def saved() -> object:
+            written = os.path.getmtime(path) if os.path.exists(path) else None
+            unsaved: bool | None
+            try:
+                unsaved = bool(bridge.set_has_unsaved_changes)
+            except Exception:
+                unsaved = None
+            if written == before and unsaved:
+                return WAIT
+            return {
+                "file_path": path,
+                "written": written is not None and written != before,
+                "has_unsaved_changes": unsaved,
+            }
+
+        return Deferred(saved, max_ticks=50)
+
+    def _new_live_set(self, discard_unsaved: bool = False) -> dict[str, Any]:
+        """Close the open set and start a new, empty one.
+
+        Live discards unsaved changes when it does this, so it is refused while
+        there are any unless ``discard_unsaved`` is true. It happens a few ticks
+        after this replies: loading a set restarts this control surface, which
+        closes the connection.
+        """
+        bridge = _require_bridge()
+        unsaved = bool(bridge.set_has_unsaved_changes)
+        if unsaved and not discard_unsaved:
+            raise Exception(
+                "The set has unsaved changes; save it first, or pass discard_unsaved=True"
+            )
+        self.schedule_message(3, bridge.create_new_live_set)
+        return {"new_set": True, "discarded_unsaved_changes": unsaved}
 
 
 def _groove_fields(index: int, groove: Groove) -> dict[str, Any]:

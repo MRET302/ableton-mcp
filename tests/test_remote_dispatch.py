@@ -1326,3 +1326,80 @@ def test_scene_time_signature_set_and_removed(surface):
         }
     )
     assert resp["status"] == "error"
+
+
+# ── The Live Set as a file ────────────────────────────────────────────────────
+
+
+class _Bridge:
+    def __init__(self, path=None):
+        self.path = path
+        self.set_has_unsaved_changes = True
+        self.saves = 0
+        self.new_sets = 0
+
+    def save_current_set(self):
+        self.saves += 1
+        if self.path is not None:
+            self.path.write_text("saved")
+        self.set_has_unsaved_changes = False
+
+    def create_new_live_set(self):
+        self.new_sets += 1
+
+
+@pytest.fixture
+def bridge(monkeypatch):
+    from AbletonMCP_Remote_Script import _song
+
+    def install(instance):
+        monkeypatch.setattr(_song, "_bridge_cache", [instance])
+        return instance
+
+    return install
+
+
+def test_an_untitled_set_is_not_saved(surface, bridge):
+    fake = bridge(_Bridge())
+    surface._song.file_path = ""
+    resp = surface._process_command({"type": "save_live_set", "params": {}})
+    assert resp["status"] == "error"
+    assert "never been saved" in resp["message"]
+    assert fake.saves == 0
+    info = surface._process_command({"type": "get_set_info", "params": {}})["result"]
+    assert info["file_path"] is None
+    assert info["can_save"] is False
+
+
+def test_a_saved_set_saves_to_its_file(surface, bridge, tmp_path):
+    path = tmp_path / "Song.als"
+    path.write_text("old")
+    fake = bridge(_Bridge(path))
+    surface._song.file_path = str(path)
+    info = surface._process_command({"type": "get_set_info", "params": {}})["result"]
+    assert info["name"] == "Song"
+    assert info["has_unsaved_changes"] is True
+    assert info["can_save"] is True
+    resp = surface._process_command({"type": "save_live_set", "params": {}})
+    assert resp["status"] == "success", resp
+    assert fake.saves == 1
+    assert resp["result"]["has_unsaved_changes"] is False
+
+
+def test_new_set_refused_while_changes_are_unsaved(surface, bridge):
+    fake = bridge(_Bridge())
+    resp = surface._process_command({"type": "new_live_set", "params": {}})
+    assert resp["status"] == "error"
+    assert fake.new_sets == 0
+    resp = surface._process_command({"type": "new_live_set", "params": {"discard_unsaved": True}})
+    assert resp["status"] == "success"
+    assert resp["result"]["discarded_unsaved_changes"] is True
+    assert fake.new_sets == 1
+
+
+def test_no_bridge_means_a_clear_error(surface, bridge, tmp_path):
+    bridge(None)
+    surface._song.file_path = str(tmp_path / "Song.als")
+    resp = surface._process_command({"type": "save_live_set", "params": {}})
+    assert resp["status"] == "error"
+    assert "does not expose saving" in resp["message"]
