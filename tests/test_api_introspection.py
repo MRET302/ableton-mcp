@@ -157,7 +157,7 @@ def test_reference_comparison_matches_nested_names_by_tail():
 
 
 def test_our_remote_script_names_include_string_reached_members():
-    names = audit.referenced_names(pathlib.Path(remote.__file__))
+    names = audit.referenced_names(pathlib.Path(remote.__file__).parent)
 
     assert "is_foldable" in names  # reached through getattr(..., "is_foldable")
     assert "tempo" in names

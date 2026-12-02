@@ -14,6 +14,7 @@ import types
 import pytest
 
 import AbletonMCP_Remote_Script as remote
+from AbletonMCP_Remote_Script import _browser, _protocol, _server
 from MCP_Server import provenance
 from MCP_Server.commands import MODIFYING_COMMANDS, CommandName
 from MCP_Server.connection import (
@@ -60,7 +61,8 @@ def test_parse_request_rejects_bytes_that_can_never_parse(data):
 
 
 def test_parse_request_rejects_oversized_requests(monkeypatch):
-    monkeypatch.setattr(remote, "MAX_REQUEST_BYTES", 10)
+    # The limit is read where the parser is defined.
+    monkeypatch.setattr(_protocol, "MAX_REQUEST_BYTES", 10)
     with pytest.raises(ValueError, match="exceeds"):
         remote._parse_request(b'{"type": "x", "params": {}}')
 
@@ -212,7 +214,7 @@ def test_search_browser_stops_at_its_node_budget(surface, monkeypatch):
 
     root = _Item("root", [_Item(f"pad {i}") for i in range(50)])
     surface._browser_category_roots = lambda _browser, _category: [root]
-    monkeypatch.setattr(remote, "_BROWSER_SEARCH_NODE_BUDGET", 10)
+    monkeypatch.setattr(_browser, "BROWSER_SEARCH_NODE_BUDGET", 10)
 
     result = surface._search_browser("pad", "all", 1000)
 
@@ -537,7 +539,8 @@ def test_set_time_signature_accepts_seven_eight(surface):
 def test_handle_client_skips_parsing_chunks_that_cannot_complete_a_request(surface, monkeypatch):
     calls = []
     real = remote._parse_request
-    monkeypatch.setattr(remote, "_parse_request", lambda b: calls.append(1) or real(b))
+    # _handle_client calls the parser by the name the server module imported.
+    monkeypatch.setattr(_server, "parse_request", lambda b: calls.append(1) or real(b))
     data = json.dumps(
         {"type": "set_track_name", "params": {"track_index": 0, "name": "x" * 20000}}
     ).encode()

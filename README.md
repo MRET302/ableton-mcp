@@ -22,7 +22,7 @@ Give feedback, get inspired, and build on top of the MCP: [Discord](https://disc
 
 The system consists of two processes:
 
-1. **Ableton Remote Script** (`AbletonMCP_Remote_Script/__init__.py`): A MIDI Remote Script for Ableton Live that creates a socket server to receive and execute commands. It is a single standalone file because Ableton loads it that way — it cannot import from the MCP server package.
+1. **Ableton Remote Script** (`AbletonMCP_Remote_Script/`): A MIDI Remote Script for Ableton Live that creates a socket server to receive and execute commands. Live loads it as a standalone package (`__init__.py` plus one module per area of Live, such as `_tracks.py` or `_clips.py`, built on the shared `_base.py`), so it can import only its own modules, the standard library and Live's — not the MCP server package.
 2. **MCP Server** (`MCP_Server/`): implements the Model Context Protocol and talks to the Remote Script over a socket:
 
    | Module | Role |
@@ -63,8 +63,9 @@ uv sync
 just install-remote
 ```
 
-This copies `AbletonMCP_Remote_Script/__init__.py` to
-`~/Music/Ableton/User Library/Remote Scripts/AbletonMCP/`. Live loads Python
+This copies every module of `AbletonMCP_Remote_Script/` to
+`~/Music/Ableton/User Library/Remote Scripts/AbletonMCP/` (and removes modules
+there that the package no longer has). Live loads Python
 control surfaces only from the User Library's `Remote Scripts` folder; the older
 `Preferences/.../User Remote Scripts` folder is not scanned for them. If you
 moved your User Library (Settings → Library), pass its `Remote Scripts` folder:

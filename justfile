@@ -1,7 +1,7 @@
 # AbletonMCP dev tasks. Run `just` (or `just --list`) to see all recipes.
 
-# The Remote Script file that gets copied into Ableton.
-remote_script := "AbletonMCP_Remote_Script/__init__.py"
+# The Remote Script package whose modules get copied into Ableton.
+remote_script_dir := "AbletonMCP_Remote_Script"
 # Folder name created inside Ableton's Remote Scripts directory.
 remote_name := "AbletonMCP"
 
@@ -94,14 +94,29 @@ install-remote dir="":
         fi
         dest="$lib/Remote Scripts"
     fi
+    src="{{ remote_script_dir }}"
     target="$dest/{{ remote_name }}"
     mkdir -p "$target"
-    cp "{{ remote_script }}" "$target/__init__.py"
-    cmp -s "{{ remote_script }}" "$target/__init__.py" || { echo "Copy verification failed: $target/__init__.py" >&2; exit 1; }
+    # A module the package no longer has must not linger where Live imports from.
+    for f in "$target"/*.py; do
+        [ -e "$f" ] || continue
+        name=$(basename "$f")
+        if [ ! -e "$src/$name" ]; then
+            rm -f "$f"
+            echo "Removed stale $name"
+        fi
+    done
+    count=0
+    for f in "$src"/*.py; do
+        name=$(basename "$f")
+        cp "$f" "$target/$name"
+        cmp -s "$f" "$target/$name" || { echo "Copy verification failed: $target/$name" >&2; exit 1; }
+        count=$((count + 1))
+    done
     # A stale bytecode cache next to the new source is never what you want.
     rm -rf "$target/__pycache__"
-    version=$(sed -n 's/^REMOTE_SCRIPT_VERSION = "\(.*\)"/\1/p' "{{ remote_script }}")
-    echo "Installed Remote Script v$version -> $target/__init__.py"
+    version=$(sed -n 's/^REMOTE_SCRIPT_VERSION = "\(.*\)"/\1/p' "$src/__init__.py")
+    echo "Installed Remote Script v$version ($count modules) -> $target"
     echo "Restart Live (toggling the Control Surface does not re-import from disk), then:"
     echo "  Settings -> Link, Tempo & MIDI -> Control Surface -> {{ remote_name }} (Input/Output: None)."
 

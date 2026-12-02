@@ -20,7 +20,7 @@ Live's own UI shows) and ``live_value``, the integer the Live API wants. Tools
 accept the label; the ``live_value`` is applied at the wire boundary. The values
 here are transcribed from the ``ableton-live-stubs`` package, not from memory.
 
-The Remote Script cannot import this module — it is a standalone file inside
+The Remote Script cannot import this module — it is a separate package inside
 Ableton's interpreter — so it keeps receiving plain integers over the wire.
 This module is the single place those integers are named.
 """

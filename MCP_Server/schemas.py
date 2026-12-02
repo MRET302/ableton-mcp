@@ -5,7 +5,7 @@ socket using newline-free JSON. This module is the single source of truth for
 the *shape* of those messages and of the ``result`` payloads the Remote Script
 returns.
 
-The Remote Script itself cannot import this module (it is a standalone file
+The Remote Script itself cannot import this module (it is a separate package
 dropped into Ableton's interpreter), so these types document and validate the
 server-side half of the contract. Keep them in sync with the ``_*`` command
 implementations in ``AbletonMCP_Remote_Script/__init__.py``.

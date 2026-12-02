@@ -51,7 +51,8 @@ from typing import Any, cast
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT_DIR = ROOT / "docs" / "live-api"
-REMOTE_SCRIPT = ROOT / "AbletonMCP_Remote_Script" / "__init__.py"
+# The Remote Script package; every module in it is scanned.
+REMOTE_SCRIPT = ROOT / "AbletonMCP_Remote_Script"
 DEFAULT_APP = pathlib.Path("/Applications")
 
 # A member name defined on this many classes or more (``name``, ``color``) is
@@ -67,9 +68,11 @@ IGNORED_MODULES = ("Licensing",)
 # Remote Script functions that exist for this audit; see referenced_names.
 AUDIT_PLUMBING = (
     "_introspect",
+    "introspect_",
     "_lom_",
-    "_resolve_lom_path",
-    "_clean_doc",
+    "lom_",
+    "resolve_lom_path",
+    "clean_doc",
     "_member_kind",
     "_enum_values",
 )
@@ -301,10 +304,18 @@ def scan_bundled(
 def referenced_names(source: pathlib.Path) -> set[str]:
     """Attribute names and identifier-like strings the Remote Script uses.
 
+    ``source`` is one file, or a directory (the Remote Script package) whose
+    ``.py`` files are all scanned.
+
     Over-inclusive on purpose: ``getattr(track, "is_foldable")`` and
     ``_safe_song_property_of(track, "output_meter_left")`` reach the API through
     strings, so every identifier-shaped string constant counts too.
     """
+    if source.is_dir():
+        names: set[str] = set()
+        for path in sorted(source.glob("*.py")):
+            names |= referenced_names(path)
+        return names
     tree = ast.parse(source.read_text(encoding="utf-8"))
     # The audit's own plumbing (the introspection walker, the lom_get/lom_invoke
     # probes) names API members generically; that is not coverage.
@@ -315,17 +326,17 @@ def referenced_names(source: pathlib.Path) -> set[str]:
                 for n in node.body
                 if not (isinstance(n, ast.FunctionDef) and n.name.startswith(AUDIT_PLUMBING))
             ]
-    names: set[str] = set()
+    found: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Attribute):
-            names.add(node.attr)
+            found.add(node.attr)
         elif (
             isinstance(node, ast.Constant)
             and isinstance(node.value, str)
             and node.value.isidentifier()
         ):
-            names.add(node.value)
-    return names
+            found.add(node.value)
+    return found
 
 
 # ── installed stubs ─────────────────────────────────────────────────────────

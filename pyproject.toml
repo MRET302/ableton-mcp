@@ -67,7 +67,7 @@ line-length = 100
 target-version = "py312"
 # The Remote Script runs inside Live's embedded interpreter, not this one: Live
 # 12 ships Python 3.11 (checked on 12.4.7 from its stdlib bytecode), so it is
-# held to 3.11 syntax here and in pyright. It is a standalone file that cannot
+# held to 3.11 syntax here and in pyright. It is a separate package that cannot
 # import from this package, so it is linted with a relaxed rule set (see
 # per-file-ignores).
 per-file-target-version = { "AbletonMCP_Remote_Script/**" = "py311" }
@@ -96,11 +96,11 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 # The Remote Script must stay Python 2/3 compatible and interacts with the
 # dynamic Live API, so several modern-Python lints don't apply. It also cannot
-# import a shared exception type (it is a standalone file in Ableton's
+# import a shared exception type (it is a separate package in Ableton's
 # interpreter), so its `raise Exception(...)` sites — which are serialized to an
 # error payload on the socket, never caught by type — stay as they are (TRY002),
 # as do the best-effort `except: pass` guards around Live API calls (S110).
-"AbletonMCP_Remote_Script/__init__.py" = ["UP", "B", "E722", "F841", "TRY002", "S110"]
+"AbletonMCP_Remote_Script/**" = ["UP", "B", "E722", "F841", "TRY002", "S110"]
 
 [tool.pyright]
 # The MCP server package and the Ableton Remote Script are both type-checked.
