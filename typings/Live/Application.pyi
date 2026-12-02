@@ -16,10 +16,10 @@ class Application(LomObject):
         """This class represents the view aspects of the Live application."""
 
         class NavDirection(int):
-            up: int = 0
-            down: int = 1
-            left: int = 2
-            right: int = 3
+            up: NavDirection  # = 0
+            down: NavDirection  # = 1
+            left: NavDirection  # = 2
+            right: NavDirection  # = 3
 
         def add_browse_mode_listener(self, callback: Callable[[], None], /) -> None:
             """
@@ -513,21 +513,21 @@ class ControlSurfaceProxy:
 
 class MessageButtons(int):
     """Specifies the characteristics of the message box, e.g. which buttons to show."""
-    OK_BUTTON: int = 0
-    OK_NEW_SET_BUTTON: int = 1
-    OK_RETRY_BUTTON: int = 2
-    SAVE_DONT_SAVE_BUTTON: int = 3
-    OK_ACCOUNT_BUTTON: int = 4
-    OK_PURCHASE_BUTTON: int = 5
+    OK_BUTTON: MessageButtons  # = 0
+    OK_NEW_SET_BUTTON: MessageButtons  # = 1
+    OK_RETRY_BUTTON: MessageButtons  # = 2
+    SAVE_DONT_SAVE_BUTTON: MessageButtons  # = 3
+    OK_ACCOUNT_BUTTON: MessageButtons  # = 4
+    OK_PURCHASE_BUTTON: MessageButtons  # = 5
 
 class PushDialogType(int):
     """Specifies the dialog type for Push."""
-    MESSAGE_BOX: int = 0
-    OUT_OF_UNLOCKS_DIALOG: int = 5
-    RENT_TO_OWN_LICENSE_EXPIRED_DIALOG: int = 7
+    MESSAGE_BOX: PushDialogType  # = 0
+    OUT_OF_UNLOCKS_DIALOG: PushDialogType  # = 5
+    RENT_TO_OWN_LICENSE_EXPIRED_DIALOG: PushDialogType  # = 7
 
 class UnavailableFeature(int):
-    note_velocity_ranges_and_probabilities: int = 0
+    note_velocity_ranges_and_probabilities: UnavailableFeature  # = 0
 
 class UnavailableFeatureVector(Vector[UnavailableFeature]):
     """A container for returning unavailable features."""

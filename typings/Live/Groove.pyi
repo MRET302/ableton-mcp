@@ -169,12 +169,12 @@ class Groove(LomObject):
         ...
 
 class Base(int):
-    gb_four: int = 0
-    gb_eight: int = 1
-    gb_eight_triplet: int = 2
-    gb_sixteen: int = 3
-    gb_sixteen_triplet: int = 4
-    gb_thirtytwo: int = 5
-    count: int = 6
+    gb_four: Base  # = 0
+    gb_eight: Base  # = 1
+    gb_eight_triplet: Base  # = 2
+    gb_sixteen: Base  # = 3
+    gb_sixteen_triplet: Base  # = 4
+    gb_thirtytwo: Base  # = 5
+    count: Base  # = 6
 
 __all__ = ['Groove', 'Base']

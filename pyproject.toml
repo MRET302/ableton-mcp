@@ -100,54 +100,29 @@ ignore = [
 # interpreter), so its `raise Exception(...)` sites — which are serialized to an
 # error payload on the socket, never caught by type — stay as they are (TRY002),
 # as do the best-effort `except: pass` guards around Live API calls (S110).
-"AbletonMCP_Remote_Script/**" = ["UP", "B", "E722", "F841", "TRY002", "S110"]
+"AbletonMCP_Remote_Script/**" = ["TRY002", "S110"]
 
 [tool.pyright]
-# The MCP server package and the Ableton Remote Script are both type-checked.
-# The Remote Script's Ableton-only imports are resolved via stubs: `Live.*`
-# comes from the `ableton-live-stubs` dev dependency, and `_Framework` from the
-# local `typings/` stub (see typings/_Framework/).
+# Everything shipped is checked in strict mode: the MCP server, the scripts and
+# the Remote Script (each Remote Script module also says `# pyright: strict`).
+# The Remote Script's Ableton-only imports resolve through stubs in typings/:
+# `Live` is a vendored copy of ableton-live-stubs extended to Live 12.4 (see
+# typings/Live/README.md), `_Framework` a small local stub.
 # Tests are excluded: they use duck-typed fakes (e.g. a stand-in socket) that
 # intentionally don't satisfy the real types.
 include = ["MCP_Server", "AbletonMCP_Remote_Script", "scripts"]
 exclude = ["tests", "**/__pycache__", ".venv"]
 stubPath = "typings"
 pythonVersion = "3.12"
+strict = ["MCP_Server", "AbletonMCP_Remote_Script", "scripts"]
 # Live runs the Remote Script on its own Python 3.11 (see [tool.ruff]).
-# The server and the scripts are held to full strict mode, so a later port
-# can't quietly bring untyped code in.
-strict = ["MCP_Server", "scripts"]
 executionEnvironments = [
     { root = "AbletonMCP_Remote_Script", pythonVersion = "3.11" },
     { root = "." },
 ]
-typeCheckingMode = "basic"
-reportMissingImports = "warning"
 # `_Framework`/`Live` are stub-only here (their real modules live inside Live),
 # so "stub without source" is expected, not a problem.
 reportMissingModuleSource = "none"
-
-# Selected strict-mode rules on top of "basic". Full strict is not workable
-# here: it reports ~2,900 errors, but ~2,560 are in the Remote Script (a
-# standalone file driving Live's dynamic API, untyped by construction) and
-# another ~290 are just `ctx: Context` missing the MCP SDK's generic
-# arguments. Neither is actionable, and both would drown real findings.
-#
-# These rules are the ones that found actual problems: reportPrivateUsage
-# showed that `send`/`log_capability_handshake` had outgrown their leading
-# underscores once tools moved into their own modules.
-#
-# Deliberately NOT enabled: reportMissingParameterType and
-# reportUnnecessaryComparison. The Remote Script is untyped throughout (~340
-# unannotated handler params), and its defensive `is None` checks are correct
-# even where the Live stubs declare a non-optional return — the stubs are
-# optimistic, and Live really can hand back None.
-reportPrivateUsage = "error"
-reportUnusedImport = "error"
-reportUnusedExpression = "error"
-reportTypeCommentUsage = "error"
-reportInvalidStubStatement = "error"
-reportSelfClsParameterName = "error"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

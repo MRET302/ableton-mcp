@@ -633,27 +633,27 @@ class Sample(LomObject):
         ...
 
 class SlicingBeatDivision(int):
-    sixteenth: int = 0
-    sixteenth_triplett: int = 1
-    eighth: int = 2
-    eighth_triplett: int = 3
-    quarter: int = 4
-    quarter_triplett: int = 5
-    half: int = 6
-    half_triplett: int = 7
-    one_bar: int = 8
-    two_bars: int = 9
-    four_bars: int = 10
+    sixteenth: SlicingBeatDivision  # = 0
+    sixteenth_triplett: SlicingBeatDivision  # = 1
+    eighth: SlicingBeatDivision  # = 2
+    eighth_triplett: SlicingBeatDivision  # = 3
+    quarter: SlicingBeatDivision  # = 4
+    quarter_triplett: SlicingBeatDivision  # = 5
+    half: SlicingBeatDivision  # = 6
+    half_triplett: SlicingBeatDivision  # = 7
+    one_bar: SlicingBeatDivision  # = 8
+    two_bars: SlicingBeatDivision  # = 9
+    four_bars: SlicingBeatDivision  # = 10
 
 class SlicingStyle(int):
-    transient: int = 0
-    beat: int = 1
-    region: int = 2
-    manual: int = 3
+    transient: SlicingStyle  # = 0
+    beat: SlicingStyle  # = 1
+    region: SlicingStyle  # = 2
+    manual: SlicingStyle  # = 3
 
 class TransientLoopMode(int):
-    off: int = 0
-    forward: int = 1
-    alternate: int = 2
+    off: TransientLoopMode  # = 0
+    forward: TransientLoopMode  # = 1
+    alternate: TransientLoopMode  # = 2
 
 __all__ = ['Sample', 'SlicingBeatDivision', 'SlicingStyle', 'TransientLoopMode']

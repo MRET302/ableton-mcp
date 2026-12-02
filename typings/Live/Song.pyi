@@ -1980,14 +1980,14 @@ class BeatTime:
 
 class CaptureDestination(int):
     """The destination for MIDI capture."""
-    auto: int = 0
-    session: int = 1
-    arrangement: int = 2
+    auto: CaptureDestination  # = 0
+    session: CaptureDestination  # = 1
+    arrangement: CaptureDestination  # = 2
 
 class CaptureMode(int):
     """The capture mode that is used for capture and insert scene."""
-    all: int = 0
-    all_except_selected: int = 1
+    all: CaptureMode  # = 0
+    all_except_selected: CaptureMode  # = 1
 
 class CuePoint(LomObject):
     """Represents a 'Marker' in the arrangement."""
@@ -2061,36 +2061,36 @@ class CuePoint(LomObject):
         ...
 
 class Quantization(int):
-    q_no_q: int = 0
-    q_8_bars: int = 1
-    q_4_bars: int = 2
-    q_2_bars: int = 3
-    q_bar: int = 4
-    q_half: int = 5
-    q_half_triplet: int = 6
-    q_quarter: int = 7
-    q_quarter_triplet: int = 8
-    q_eight: int = 9
-    q_eight_triplet: int = 10
-    q_sixtenth: int = 11
-    q_sixtenth_triplet: int = 12
-    q_thirtytwoth: int = 13
+    q_no_q: Quantization  # = 0
+    q_8_bars: Quantization  # = 1
+    q_4_bars: Quantization  # = 2
+    q_2_bars: Quantization  # = 3
+    q_bar: Quantization  # = 4
+    q_half: Quantization  # = 5
+    q_half_triplet: Quantization  # = 6
+    q_quarter: Quantization  # = 7
+    q_quarter_triplet: Quantization  # = 8
+    q_eight: Quantization  # = 9
+    q_eight_triplet: Quantization  # = 10
+    q_sixtenth: Quantization  # = 11
+    q_sixtenth_triplet: Quantization  # = 12
+    q_thirtytwoth: Quantization  # = 13
 
 class RecordingQuantization(int):
-    rec_q_no_q: int = 0
-    rec_q_quarter: int = 1
-    rec_q_eight: int = 2
-    rec_q_eight_triplet: int = 3
-    rec_q_eight_eight_triplet: int = 4
-    rec_q_sixtenth: int = 5
-    rec_q_sixtenth_triplet: int = 6
-    rec_q_sixtenth_sixtenth_triplet: int = 7
-    rec_q_thirtysecond: int = 8
+    rec_q_no_q: RecordingQuantization  # = 0
+    rec_q_quarter: RecordingQuantization  # = 1
+    rec_q_eight: RecordingQuantization  # = 2
+    rec_q_eight_triplet: RecordingQuantization  # = 3
+    rec_q_eight_eight_triplet: RecordingQuantization  # = 4
+    rec_q_sixtenth: RecordingQuantization  # = 5
+    rec_q_sixtenth_triplet: RecordingQuantization  # = 6
+    rec_q_sixtenth_sixtenth_triplet: RecordingQuantization  # = 7
+    rec_q_thirtysecond: RecordingQuantization  # = 8
 
 class SessionRecordStatus(int):
-    off: int = 0
-    on: int = 1
-    transition: int = 2
+    off: SessionRecordStatus  # = 0
+    on: SessionRecordStatus  # = 1
+    transition: SessionRecordStatus  # = 2
 
 class SmptTime:
     """
@@ -2130,12 +2130,12 @@ class SmptTime:
     def seconds(self, value: int) -> None: ...
 
 class TimeFormat(int):
-    ms_time: int = 0
-    smpte_24: int = 1
-    smpte_25: int = 2
-    smpte_30: int = 3
-    smpte_30_drop: int = 4
-    smpte_29: int = 5
+    ms_time: TimeFormat  # = 0
+    smpte_24: TimeFormat  # = 1
+    smpte_25: TimeFormat  # = 2
+    smpte_30: TimeFormat  # = 3
+    smpte_30_drop: TimeFormat  # = 4
+    smpte_29: TimeFormat  # = 5
 
 def get_all_scales_ordered() -> tuple[tuple[str, tuple[int, ...]], ...]:
     """Get an ordered tuple of tuples of all available scale names to intervals."""

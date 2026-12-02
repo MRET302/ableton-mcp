@@ -47,16 +47,16 @@ class CCFeedbackRule:
     def enabled(self, value: bool) -> None: ...
 
 class MapMode(int):
-    absolute: int = 0
-    relative_signed_bit: int = 1
-    relative_binary_offset: int = 2
-    relative_two_compliment: int = 3
-    relative_signed_bit2: int = 4
-    absolute_14_bit: int = 5
-    relative_smooth_signed_bit: int = 6
-    relative_smooth_binary_offset: int = 7
-    relative_smooth_two_compliment: int = 8
-    relative_smooth_signed_bit2: int = 9
+    absolute: MapMode  # = 0
+    relative_signed_bit: MapMode  # = 1
+    relative_binary_offset: MapMode  # = 2
+    relative_two_compliment: MapMode  # = 3
+    relative_signed_bit2: MapMode  # = 4
+    absolute_14_bit: MapMode  # = 5
+    relative_smooth_signed_bit: MapMode  # = 6
+    relative_smooth_binary_offset: MapMode  # = 7
+    relative_smooth_two_compliment: MapMode  # = 8
+    relative_smooth_signed_bit2: MapMode  # = 9
 
 class NoteFeedbackRule:
     """Structure to define feedback properties of MIDI mappings."""

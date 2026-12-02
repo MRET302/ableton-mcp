@@ -57,9 +57,9 @@ class MixerDevice(LomObject):
         ...
 
     class crossfade_assignments(int):
-        A: int = 0
-        NONE: int = 1
-        B: int = 2
+        A: crossfade_assignments  # = 0
+        NONE: crossfade_assignments  # = 1
+        B: crossfade_assignments  # = 2
 
     @property
     def crossfader(self) -> DeviceParameter:
@@ -97,8 +97,8 @@ class MixerDevice(LomObject):
         ...
 
     class panning_modes(int):
-        stereo: int = 0
-        stereo_split: int = 1
+        stereo: panning_modes  # = 0
+        stereo_split: panning_modes  # = 1
 
     def remove_crossfade_assign_listener(self, callback: Callable[[], None], /) -> None:
         """

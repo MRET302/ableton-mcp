@@ -106,7 +106,7 @@ class Track(DeviceContainer):
             ...
 
         @property
-        def selected_device(self) -> Device:
+        def selected_device(self) -> Device | None:
             """Get/Set/Listen the insertion mode of the device.  While in insertion mode, loading new devices from the browser will place devices at the selected position."""
             ...
 
@@ -1031,9 +1031,9 @@ class Track(DeviceContainer):
         ...
 
     class monitoring_states(int):
-        IN: int = 0
-        AUTO: int = 1
-        OFF: int = 2
+        IN: monitoring_states  # = 0
+        AUTO: monitoring_states  # = 1
+        OFF: monitoring_states  # = 2
 
     @property
     def mute(self) -> bool:
@@ -1582,10 +1582,10 @@ class DeviceContainer(LomObject):
     """This class is a common super class of Track and Chain"""
 
 class DeviceInsertMode(int):
-    default: int = 0
-    selected_left: int = 1
-    selected_right: int = 2
-    count: int = 3
+    default: DeviceInsertMode  # = 0
+    selected_left: DeviceInsertMode  # = 1
+    selected_right: DeviceInsertMode  # = 2
+    count: DeviceInsertMode  # = 3
 
 class RoutingChannel:
     """This class represents a routing channel."""
@@ -1601,9 +1601,9 @@ class RoutingChannel:
         ...
 
 class RoutingChannelLayout(int):
-    midi: int = 0
-    mono: int = 1
-    stereo: int = 2
+    midi: RoutingChannelLayout  # = 0
+    mono: RoutingChannelLayout  # = 1
+    stereo: RoutingChannelLayout  # = 2
 
 class RoutingChannelVector(Vector[RoutingChannel]):
     """A container for returning routing channels from Live."""
@@ -1631,14 +1631,14 @@ class RoutingType:
         ...
 
 class RoutingTypeCategory(int):
-    external: int = 0
-    rewire: int = 1
-    resampling: int = 2
-    master: int = 3
-    track: int = 4
-    parent_group_track: int = 5
-    none: int = 6
-    invalid: int = 7
+    external: RoutingTypeCategory  # = 0
+    rewire: RoutingTypeCategory  # = 1
+    resampling: RoutingTypeCategory  # = 2
+    master: RoutingTypeCategory  # = 3
+    track: RoutingTypeCategory  # = 4
+    parent_group_track: RoutingTypeCategory  # = 5
+    none: RoutingTypeCategory  # = 6
+    invalid: RoutingTypeCategory  # = 7
 
 class RoutingTypeVector(Vector[RoutingType]):
     """A container for returning routing types from Live."""

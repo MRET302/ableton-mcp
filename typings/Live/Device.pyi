@@ -267,9 +267,9 @@ class ATimeableValueVector(Vector[DeviceParameter]):
 
 class DeviceType(int):
     """The type of the device."""
-    undefined: int = 0
-    instrument: int = 1
-    audio_effect: int = 2
-    midi_effect: int = 4
+    undefined: DeviceType  # = 0
+    instrument: DeviceType  # = 1
+    audio_effect: DeviceType  # = 2
+    midi_effect: DeviceType  # = 4
 
 __all__ = ['Device', 'ATimeableValueVector', 'DeviceType']

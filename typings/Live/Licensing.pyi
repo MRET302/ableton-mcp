@@ -112,9 +112,9 @@ class StartupDialog:
         ...
 
 class TrialContext(int):
-    SAVE: int = 0
-    FORCE_UPDATE: int = 2
-    STARTUP: int = 3
+    SAVE: TrialContext  # = 0
+    FORCE_UPDATE: TrialContext  # = 2
+    STARTUP: TrialContext  # = 3
 
 class UnlockStatus:
     """Returns relevant information after unlock"""

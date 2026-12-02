@@ -10,9 +10,9 @@ if TYPE_CHECKING:
 
 
 class AudioToMidiType(int):
-    harmony_to_midi: int = 0
-    melody_to_midi: int = 1
-    drums_to_midi: int = 2
+    harmony_to_midi: AudioToMidiType  # = 0
+    melody_to_midi: AudioToMidiType  # = 1
+    drums_to_midi: AudioToMidiType  # = 2
 
 def audio_to_midi_clip(song: Song, audio_clip: Clip, audio_to_midi_type: AudioToMidiType | int, /) -> None:
     """

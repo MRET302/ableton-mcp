@@ -285,8 +285,8 @@ class ClipSlot(LomObject):
         ...
 
 class ClipSlotPlayingState(int):
-    stopped: int = 0
-    started: int = 1
-    recording: int = 2
+    stopped: ClipSlotPlayingState  # = 0
+    started: ClipSlotPlayingState  # = 1
+    recording: ClipSlotPlayingState  # = 2
 
 __all__ = ['ClipSlot', 'ClipSlotPlayingState']

@@ -240,20 +240,20 @@ class BrowserItemVector(Vector[BrowserItem]):
     def extend(self, values: Iterable[BrowserItem], /) -> None: ...
 
 class FilterType(int):
-    disabled: int = -1
-    hotswap_off: int = 0
-    instrument_hotswap: int = 1
-    audio_effect_hotswap: int = 2
-    midi_effect_hotswap: int = 3
-    drum_pad_hotswap: int = 4
-    midi_track_devices: int = 5
-    samples: int = 6
-    count: int = 7
+    disabled: FilterType  # = -1
+    hotswap_off: FilterType  # = 0
+    instrument_hotswap: FilterType  # = 1
+    audio_effect_hotswap: FilterType  # = 2
+    midi_effect_hotswap: FilterType  # = 3
+    drum_pad_hotswap: FilterType  # = 4
+    midi_track_devices: FilterType  # = 5
+    samples: FilterType  # = 6
+    count: FilterType  # = 7
 
 class Relation(int):
-    ancestor: int = 0
-    equal: int = 1
-    descendant: int = 2
-    none: int = 3
+    ancestor: Relation  # = 0
+    equal: Relation  # = 1
+    descendant: Relation  # = 2
+    none: Relation  # = 3
 
 __all__ = ['Browser', 'BrowserItem', 'BrowserItemIterator', 'BrowserItemVector', 'FilterType', 'Relation']

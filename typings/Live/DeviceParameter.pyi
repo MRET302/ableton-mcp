@@ -245,13 +245,13 @@ class DeviceParameter(LomObject):
         ...
 
 class AutomationState(int):
-    none: int = 0
-    playing: int = 1
-    overridden: int = 2
+    none: AutomationState  # = 0
+    playing: AutomationState  # = 1
+    overridden: AutomationState  # = 2
 
 class ParameterState(int):
-    enabled: int = 0
-    irrelevant: int = 1
-    disabled: int = 2
+    enabled: ParameterState  # = 0
+    irrelevant: ParameterState  # = 1
+    disabled: ParameterState  # = 2
 
 __all__ = ['DeviceParameter', 'AutomationState', 'ParameterState']

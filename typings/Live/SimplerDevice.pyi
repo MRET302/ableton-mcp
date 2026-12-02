@@ -714,14 +714,14 @@ class SimplerDevice(Device):
         ...
 
 class PlaybackMode(int):
-    classic: int = 0
-    one_shot: int = 1
-    slicing: int = 2
+    classic: PlaybackMode  # = 0
+    one_shot: PlaybackMode  # = 1
+    slicing: PlaybackMode  # = 2
 
 class SlicingPlaybackMode(int):
-    mono: int = 0
-    poly: int = 1
-    thru: int = 2
+    mono: SlicingPlaybackMode  # = 0
+    poly: SlicingPlaybackMode  # = 1
+    thru: SlicingPlaybackMode  # = 2
 
 def get_available_voice_numbers() -> IntVector:
     """Get a vector of valid Simpler voice numbers."""

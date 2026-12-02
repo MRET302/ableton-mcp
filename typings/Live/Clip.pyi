@@ -349,7 +349,7 @@ class Clip(LomObject):
         """
         ...
 
-    def automation_envelope(self, device_parameter: DeviceParameter, /) -> Envelope:
+    def automation_envelope(self, device_parameter: DeviceParameter, /) -> Envelope | None:
         """Return the envelope for the given parameter.Returns None if the envelope doesn't exist.Returns None for Arrangement clips.Returns None for parameters from a different track."""
         ...
 
@@ -1432,40 +1432,40 @@ class Clip(LomObject):
         ...
 
 class ClipLaunchQuantization(int):
-    q_global: int = 0
-    q_none: int = 1
-    q_8_bars: int = 2
-    q_4_bars: int = 3
-    q_2_bars: int = 4
-    q_bar: int = 5
-    q_half: int = 6
-    q_half_triplet: int = 7
-    q_quarter: int = 8
-    q_quarter_triplet: int = 9
-    q_eighth: int = 10
-    q_eighth_triplet: int = 11
-    q_sixteenth: int = 12
-    q_sixteenth_triplet: int = 13
-    q_thirtysecond: int = 14
+    q_global: ClipLaunchQuantization  # = 0
+    q_none: ClipLaunchQuantization  # = 1
+    q_8_bars: ClipLaunchQuantization  # = 2
+    q_4_bars: ClipLaunchQuantization  # = 3
+    q_2_bars: ClipLaunchQuantization  # = 4
+    q_bar: ClipLaunchQuantization  # = 5
+    q_half: ClipLaunchQuantization  # = 6
+    q_half_triplet: ClipLaunchQuantization  # = 7
+    q_quarter: ClipLaunchQuantization  # = 8
+    q_quarter_triplet: ClipLaunchQuantization  # = 9
+    q_eighth: ClipLaunchQuantization  # = 10
+    q_eighth_triplet: ClipLaunchQuantization  # = 11
+    q_sixteenth: ClipLaunchQuantization  # = 12
+    q_sixteenth_triplet: ClipLaunchQuantization  # = 13
+    q_thirtysecond: ClipLaunchQuantization  # = 14
 
 class GridQuantization(int):
-    no_grid: int = 0
-    g_8_bars: int = 1
-    g_4_bars: int = 2
-    g_2_bars: int = 3
-    g_bar: int = 4
-    g_half: int = 5
-    g_quarter: int = 6
-    g_eighth: int = 7
-    g_sixteenth: int = 8
-    g_thirtysecond: int = 9
-    count: int = 10
+    no_grid: GridQuantization  # = 0
+    g_8_bars: GridQuantization  # = 1
+    g_4_bars: GridQuantization  # = 2
+    g_2_bars: GridQuantization  # = 3
+    g_bar: GridQuantization  # = 4
+    g_half: GridQuantization  # = 5
+    g_quarter: GridQuantization  # = 6
+    g_eighth: GridQuantization  # = 7
+    g_sixteenth: GridQuantization  # = 8
+    g_thirtysecond: GridQuantization  # = 9
+    count: GridQuantization  # = 10
 
 class LaunchMode(int):
-    trigger: int = 0
-    gate: int = 1
-    toggle: int = 2
-    repeat: int = 3
+    trigger: LaunchMode  # = 0
+    gate: LaunchMode  # = 1
+    toggle: LaunchMode  # = 2
+    repeat: LaunchMode  # = 3
 
 class MidiNote:
     """An object representing a MIDI Note"""
@@ -1572,13 +1572,13 @@ class WarpMarkerVector(Vector[WarpMarker]):
     def extend(self, values: Iterable[WarpMarker], /) -> None: ...
 
 class WarpMode(int):
-    beats: int = 0
-    tones: int = 1
-    texture: int = 2
-    repitch: int = 3
-    complex: int = 4
-    rex: int = 5
-    complex_pro: int = 6
-    count: int = 7
+    beats: WarpMode  # = 0
+    tones: WarpMode  # = 1
+    texture: WarpMode  # = 2
+    repitch: WarpMode  # = 3
+    complex: WarpMode  # = 4
+    rex: WarpMode  # = 5
+    complex_pro: WarpMode  # = 6
+    count: WarpMode  # = 7
 
 __all__ = ['Clip', 'ClipLaunchQuantization', 'GridQuantization', 'LaunchMode', 'MidiNote', 'MidiNoteSpecification', 'MidiNoteVector', 'WarpMarker', 'WarpMarkerVector', 'WarpMode']
