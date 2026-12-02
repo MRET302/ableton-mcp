@@ -1,0 +1,454 @@
+{
+ "about": "Live API probes for scripts/live_api_audit.py probe. Setup makes scratch tracks at the end of the set; teardown always deletes them. Paths and args may use {n} (first scratch track = the set's original track count), {n1}, {n2}, and {wav} (a generated 1 s test tone). Setup records the Set's scale as {root}/{scale}; teardown restores it, because writing a clip's scale also writes the Set's (Live 12.4.16).",
+ "setup": [
+  {
+   "get": "song.root_note",
+   "store": "root"
+  },
+  {
+   "get": "song.scale_name",
+   "store": "scale"
+  },
+  {
+   "call": "song.create_midi_track",
+   "args": [
+    -1
+   ]
+  },
+  {
+   "call": "song.create_midi_track",
+   "args": [
+    -1
+   ]
+  },
+  {
+   "call": "song.create_audio_track",
+   "args": [
+    -1
+   ]
+  },
+  {
+   "call": "song.tracks[{n}].clip_slots[0].create_clip",
+   "args": [
+    4.0
+   ]
+  }
+ ],
+ "teardown": [
+  {
+   "call": "song.stop_playing"
+  },
+  {
+   "call": "song.delete_track",
+   "args": [
+    "{n2}"
+   ]
+  },
+  {
+   "call": "song.delete_track",
+   "args": [
+    "{n1}"
+   ]
+  },
+  {
+   "call": "song.delete_track",
+   "args": [
+    "{n}"
+   ]
+  },
+  {
+   "set": "song.root_note",
+   "value": "{root}"
+  },
+  {
+   "set": "song.scale_name",
+   "value": "{scale}"
+  },
+  {
+   "get": "song.root_note"
+  },
+  {
+   "get": "song.scale_name"
+  }
+ ],
+ "probes": [
+  {
+   "id": "edition",
+   "why": "Detect the Live edition so tools can say 'needs Suite' instead of failing obscurely",
+   "steps": [
+    {
+     "call": "application.get_variant"
+    },
+    {
+     "call": "application.get_version_string"
+    },
+    {
+     "get": "application.unavailable_features"
+    }
+   ]
+  },
+  {
+   "id": "back_to_arranger",
+   "why": "Known bug: the Arrangement won't play after a Session clip was launched. Song.back_to_arranger = False is the 'Back to Arrangement' button",
+   "steps": [
+    {
+     "get": "song.back_to_arranger"
+    },
+    {
+     "call": "song.tracks[{n}].clip_slots[0].fire"
+    },
+    {
+     "wait": 0.6
+    },
+    {
+     "get": "song.tracks[{n}].back_to_arranger"
+    },
+    {
+     "get": "song.back_to_arranger"
+    },
+    {
+     "set": "song.back_to_arranger",
+     "value": false
+    },
+    {
+     "wait": 0.3
+    },
+    {
+     "get": "song.back_to_arranger"
+    },
+    {
+     "get": "song.tracks[{n}].playing_slot_index"
+    },
+    {
+     "call": "song.stop_playing"
+    }
+   ]
+  },
+  {
+   "id": "undo_state",
+   "why": "can_undo / can_redo let undo/redo tools report whether anything happened",
+   "steps": [
+    {
+     "get": "song.can_undo"
+    },
+    {
+     "get": "song.can_redo"
+    },
+    {
+     "set": "song.tracks[{n}].name",
+     "value": "probe-rename"
+    },
+    {
+     "undo": true
+    },
+    {
+     "get": "song.tracks[{n}].name"
+    },
+    {
+     "get": "song.can_redo"
+    }
+   ]
+  },
+  {
+   "id": "clip_scale",
+   "why": "Live 12.4.15: per-clip scale (root_note, scale_name, scale_mode, scale_intervals), and whether writing it also writes the Set's scale",
+   "steps": [
+    {
+     "get": "song.root_note"
+    },
+    {
+     "get": "song.scale_name"
+    },
+    {
+     "get": "song.tracks[{n}].clip_slots[0].clip.root_note"
+    },
+    {
+     "get": "song.tracks[{n}].clip_slots[0].clip.scale_name"
+    },
+    {
+     "get": "song.tracks[{n}].clip_slots[0].clip.scale_mode"
+    },
+    {
+     "get": "song.tracks[{n}].clip_slots[0].clip.scale_intervals"
+    },
+    {
+     "get": "song.tracks[{n}].clip_slots[0].clip.scale_intervals"
+    },
+    {
+     "get": "song.root_note"
+    },
+    {
+     "get": "song.scale_name"
+    }
+   ]
+  },
+  {
+   "id": "insert_device",
+   "why": "Live 12.3: insert a native device by name, without the browser. Intro lacks some devices",
+   "steps": [
+    {
+     "call": "song.tracks[{n}].insert_device",
+     "args": [
+      "Drift",
+      -1
+     ]
+    },
+    {
+     "call": "song.tracks[{n}].insert_device",
+     "args": [
+      "Reverb",
+      -1
+     ]
+    },
+    {
+     "call": "song.tracks[{n}].insert_device",
+     "args": [
+      "EQ Eight",
+      -1
+     ]
+    },
+    {
+     "call": "song.tracks[{n}].insert_device",
+     "args": [
+      "Glue Compressor",
+      -1
+     ]
+    },
+    {
+     "get": "song.tracks[{n}].devices"
+    }
+   ]
+  },
+  {
+   "id": "duplicate_and_move_device",
+   "why": "Duplicate a device in place; move a device between positions or tracks",
+   "steps": [
+    {
+     "call": "song.tracks[{n}].duplicate_device",
+     "args": [
+      1
+     ]
+    },
+    {
+     "get": "song.tracks[{n}].devices"
+    },
+    {
+     "call": "song.move_device",
+     "args": [
+      {
+       "lom": "song.tracks[{n}].devices[-1]"
+      },
+      {
+       "lom": "song.tracks[{n2}]"
+      },
+      0
+     ]
+    },
+    {
+     "get": "song.tracks[{n}].devices"
+    },
+    {
+     "get": "song.tracks[{n2}].devices"
+    }
+   ]
+  },
+  {
+   "id": "set_data",
+   "why": "Persistent per-track/per-set key-value storage saved with the Live Set (e.g. remember MCP state)",
+   "steps": [
+    {
+     "call": "song.tracks[{n}].set_data",
+     "args": [
+      "ableton_mcp_probe",
+      {
+       "a": 1,
+       "b": "two"
+      }
+     ]
+    },
+    {
+     "call": "song.tracks[{n}].get_data",
+     "args": [
+      "ableton_mcp_probe",
+      null
+     ]
+    },
+    {
+     "call": "song.get_data",
+     "args": [
+      "ableton_mcp_probe_absent",
+      "default"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "take_lanes",
+   "why": "Live 12.2: take lanes for comping",
+   "steps": [
+    {
+     "call": "song.tracks[{n}].create_take_lane",
+     "store_as": "lane"
+    },
+    {
+     "get": "song.tracks[{n}].take_lanes"
+    },
+    {
+     "call": "$lane.create_midi_clip",
+     "args": [
+      0.0,
+      4.0
+     ]
+    },
+    {
+     "get": "$lane.arrangement_clips"
+    }
+   ]
+  },
+  {
+   "id": "envelopes",
+   "why": "Read and write clip automation as events (Envelope.events_in_range / create_event are newer than the stubs)",
+   "steps": [
+    {
+     "call": "song.tracks[{n}].clip_slots[0].clip.create_automation_envelope",
+     "args": [
+      {
+       "lom": "song.tracks[{n}].mixer_device.volume"
+      }
+     ],
+     "store_as": "env"
+    },
+    {
+     "call": "$env.insert_step",
+     "args": [
+      1.0,
+      1.0,
+      0.5
+     ]
+    },
+    {
+     "call": "$env.value_at_time",
+     "args": [
+      1.5
+     ]
+    },
+    {
+     "call": "$env.events_in_range",
+     "args": [
+      0.0,
+      4.0
+     ]
+    },
+    {
+     "get": "$env.parameter"
+    },
+    {
+     "get": "song.tracks[{n}].clip_slots[0].clip.automation_envelopes"
+    }
+   ]
+  },
+  {
+   "id": "simpler_replace_sample",
+   "why": "Live 12.4: load a file straight into Simpler (no browser item needed)",
+   "steps": [
+    {
+     "call": "song.tracks[{n1}].insert_device",
+     "args": [
+      "Simpler",
+      -1
+     ]
+    },
+    {
+     "call": "song.tracks[{n1}].devices[0].replace_sample",
+     "args": [
+      "{wav}"
+     ]
+    },
+    {
+     "get": "song.tracks[{n1}].devices[0].sample.file_path"
+    },
+    {
+     "get": "song.tracks[{n1}].devices[0].sample.length"
+    }
+   ]
+  },
+  {
+   "id": "warp_markers",
+   "why": "Read and add warp markers on an audio clip",
+   "steps": [
+    {
+     "call": "song.tracks[{n2}].clip_slots[0].create_audio_clip",
+     "args": [
+      "{wav}"
+     ]
+    },
+    {
+     "get": "song.tracks[{n2}].clip_slots[0].clip.warp_markers"
+    },
+    {
+     "call": "song.tracks[{n2}].clip_slots[0].clip.add_warp_marker",
+     "args": [
+      {
+       "beat_time": 1.0,
+       "sample_time": 22050.0
+      }
+     ]
+    },
+    {
+     "get": "song.tracks[{n2}].clip_slots[0].clip.warp_markers"
+    }
+   ]
+  },
+  {
+   "id": "performance",
+   "why": "CPU load and per-track performance impact",
+   "steps": [
+    {
+     "get": "application.average_process_usage"
+    },
+    {
+     "get": "application.peak_process_usage"
+    },
+    {
+     "get": "song.tracks[{n}].performance_impact"
+    }
+   ]
+  },
+  {
+   "id": "song_time",
+   "why": "Bars.beats.ticks and SMPTE song position as Live formats them",
+   "steps": [
+    {
+     "call": "song.get_current_beats_song_time"
+    },
+    {
+     "call": "song.get_current_smpte_song_time",
+     "args": [
+      0
+     ]
+    },
+    {
+     "get": "song.last_event_time"
+    }
+   ]
+  },
+  {
+   "id": "view_state",
+   "why": "Which view has focus and what is selected, for context-aware tools",
+   "steps": [
+    {
+     "get": "application.view.focused_document_view"
+    },
+    {
+     "get": "song.view.selected_parameter"
+    },
+    {
+     "get": "song.view.selected_chain"
+    },
+    {
+     "get": "song.appointed_device"
+    }
+   ]
+  }
+ ]
+}

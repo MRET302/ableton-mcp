@@ -1,0 +1,3914 @@
+{
+ "classes": {
+  "Application": {
+   "children": [
+    {
+     "access": [
+      "get"
+     ],
+     "name": "view"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "control_surfaces"
+    }
+   ],
+   "functions": [
+    {
+     "name": "get_bugfix_version"
+    },
+    {
+     "name": "get_document"
+    },
+    {
+     "name": "get_major_version"
+    },
+    {
+     "name": "get_minor_version"
+    },
+    {
+     "name": "get_version_string"
+    },
+    {
+     "name": "press_current_dialog_button"
+    }
+   ],
+   "properties": [
+    {
+     "access": [
+      "get"
+     ],
+     "name": "current_dialog_button_count"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "current_dialog_message"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "open_dialog_count"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "average_process_usage"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "peak_process_usage"
+    }
+   ]
+  },
+  "Application.View": {
+   "children": [],
+   "functions": [
+    {
+     "name": "available_main_views"
+    },
+    {
+     "name": "focus_view"
+    },
+    {
+     "name": "hide_view"
+    },
+    {
+     "name": "is_view_visible"
+    },
+    {
+     "name": "scroll_view"
+    },
+    {
+     "name": "show_view"
+    },
+    {
+     "name": "toggle_browse"
+    },
+    {
+     "name": "zoom_view"
+    }
+   ],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "browse_mode"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "focused_document_view"
+    }
+   ]
+  },
+  "Chain": {
+   "children": [
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "devices"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "mixer_device"
+    }
+   ],
+   "functions": [
+    {
+     "name": "delete_device"
+    },
+    {
+     "name": "insert_device",
+     "since": "12.3"
+    }
+   ],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "color"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "color_index"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "is_auto_colored"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "has_audio_input"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "has_audio_output"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "has_midi_input"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "has_midi_output"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "mute"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "muted_via_solo"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "name"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "solo"
+    }
+   ]
+  },
+  "ChainMixerDevice": {
+   "children": [
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "sends"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "chain_activator"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "panning"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "volume"
+    }
+   ],
+   "functions": [],
+   "properties": []
+  },
+  "Clip": {
+   "children": [
+    {
+     "access": [
+      "get"
+     ],
+     "name": "view"
+    }
+   ],
+   "functions": [
+    {
+     "name": "add_new_notes",
+     "since": "11.0"
+    },
+    {
+     "name": "add_warp_marker"
+    },
+    {
+     "name": "apply_note_modifications",
+     "since": "11.0"
+    },
+    {
+     "name": "clear_all_envelopes"
+    },
+    {
+     "name": "clear_envelope"
+    },
+    {
+     "name": "crop"
+    },
+    {
+     "name": "deselect_all_notes"
+    },
+    {
+     "name": "duplicate_loop"
+    },
+    {
+     "name": "duplicate_notes_by_id",
+     "since": "11.1.2"
+    },
+    {
+     "name": "duplicate_region"
+    },
+    {
+     "name": "fire"
+    },
+    {
+     "name": "get_all_notes_extended",
+     "since": "11.1"
+    },
+    {
+     "name": "get_notes_by_id",
+     "since": "11.0"
+    },
+    {
+     "name": "get_notes_extended",
+     "since": "11.0"
+    },
+    {
+     "name": "get_selected_notes_extended",
+     "since": "11.0"
+    },
+    {
+     "name": "move_playing_pos"
+    },
+    {
+     "name": "move_warp_marker"
+    },
+    {
+     "name": "quantize"
+    },
+    {
+     "name": "quantize_pitch"
+    },
+    {
+     "name": "remove_notes_by_id",
+     "since": "11.0"
+    },
+    {
+     "name": "remove_notes_extended",
+     "since": "11.0"
+    },
+    {
+     "name": "remove_warp_marker"
+    },
+    {
+     "name": "scrub"
+    },
+    {
+     "name": "select_all_notes"
+    },
+    {
+     "name": "select_notes_by_id",
+     "since": "11.0.6"
+    },
+    {
+     "name": "set_fire_button_state"
+    },
+    {
+     "name": "stop"
+    },
+    {
+     "name": "stop_scrub"
+    }
+   ],
+   "properties": [
+    {
+     "access": [
+      "get"
+     ],
+     "name": "available_warp_modes"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "color"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "color_index"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "end_marker"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "end_time"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "gain"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "gain_display_string"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "file_path"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "groove",
+     "since": "11.0"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "has_envelopes"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "has_groove",
+     "since": "11.0"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "is_session_clip"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "is_arrangement_clip"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "is_take_lane_clip"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "is_audio_clip"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "is_midi_clip"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "is_overdubbing"
+    },
+    {
+     "access": [
+      "get",
+      "set"
+     ],
+     "name": "is_playing"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "is_recording"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "is_triggered"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "launch_mode",
+     "since": "11.0"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "launch_quantization",
+     "since": "11.0"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "legato",
+     "since": "11.0"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "length"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "loop_end"
+    },
+    {
+     "access": [
+      "observe"
+     ],
+     "name": "loop_jump"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "loop_start"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "looping"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "muted"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "name"
+    },
+    {
+     "access": [
+      "observe"
+     ],
+     "name": "notes"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "warp_markers",
+     "since": "11.0"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "pitch_coarse"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "pitch_fine"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "playing_position"
+    },
+    {
+     "access": [
+      "observe"
+     ],
+     "name": "playing_status"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "position"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "ram_mode"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "sample_length"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "sample_rate"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "signature_denominator"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "signature_numerator"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "start_marker"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "start_time"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "velocity_amount",
+     "since": "11.0"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "warp_mode"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "warping"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "will_record_on_start"
+    }
+   ]
+  },
+  "Clip.View": {
+   "children": [],
+   "functions": [
+    {
+     "name": "hide_envelope"
+    },
+    {
+     "name": "select_envelope_parameter"
+    },
+    {
+     "name": "show_envelope"
+    },
+    {
+     "name": "show_loop"
+    }
+   ],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "set"
+     ],
+     "name": "grid_is_triplet"
+    },
+    {
+     "access": [
+      "get",
+      "set"
+     ],
+     "name": "grid_quantization"
+    }
+   ]
+  },
+  "ClipSlot": {
+   "children": [
+    {
+     "access": [
+      "get"
+     ],
+     "name": "clip"
+    }
+   ],
+   "functions": [
+    {
+     "name": "create_audio_clip"
+    },
+    {
+     "name": "create_clip"
+    },
+    {
+     "name": "delete_clip"
+    },
+    {
+     "name": "duplicate_clip_to"
+    },
+    {
+     "name": "fire"
+    },
+    {
+     "name": "set_fire_button_state"
+    },
+    {
+     "name": "stop"
+    }
+   ],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "color"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "color_index"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "controls_other_clips"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "has_clip"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "has_stop_button"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "is_group_slot"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "is_playing"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "is_recording"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "is_triggered"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "playing_status"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "will_record_on_start"
+    }
+   ]
+  },
+  "CompressorDevice": {
+   "children": [],
+   "functions": [],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "available_input_routing_channels"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "available_input_routing_types"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "input_routing_channel"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "input_routing_type"
+    }
+   ]
+  },
+  "ControlSurface": {
+   "children": [],
+   "functions": [
+    {
+     "name": "get_control"
+    },
+    {
+     "name": "get_control_names"
+    },
+    {
+     "name": "grab_control"
+    },
+    {
+     "name": "grab_midi"
+    },
+    {
+     "name": "register_midi_control"
+    },
+    {
+     "name": "release_control"
+    },
+    {
+     "name": "release_midi"
+    },
+    {
+     "name": "send_midi"
+    },
+    {
+     "name": "send_receive_sysex"
+    }
+   ],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "pad_layout"
+    }
+   ]
+  },
+  "CuePoint": {
+   "children": [],
+   "functions": [
+    {
+     "name": "jump"
+    }
+   ],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "name"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "time"
+    }
+   ]
+  },
+  "Device": {
+   "children": [
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "parameters"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "view"
+    }
+   ],
+   "functions": [
+    {
+     "name": "store_chosen_bank"
+    },
+    {
+     "name": "save_preset_to_compare_ab_slot",
+     "since": "12.3"
+    }
+   ],
+   "properties": [
+    {
+     "access": [
+      "get"
+     ],
+     "name": "can_have_chains"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "can_have_drum_pads"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "class_display_name"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "class_name"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "is_active"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "name"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "type"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "latency_in_samples"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "latency_in_ms"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "can_compare_ab",
+     "since": "12.3"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "is_using_compare_preset_b",
+     "since": "12.3"
+    }
+   ]
+  },
+  "Device.View": {
+   "children": [],
+   "functions": [],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "is_collapsed"
+    }
+   ]
+  },
+  "DeviceIO": {
+   "children": [],
+   "functions": [],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "available_routing_channels"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "available_routing_types"
+    },
+    {
+     "access": [
+      "get",
+      "set"
+     ],
+     "name": "default_external_routing_channel_is_none",
+     "since": "11.0"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "routing_channel"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "routing_type"
+    }
+   ]
+  },
+  "DeviceParameter": {
+   "children": [],
+   "functions": [
+    {
+     "name": "re_enable_automation"
+    },
+    {
+     "name": "str_for_value"
+    },
+    {
+     "name": "__str__"
+    }
+   ],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "automation_state"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "default_value"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "is_enabled"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "is_quantized"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "max"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "min"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "name"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "original_name"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "state"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "value"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "display_value"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "value_items"
+    }
+   ]
+  },
+  "DriftDevice": {
+   "children": [],
+   "functions": [],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "mod_matrix_filter_source_1_index"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "mod_matrix_filter_source_1_list"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "mod_matrix_filter_source_2_index"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "mod_matrix_filter_source_2_list"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "mod_matrix_lfo_source_index"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "mod_matrix_lfo_source_list"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "mod_matrix_pitch_source_1_index"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "mod_matrix_pitch_source_1_list"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "mod_matrix_pitch_source_2_index"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "mod_matrix_pitch_source_2_list"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "mod_matrix_shape_source_index"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "mod_matrix_shape_source_list"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "mod_matrix_source_1_index"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "mod_matrix_source_1_list"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "mod_matrix_source_2_index"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "mod_matrix_source_2_list"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "mod_matrix_source_3_index"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "mod_matrix_source_3_list"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "mod_matrix_target_1_index"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "mod_matrix_target_1_list"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "mod_matrix_target_2_index"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "mod_matrix_target_2_list"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "mod_matrix_target_3_index"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "mod_matrix_target_3_list"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "pitch_bend_range"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "voice_count_index"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "voice_count_list"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "voice_mode_index"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "voice_mode_list"
+    }
+   ]
+  },
+  "DrumCellDevice": {
+   "children": [],
+   "functions": [],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "gain"
+    }
+   ]
+  },
+  "DrumChain": {
+   "children": [],
+   "functions": [],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "in_note",
+     "since": "12.3"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "out_note"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "choke_group"
+    }
+   ]
+  },
+  "DrumPad": {
+   "children": [
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "chains"
+    }
+   ],
+   "functions": [
+    {
+     "name": "delete_all_chains"
+    }
+   ],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "mute"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "name"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "note"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "solo"
+    }
+   ]
+  },
+  "Eq8Device": {
+   "children": [],
+   "functions": [],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "edit_mode"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "global_mode"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "oversample"
+    }
+   ]
+  },
+  "Eq8Device.View": {
+   "children": [],
+   "functions": [],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "selected_band"
+    }
+   ]
+  },
+  "Groove": {
+   "children": [
+    {
+     "access": [
+      "get",
+      "set"
+     ],
+     "name": "base"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "name"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "quantization_amount"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "random_amount"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "timing_amount"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "velocity_amount"
+    }
+   ],
+   "functions": [],
+   "properties": []
+  },
+  "GroovePool": {
+   "children": [
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "grooves"
+    }
+   ],
+   "functions": [],
+   "properties": []
+  },
+  "HybridReverbDevice": {
+   "children": [],
+   "functions": [],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "ir_attack_time"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "ir_category_index"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "ir_category_list"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "ir_decay_time"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "ir_file_index"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "ir_file_list"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "ir_size_factor"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "ir_time_shaping_on"
+    }
+   ]
+  },
+  "LooperDevice": {
+   "children": [],
+   "functions": [
+    {
+     "name": "clear"
+    },
+    {
+     "name": "double_speed"
+    },
+    {
+     "name": "half_speed"
+    },
+    {
+     "name": "double_length"
+    },
+    {
+     "name": "half_length"
+    },
+    {
+     "name": "record"
+    },
+    {
+     "name": "overdub"
+    },
+    {
+     "name": "play"
+    },
+    {
+     "name": "stop"
+    },
+    {
+     "name": "undo"
+    },
+    {
+     "name": "export_to_clip_slot"
+    }
+   ],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "loop_length"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "overdub_after_record"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "record_length_index"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "record_length_list"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "tempo"
+    }
+   ]
+  },
+  "MaxDevice": {
+   "children": [],
+   "functions": [
+    {
+     "name": "get_bank_count"
+    },
+    {
+     "name": "get_bank_name"
+    },
+    {
+     "name": "get_bank_parameters"
+    }
+   ],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "audio_inputs"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "audio_outputs"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "midi_inputs",
+     "since": "11.0"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "midi_outputs",
+     "since": "11.0"
+    }
+   ]
+  },
+  "MeldDevice": {
+   "children": [],
+   "functions": [],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "selected_engine"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "unison_voices"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "mono_poly"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "poly_voices"
+    }
+   ]
+  },
+  "MixerDevice": {
+   "children": [
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "sends"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "cue_volume"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "crossfader"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "left_split_stereo"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "panning"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "right_split_stereo"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "song_tempo"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "track_activator"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "volume"
+    }
+   ],
+   "functions": [],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "crossfade_assign"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "panning_mode"
+    }
+   ]
+  },
+  "PluginDevice": {
+   "children": [],
+   "functions": [],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "is_editor_open"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "presets"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "selected_preset_index"
+    }
+   ]
+  },
+  "RackDevice": {
+   "children": [
+    {
+     "access": [
+      "get"
+     ],
+     "name": "chain_selector"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "chains"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "drum_pads"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "return_chains"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "visible_drum_pads"
+    }
+   ],
+   "functions": [
+    {
+     "name": "copy_pad"
+    },
+    {
+     "name": "add_macro",
+     "since": "11.0"
+    },
+    {
+     "name": "insert_chain",
+     "since": "12.3"
+    },
+    {
+     "name": "remove_macro",
+     "since": "11.0"
+    },
+    {
+     "name": "randomize_macros",
+     "since": "11.0"
+    },
+    {
+     "name": "store_variation",
+     "since": "11.0"
+    },
+    {
+     "name": "recall_selected_variation",
+     "since": "11.0"
+    },
+    {
+     "name": "recall_last_used_variation",
+     "since": "11.0"
+    },
+    {
+     "name": "delete_selected_variation",
+     "since": "11.0"
+    }
+   ],
+   "properties": [
+    {
+     "access": [
+      "get"
+     ],
+     "name": "can_show_chains"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "has_drum_pads"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "has_macro_mappings"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "is_showing_chains"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "variation_count",
+     "since": "11.0"
+    },
+    {
+     "access": [
+      "get",
+      "set"
+     ],
+     "name": "selected_variation_index",
+     "since": "11.0"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "visible_macro_count"
+    }
+   ]
+  },
+  "RackDevice.View": {
+   "children": [
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "selected_drum_pad"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "selected_chain"
+    }
+   ],
+   "functions": [],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "drum_pads_scroll_position"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "is_showing_chain_devices"
+    }
+   ]
+  },
+  "RoarDevice": {
+   "children": [],
+   "functions": [],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "routing_mode_index"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "routing_mode_list"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "env_listen"
+    }
+   ]
+  },
+  "Sample": {
+   "children": [],
+   "functions": [
+    {
+     "name": "gain_display_string"
+    },
+    {
+     "name": "insert_slice"
+    },
+    {
+     "name": "move_slice"
+    },
+    {
+     "name": "remove_slice"
+    },
+    {
+     "name": "clear_slices"
+    },
+    {
+     "name": "reset_slices"
+    }
+   ],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "beats_granulation_resolution"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "beats_transient_envelope"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "beats_transient_loop_mode"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "complex_pro_envelope"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "complex_pro_formants"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "end_marker"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "file_path"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "gain"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "length"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "sample_rate",
+     "since": "11.0"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "slices",
+     "since": "11.0"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "slicing_sensitivity"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "start_marker"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "texture_flux"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "texture_grain_size"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "tones_grain_size"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "warp_markers",
+     "since": "11.0"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "warp_mode"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "warping"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "slicing_style"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "slicing_beat_division"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "slicing_region_count"
+    }
+   ]
+  },
+  "Scene": {
+   "children": [
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "clip_slots"
+    }
+   ],
+   "functions": [
+    {
+     "name": "fire"
+    },
+    {
+     "name": "fire_as_selected"
+    },
+    {
+     "name": "set_fire_button_state"
+    }
+   ],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "color"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "color_index"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "is_empty"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "is_triggered"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "name"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "tempo"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "tempo_enabled"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "time_signature_numerator"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "time_signature_denominator"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "time_signature_enabled"
+    }
+   ]
+  },
+  "ShifterDevice": {
+   "children": [],
+   "functions": [],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "pitch_bend_range"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "pitch_mode_index"
+    }
+   ]
+  },
+  "SimplerDevice": {
+   "children": [
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "sample"
+    }
+   ],
+   "functions": [
+    {
+     "name": "crop"
+    },
+    {
+     "name": "guess_playback_length"
+    },
+    {
+     "name": "reverse"
+    },
+    {
+     "name": "warp_as"
+    },
+    {
+     "name": "warp_double"
+    },
+    {
+     "name": "warp_half"
+    },
+    {
+     "name": "replace_sample"
+    }
+   ],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "can_warp_as"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "can_warp_double"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "can_warp_half"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "multi_sample_mode"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "pad_slicing"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "playback_mode"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "playing_position"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "playing_position_enabled"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "retrigger"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "slicing_playback_mode"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "voices"
+    }
+   ]
+  },
+  "SimplerDevice.View": {
+   "children": [],
+   "functions": [],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "selected_slice"
+    }
+   ]
+  },
+  "Song": {
+   "children": [
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "cue_points"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "return_tracks"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "scenes"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "tracks"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "visible_tracks"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "master_track"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "view"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "groove_pool",
+     "since": "11.0"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "tuning_system"
+    }
+   ],
+   "functions": [
+    {
+     "name": "capture_and_insert_scene"
+    },
+    {
+     "name": "capture_midi"
+    },
+    {
+     "name": "continue_playing"
+    },
+    {
+     "name": "create_audio_track"
+    },
+    {
+     "name": "create_midi_track"
+    },
+    {
+     "name": "create_return_track"
+    },
+    {
+     "name": "create_scene"
+    },
+    {
+     "name": "delete_scene"
+    },
+    {
+     "name": "delete_track"
+    },
+    {
+     "name": "delete_return_track"
+    },
+    {
+     "name": "duplicate_scene"
+    },
+    {
+     "name": "duplicate_track"
+    },
+    {
+     "name": "find_device_position"
+    },
+    {
+     "name": "force_link_beat_time"
+    },
+    {
+     "name": "get_beats_loop_length"
+    },
+    {
+     "name": "get_beats_loop_start"
+    },
+    {
+     "name": "get_current_beats_song_time"
+    },
+    {
+     "name": "get_current_smpte_song_time"
+    },
+    {
+     "name": "is_cue_point_selected"
+    },
+    {
+     "name": "jump_by"
+    },
+    {
+     "name": "jump_to_next_cue"
+    },
+    {
+     "name": "jump_to_prev_cue"
+    },
+    {
+     "name": "move_device"
+    },
+    {
+     "name": "play_selection"
+    },
+    {
+     "name": "re_enable_automation"
+    },
+    {
+     "name": "redo"
+    },
+    {
+     "name": "scrub_by"
+    },
+    {
+     "name": "set_or_delete_cue"
+    },
+    {
+     "name": "start_playing"
+    },
+    {
+     "name": "stop_all_clips"
+    },
+    {
+     "name": "stop_playing"
+    },
+    {
+     "name": "tap_tempo"
+    },
+    {
+     "name": "trigger_session_record"
+    },
+    {
+     "name": "undo"
+    }
+   ],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "appointed_device"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "arrangement_overdub"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "back_to_arranger"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "can_capture_midi"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "can_jump_to_next_cue"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "can_jump_to_prev_cue"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "can_redo"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "can_undo"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "clip_trigger_quantization"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "count_in_duration"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "current_song_time"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "exclusive_arm"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "exclusive_solo"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "file_path"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "groove_amount"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "is_ableton_link_enabled"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "is_ableton_link_start_stop_sync_enabled"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "is_counting_in"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "is_playing"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "last_event_time"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "loop"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "loop_length"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "loop_start"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "metronome"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "midi_recording_quantization"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "name"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "nudge_down"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "nudge_up"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "tempo_follower_enabled"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "overdub"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "punch_in"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "punch_out"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "re_enable_automation_enabled"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "record_mode"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "root_note"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "scale_intervals"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "scale_mode"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "scale_name"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "select_on_launch"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "session_automation_record"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "session_record"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "session_record_status"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "signature_denominator"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "signature_numerator"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "song_length"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "start_time"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "swing_amount"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "tempo"
+    }
+   ]
+  },
+  "Song.View": {
+   "children": [
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "detail_clip"
+    },
+    {
+     "access": [
+      "get",
+      "set"
+     ],
+     "name": "highlighted_clip_slot"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "mod_mapping_device"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "mod_mapping_parameter"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "selected_chain"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "selected_parameter"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "selected_scene"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "selected_track"
+    }
+   ],
+   "functions": [
+    {
+     "name": "select_device"
+    }
+   ],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "draw_mode"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "follow_song"
+    }
+   ]
+  },
+  "SpectralResonatorDevice": {
+   "children": [],
+   "functions": [],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "frequency_dial_mode"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "midi_gate"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "mod_mode"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "mono_poly"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "pitch_mode"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "pitch_bend_range"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "polyphony"
+    }
+   ]
+  },
+  "TakeLane": {
+   "children": [
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "arrangement_clips"
+    }
+   ],
+   "functions": [
+    {
+     "name": "create_audio_clip"
+    },
+    {
+     "name": "create_midi_clip"
+    }
+   ],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "name"
+    }
+   ]
+  },
+  "Track": {
+   "children": [
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "take_lanes"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "clip_slots"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "arrangement_clips",
+     "since": "11.0"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "devices"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "group_track"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "mixer_device"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "view"
+    }
+   ],
+   "functions": [
+    {
+     "name": "create_audio_clip"
+    },
+    {
+     "name": "create_midi_clip"
+    },
+    {
+     "name": "create_take_lane"
+    },
+    {
+     "name": "delete_clip"
+    },
+    {
+     "name": "delete_device"
+    },
+    {
+     "name": "duplicate_clip_slot"
+    },
+    {
+     "name": "duplicate_clip_to_arrangement"
+    },
+    {
+     "name": "insert_device",
+     "since": "12.3"
+    },
+    {
+     "name": "jump_in_running_session_clip"
+    },
+    {
+     "name": "stop_all_clips"
+    }
+   ],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "arm"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "available_input_routing_channels"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "available_input_routing_types"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "available_output_routing_channels"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "available_output_routing_types"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "back_to_arranger"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "can_be_armed"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "can_be_frozen"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "can_show_chains"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "color"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "color_index"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "fired_slot_index"
+    },
+    {
+     "access": [
+      "get",
+      "set"
+     ],
+     "name": "fold_state"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "has_audio_input"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "has_audio_output"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "has_midi_input"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "has_midi_output"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "implicit_arm"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "input_meter_left"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "input_meter_level"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "input_meter_right"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "input_routing_channel"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "input_routing_type"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "is_foldable"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "is_frozen"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "is_grouped"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "is_part_of_selection"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "is_showing_chains"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "is_visible"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "mute"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "muted_via_solo"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "name"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "output_meter_left"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "output_meter_level"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "output_meter_right"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "performance_impact"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "output_routing_channel"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "output_routing_type"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "playing_slot_index"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "solo"
+    }
+   ]
+  },
+  "Track.View": {
+   "children": [
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "selected_device"
+    }
+   ],
+   "functions": [
+    {
+     "name": "select_instrument"
+    }
+   ],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "device_insert_mode"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "is_collapsed"
+    }
+   ]
+  },
+  "TuningSystem": {
+   "children": [],
+   "functions": [],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "name"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "pseudo_octave_in_cents"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "lowest_note"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "highest_note"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "reference_pitch"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "note_tunings"
+    }
+   ]
+  },
+  "WavetableDevice": {
+   "children": [],
+   "functions": [
+    {
+     "name": "add_parameter_to_modulation_matrix"
+    },
+    {
+     "name": "get_modulation_target_parameter_name"
+    },
+    {
+     "name": "get_modulation_value"
+    },
+    {
+     "name": "is_parameter_modulatable"
+    },
+    {
+     "name": "set_modulation_value"
+    }
+   ],
+   "properties": [
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "filter_routing"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "mono_poly"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "oscillator_1_effect_mode"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "oscillator_2_effect_mode"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "oscillator_1_wavetable_category"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "oscillator_2_wavetable_category"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "oscillator_1_wavetable_index"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "oscillator_2_wavetable_index"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "oscillator_1_wavetables"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "oscillator_2_wavetables"
+    },
+    {
+     "access": [
+      "get"
+     ],
+     "name": "oscillator_wavetable_categories"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "poly_voices"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "unison_mode"
+    },
+    {
+     "access": [
+      "get",
+      "set",
+      "observe"
+     ],
+     "name": "unison_voice_count"
+    },
+    {
+     "access": [
+      "get",
+      "observe"
+     ],
+     "name": "visible_modulation_target_names"
+    }
+   ]
+  },
+  "this_device": {
+   "children": [],
+   "functions": [],
+   "properties": []
+  }
+ },
+ "documents_live_version": "12.4.5",
+ "fetched": "2026-11-30",
+ "source": "https://docs.cycling74.com/apiref/lom/"
+}

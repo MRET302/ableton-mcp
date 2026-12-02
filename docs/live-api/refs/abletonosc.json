@@ -1,0 +1,614 @@
+{
+ "classes": {
+  "": {
+   "functions": [
+    {
+     "name": "DeviceParameter"
+    }
+   ]
+  },
+  "Application": {
+   "functions": [
+    {
+     "name": "average_process_usage"
+    },
+    {
+     "name": "get_major_version"
+    },
+    {
+     "name": "get_minor_version"
+    }
+   ]
+  },
+  "Clip": {
+   "functions": [
+    {
+     "name": "add_new_notes"
+    },
+    {
+     "name": "color"
+    },
+    {
+     "name": "color_index"
+    },
+    {
+     "name": "duplicate_loop"
+    },
+    {
+     "name": "end_marker"
+    },
+    {
+     "name": "end_time"
+    },
+    {
+     "name": "file_path"
+    },
+    {
+     "name": "fire"
+    },
+    {
+     "name": "gain"
+    },
+    {
+     "name": "gain_display_string"
+    },
+    {
+     "name": "get_notes_extended"
+    },
+    {
+     "name": "has_groove"
+    },
+    {
+     "name": "is_audio_clip"
+    },
+    {
+     "name": "is_midi_clip"
+    },
+    {
+     "name": "is_overdubbing"
+    },
+    {
+     "name": "is_playing"
+    },
+    {
+     "name": "is_recording"
+    },
+    {
+     "name": "is_triggered"
+    },
+    {
+     "name": "launch_mode"
+    },
+    {
+     "name": "launch_quantization"
+    },
+    {
+     "name": "legato"
+    },
+    {
+     "name": "length"
+    },
+    {
+     "name": "loop_end"
+    },
+    {
+     "name": "loop_start"
+    },
+    {
+     "name": "looping"
+    },
+    {
+     "name": "muted"
+    },
+    {
+     "name": "name"
+    },
+    {
+     "name": "pitch_coarse"
+    },
+    {
+     "name": "pitch_fine"
+    },
+    {
+     "name": "playing_position"
+    },
+    {
+     "name": "position"
+    },
+    {
+     "name": "ram_mode"
+    },
+    {
+     "name": "remove_notes_by_id"
+    },
+    {
+     "name": "remove_notes_extended"
+    },
+    {
+     "name": "sample_length"
+    },
+    {
+     "name": "start_marker"
+    },
+    {
+     "name": "start_time"
+    },
+    {
+     "name": "stop"
+    },
+    {
+     "name": "velocity_amount"
+    },
+    {
+     "name": "warp_mode"
+    },
+    {
+     "name": "warping"
+    },
+    {
+     "name": "will_record_on_start"
+    }
+   ]
+  },
+  "ClipSlot": {
+   "functions": [
+    {
+     "name": "controls_other_clips"
+    },
+    {
+     "name": "create_clip"
+    },
+    {
+     "name": "delete_clip"
+    },
+    {
+     "name": "duplicate_clip_to"
+    },
+    {
+     "name": "fire"
+    },
+    {
+     "name": "has_clip"
+    },
+    {
+     "name": "has_stop_button"
+    },
+    {
+     "name": "is_group_slot"
+    },
+    {
+     "name": "is_playing"
+    },
+    {
+     "name": "is_triggered"
+    },
+    {
+     "name": "playing_status"
+    },
+    {
+     "name": "stop"
+    },
+    {
+     "name": "will_record_on_start"
+    }
+   ]
+  },
+  "ControlSurface": {
+   "functions": [
+    {
+     "name": "show_message"
+    }
+   ]
+  },
+  "CuePoint": {
+   "functions": [
+    {
+     "name": "jump"
+    },
+    {
+     "name": "name"
+    },
+    {
+     "name": "time"
+    }
+   ]
+  },
+  "Device": {
+   "functions": [
+    {
+     "name": "can_have_chains"
+    },
+    {
+     "name": "class_name"
+    },
+    {
+     "name": "name"
+    },
+    {
+     "name": "parameters"
+    },
+    {
+     "name": "type"
+    }
+   ]
+  },
+  "DeviceParameter": {
+   "functions": [
+    {
+     "name": "is_quantized"
+    },
+    {
+     "name": "max"
+    },
+    {
+     "name": "min"
+    },
+    {
+     "name": "name"
+    },
+    {
+     "name": "str_for_value"
+    },
+    {
+     "name": "value"
+    }
+   ]
+  },
+  "MixerDevice": {
+   "functions": [
+    {
+     "name": "panning"
+    },
+    {
+     "name": "sends"
+    },
+    {
+     "name": "volume"
+    }
+   ]
+  },
+  "Scene": {
+   "functions": [
+    {
+     "name": "color"
+    },
+    {
+     "name": "color_index"
+    },
+    {
+     "name": "fire"
+    },
+    {
+     "name": "fire_as_selected"
+    },
+    {
+     "name": "is_empty"
+    },
+    {
+     "name": "is_triggered"
+    },
+    {
+     "name": "name"
+    },
+    {
+     "name": "tempo"
+    },
+    {
+     "name": "tempo_enabled"
+    },
+    {
+     "name": "time_signature_denominator"
+    },
+    {
+     "name": "time_signature_enabled"
+    },
+    {
+     "name": "time_signature_numerator"
+    }
+   ]
+  },
+  "Song": {
+   "functions": [
+    {
+     "name": "arrangement_overdub"
+    },
+    {
+     "name": "back_to_arranger"
+    },
+    {
+     "name": "can_redo"
+    },
+    {
+     "name": "can_undo"
+    },
+    {
+     "name": "capture_and_insert_scene"
+    },
+    {
+     "name": "capture_midi"
+    },
+    {
+     "name": "clip_trigger_quantization"
+    },
+    {
+     "name": "continue_playing"
+    },
+    {
+     "name": "create_audio_track"
+    },
+    {
+     "name": "create_midi_track"
+    },
+    {
+     "name": "create_return_track"
+    },
+    {
+     "name": "create_scene"
+    },
+    {
+     "name": "cue_points"
+    },
+    {
+     "name": "current_song_time"
+    },
+    {
+     "name": "delete_return_track"
+    },
+    {
+     "name": "delete_scene"
+    },
+    {
+     "name": "delete_track"
+    },
+    {
+     "name": "duplicate_scene"
+    },
+    {
+     "name": "duplicate_track"
+    },
+    {
+     "name": "force_link_beat_time"
+    },
+    {
+     "name": "groove_amount"
+    },
+    {
+     "name": "is_ableton_link_enabled"
+    },
+    {
+     "name": "is_playing"
+    },
+    {
+     "name": "jump_by"
+    },
+    {
+     "name": "jump_to_next_cue"
+    },
+    {
+     "name": "jump_to_prev_cue"
+    },
+    {
+     "name": "loop"
+    },
+    {
+     "name": "loop_length"
+    },
+    {
+     "name": "loop_start"
+    },
+    {
+     "name": "metronome"
+    },
+    {
+     "name": "midi_recording_quantization"
+    },
+    {
+     "name": "nudge_down"
+    },
+    {
+     "name": "nudge_up"
+    },
+    {
+     "name": "punch_in"
+    },
+    {
+     "name": "punch_out"
+    },
+    {
+     "name": "re_enable_automation"
+    },
+    {
+     "name": "record_mode"
+    },
+    {
+     "name": "redo"
+    },
+    {
+     "name": "root_note"
+    },
+    {
+     "name": "scale_name"
+    },
+    {
+     "name": "scenes"
+    },
+    {
+     "name": "session_record"
+    },
+    {
+     "name": "session_record_status"
+    },
+    {
+     "name": "set_or_delete_cue"
+    },
+    {
+     "name": "signature_denominator"
+    },
+    {
+     "name": "signature_numerator"
+    },
+    {
+     "name": "song_length"
+    },
+    {
+     "name": "start_playing"
+    },
+    {
+     "name": "stop_all_clips"
+    },
+    {
+     "name": "stop_playing"
+    },
+    {
+     "name": "tap_tempo"
+    },
+    {
+     "name": "tempo"
+    },
+    {
+     "name": "tracks"
+    },
+    {
+     "name": "trigger_session_record"
+    },
+    {
+     "name": "undo"
+    }
+   ]
+  },
+  "Song.View": {
+   "functions": [
+    {
+     "name": "select_device"
+    },
+    {
+     "name": "selected_scene"
+    },
+    {
+     "name": "selected_track"
+    }
+   ]
+  },
+  "Track": {
+   "functions": [
+    {
+     "name": "arm"
+    },
+    {
+     "name": "arrangement_clips"
+    },
+    {
+     "name": "available_input_routing_channels"
+    },
+    {
+     "name": "available_input_routing_types"
+    },
+    {
+     "name": "available_output_routing_channels"
+    },
+    {
+     "name": "available_output_routing_types"
+    },
+    {
+     "name": "can_be_armed"
+    },
+    {
+     "name": "clip_slots"
+    },
+    {
+     "name": "color"
+    },
+    {
+     "name": "color_index"
+    },
+    {
+     "name": "current_monitoring_state"
+    },
+    {
+     "name": "delete_device"
+    },
+    {
+     "name": "devices"
+    },
+    {
+     "name": "fired_slot_index"
+    },
+    {
+     "name": "fold_state"
+    },
+    {
+     "name": "group_track"
+    },
+    {
+     "name": "has_audio_input"
+    },
+    {
+     "name": "has_audio_output"
+    },
+    {
+     "name": "has_midi_input"
+    },
+    {
+     "name": "has_midi_output"
+    },
+    {
+     "name": "input_routing_channel"
+    },
+    {
+     "name": "input_routing_type"
+    },
+    {
+     "name": "is_foldable"
+    },
+    {
+     "name": "is_grouped"
+    },
+    {
+     "name": "is_visible"
+    },
+    {
+     "name": "mixer_device"
+    },
+    {
+     "name": "mute"
+    },
+    {
+     "name": "name"
+    },
+    {
+     "name": "output_meter_left"
+    },
+    {
+     "name": "output_meter_level"
+    },
+    {
+     "name": "output_meter_right"
+    },
+    {
+     "name": "output_routing_channel"
+    },
+    {
+     "name": "output_routing_type"
+    },
+    {
+     "name": "playing_slot_index"
+    },
+    {
+     "name": "solo"
+    },
+    {
+     "name": "stop_all_clips"
+    }
+   ]
+  },
+  "Track.View": {
+   "functions": [
+    {
+     "name": "selected_device"
+    }
+   ]
+  }
+ },
+ "fetched": "2026-11-30",
+ "source": "https://github.com/ideoforms/AbletonOSC @ 0ca68214bd62c9b5cb641ca34006cfd70ba94430"
+}

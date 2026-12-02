@@ -43,6 +43,7 @@ LONG_RUNNING_COMMAND_TIMEOUTS: dict[CommandName, float] = {
     CommandName.CREATE_AUDIO_CLIP: 65.0,
     CommandName.CREATE_ARRANGEMENT_AUDIO_CLIP: 65.0,
     CommandName.SEARCH_BROWSER: 35.0,
+    CommandName.INTROSPECT_API: 35.0,
 }
 
 

@@ -1,0 +1,5117 @@
+{
+ "app": "Ableton Live 12 Intro.app",
+ "failed": 0,
+ "packages": [
+  "ADVANCE",
+  "AIRA_MX_1",
+  "APC20",
+  "APC40",
+  "APC40_MkII",
+  "APC64",
+  "APC_Key_25",
+  "APC_Key_25_mk2",
+  "APC_mini",
+  "APC_mini_mk2",
+  "ATOM",
+  "ATOMSQ",
+  "Akai_Force_MPC",
+  "Alesis_V",
+  "Alesis_VI",
+  "Alesis_VX",
+  "Axiom",
+  "AxiomPro",
+  "Axiom_25_Classic",
+  "Axiom_49_61_Classic",
+  "Axiom_AIR_25_49_61",
+  "Axiom_AIR_Mini32",
+  "Axiom_DirectLink",
+  "BCF2000",
+  "BCR2000",
+  "BLOCKS",
+  "BeatStep",
+  "Blackstar_Live_Logic",
+  "CTRL49",
+  "Code_Series",
+  "FANTOM",
+  "Faderport",
+  "Faderport_16",
+  "Faderport_16_XT",
+  "Faderport_8",
+  "FireOne",
+  "Hammer_88_Pro",
+  "KONTROL49",
+  "KeyFadr",
+  "KeyLab",
+  "KeyLab_88",
+  "KeyLab_Essential",
+  "KeyLab_Essential_mk3",
+  "KeyLab_mk3",
+  "KeyLab_mkII",
+  "KeyPad",
+  "Keystage",
+  "Keystation_Pro_88",
+  "Komplete_Kontrol_A",
+  "Komplete_Kontrol_S_Mk2",
+  "Komplete_Kontrol_S_Mk3",
+  "LPD8",
+  "LV1_LX1",
+  "LV2_LX2_LC2_LD2",
+  "Launch_Control",
+  "Launch_Control_3",
+  "Launch_Control_XL",
+  "Launch_Control_XL_3",
+  "Launchkey",
+  "Launchkey_MK2",
+  "Launchkey_MK3",
+  "Launchkey_MK4",
+  "Launchkey_Mini",
+  "Launchkey_Mini_MK3",
+  "Launchkey_Mini_MK4",
+  "Launchpad",
+  "Launchpad_MK2",
+  "Launchpad_Mini_MK3",
+  "Launchpad_Pro",
+  "Launchpad_Pro_MK3",
+  "Launchpad_X",
+  "MIDI_Mix",
+  "MPD18",
+  "MPD218",
+  "MPD226",
+  "MPD232",
+  "MPD24",
+  "MPD32",
+  "MPK225",
+  "MPK249",
+  "MPK25",
+  "MPK261",
+  "MPK49",
+  "MPK61",
+  "MPK88",
+  "MPK_mini_IV",
+  "MPK_mini_Plus",
+  "MPK_mini_Plus_II",
+  "MPK_mini_mkI",
+  "MPK_mini_mkII",
+  "MPK_mini_mkIII",
+  "MackieControl",
+  "MackieControlXT",
+  "MackieControl_Classic",
+  "MasterControl",
+  "MaxForLive",
+  "MidAir25",
+  "MiniLab",
+  "MiniLab_3",
+  "MiniLab_37",
+  "MiniLab_mkII",
+  "Move",
+  "NKS_Connect",
+  "Novation_Impulse",
+  "O2",
+  "OpenLabs",
+  "Osmose",
+  "Osmose_CE",
+  "Oxygen49_61",
+  "Oxygen8",
+  "Oxygen8v2",
+  "Oxygen_3rd_Gen",
+  "Oxygen_4th_Gen",
+  "Oxygen_5th_Gen",
+  "Oxygen_Pro",
+  "Oxygen_Pro_Mini",
+  "Ozone",
+  "Ozonic",
+  "Photon_25",
+  "Photon_X25",
+  "ProjectMixIO",
+  "Push",
+  "Push2",
+  "Radium49_61",
+  "RemoteSL",
+  "RemoteSL_Classic",
+  "Roland_A_PRO",
+  "Roland_FA",
+  "SL_MkIII",
+  "Tranzport",
+  "TriggerFinger",
+  "UC33e",
+  "VCM600",
+  "ZERO8",
+  "_APC",
+  "_Arturia",
+  "_Axiom",
+  "_Framework",
+  "_Generic",
+  "_Komplete_Kontrol",
+  "_MPDMkIIBase",
+  "_MxDCore",
+  "_Tools",
+  "_UserScript",
+  "ableton",
+  "iRig_Keys_IO",
+  "microKONTROL",
+  "novation",
+  "padKONTROL",
+  "pushbase"
+ ],
+ "usage": {
+  "add_arm_listener": [
+   "LV2_LX2_LC2_LD2",
+   "MackieControl",
+   "MackieControl_Classic",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "Tranzport"
+  ],
+  "add_back_to_arranger_listener": [
+   "MackieControl",
+   "MackieControl_Classic"
+  ],
+  "add_can_jump_to_next_cue_listener": [
+   "MackieControl",
+   "MackieControl_Classic"
+  ],
+  "add_can_jump_to_prev_cue_listener": [
+   "MackieControl",
+   "MackieControl_Classic"
+  ],
+  "add_control_values_arrived_listener": [
+   "_MxDCore"
+  ],
+  "add_current_monitoring_state_listener": [
+   "LV2_LX2_LC2_LD2"
+  ],
+  "add_detail_clip_listener": [
+   "LV2_LX2_LC2_LD2"
+  ],
+  "add_devices_listener": [
+   "MackieControl",
+   "MackieControl_Classic",
+   "VCM600"
+  ],
+  "add_draw_mode_listener": [
+   "MackieControl",
+   "MackieControl_Classic"
+  ],
+  "add_follow_song_listener": [
+   "MackieControl",
+   "MackieControl_Classic"
+  ],
+  "add_has_audio_output_listener": [
+   "MackieControl",
+   "MackieControl_Classic"
+  ],
+  "add_has_clip_listener": [
+   "LV2_LX2_LC2_LD2"
+  ],
+  "add_input_routing_type_listener": [
+   "MackieControl",
+   "MackieControl_Classic"
+  ],
+  "add_is_playing_listener": [
+   "FireOne",
+   "MackieControl",
+   "MackieControl_Classic",
+   "RemoteSL",
+   "RemoteSL_Classic"
+  ],
+  "add_is_view_visible_listener": [
+   "AxiomPro",
+   "Axiom_AIR_25_49_61",
+   "Axiom_DirectLink",
+   "Launchkey",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Novation_Impulse",
+   "Oxygen_3rd_Gen",
+   "Tranzport",
+   "VCM600"
+  ],
+  "add_loop_listener": [
+   "MackieControl",
+   "MackieControl_Classic",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "Tranzport"
+  ],
+  "add_macro": [
+   "_MxDCore"
+  ],
+  "add_midi_received_listener": [
+   "_MxDCore"
+  ],
+  "add_mute_listener": [
+   "LV2_LX2_LC2_LD2",
+   "MackieControl",
+   "MackieControl_Classic",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "Tranzport"
+  ],
+  "add_name_listener": [
+   "MackieControl",
+   "MackieControl_Classic",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "Tranzport"
+  ],
+  "add_new_notes": [
+   "APC64",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "add_note": [
+   "pushbase"
+  ],
+  "add_pad_layout_listener": [
+   "_MxDCore"
+  ],
+  "add_parameter_to_modulation_matrix": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "add_parameters_listener": [
+   "MackieControl",
+   "MackieControl_Classic",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "_Axiom"
+  ],
+  "add_playing_status_listener": [
+   "LV2_LX2_LC2_LD2"
+  ],
+  "add_punch_in_listener": [
+   "MackieControl",
+   "MackieControl_Classic"
+  ],
+  "add_punch_out_listener": [
+   "MackieControl",
+   "MackieControl_Classic"
+  ],
+  "add_record_mode_listener": [
+   "FireOne",
+   "MackieControl",
+   "MackieControl_Classic",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "Tranzport"
+  ],
+  "add_selected_scene_listener": [
+   "Tranzport"
+  ],
+  "add_selected_track_listener": [
+   "LV2_LX2_LC2_LD2",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Tranzport"
+  ],
+  "add_solo_listener": [
+   "LV2_LX2_LC2_LD2",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Tranzport"
+  ],
+  "add_tracks_listener": [
+   "LV2_LX2_LC2_LD2",
+   "Tranzport"
+  ],
+  "add_value_listener": [
+   "APC20",
+   "AxiomPro",
+   "Axiom_AIR_25_49_61",
+   "Axiom_AIR_Mini32",
+   "Axiom_DirectLink",
+   "BLOCKS",
+   "LV2_LX2_LC2_LD2",
+   "Launchkey",
+   "Launchkey_MK2",
+   "Launchpad",
+   "Launchpad_MK2",
+   "Novation_Impulse",
+   "OpenLabs",
+   "Oxygen_3rd_Gen",
+   "VCM600",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "add_visible_tracks_listener": [
+   "Axiom_25_Classic",
+   "Axiom_49_61_Classic",
+   "FireOne",
+   "MackieControl",
+   "MackieControl_Classic",
+   "RemoteSL",
+   "RemoteSL_Classic"
+  ],
+  "add_warp_marker": [
+   "_MxDCore"
+  ],
+  "append": [
+   "APC20",
+   "APC40",
+   "APC40_MkII",
+   "APC64",
+   "AxiomPro",
+   "Axiom_AIR_25_49_61",
+   "Axiom_DirectLink",
+   "BLOCKS",
+   "Blackstar_Live_Logic",
+   "FANTOM",
+   "KeyLab_Essential_mk3",
+   "Komplete_Kontrol_S_Mk3",
+   "Launchkey",
+   "Launchkey_MK4",
+   "Launchpad",
+   "Launchpad_MK2",
+   "Launchpad_Pro",
+   "MackieControl",
+   "MackieControlXT",
+   "MackieControl_Classic",
+   "MaxForLive",
+   "MiniLab_3",
+   "MiniLab_mkII",
+   "Move",
+   "Novation_Impulse",
+   "OpenLabs",
+   "Osmose",
+   "Oxygen_3rd_Gen",
+   "ProjectMixIO",
+   "Push",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "SL_MkIII",
+   "VCM600",
+   "_Arturia",
+   "_Framework",
+   "_Generic",
+   "_MxDCore",
+   "_UserScript",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "apply_note_modifications": [
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "appointed_device": [
+   "LV2_LX2_LC2_LD2",
+   "Move",
+   "Push",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "_Axiom",
+   "_Framework",
+   "_Generic",
+   "_MxDCore",
+   "ableton"
+  ],
+  "arm": [
+   "APC_Key_25",
+   "Akai_Force_MPC",
+   "AxiomPro",
+   "Axiom_49_61_Classic",
+   "Axiom_AIR_25_49_61",
+   "Axiom_DirectLink",
+   "BLOCKS",
+   "Blackstar_Live_Logic",
+   "FireOne",
+   "KeyLab_mk3",
+   "Komplete_Kontrol_S_Mk2",
+   "LV2_LX2_LC2_LD2",
+   "Launch_Control_XL",
+   "Launchkey",
+   "Launchkey_MK3",
+   "Launchpad",
+   "Launchpad_MK2",
+   "Launchpad_Pro",
+   "Launchpad_Pro_MK3",
+   "Launchpad_X",
+   "MackieControl",
+   "MackieControl_Classic",
+   "MiniLab_3",
+   "Move",
+   "Novation_Impulse",
+   "Oxygen_3rd_Gen",
+   "Oxygen_Pro",
+   "Push",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "Tranzport",
+   "_Framework",
+   "_Generic",
+   "_MxDCore",
+   "ableton",
+   "iRig_Keys_IO",
+   "novation",
+   "pushbase"
+  ],
+  "arrangement_clips": [
+   "_MxDCore",
+   "ableton"
+  ],
+  "arrangement_overdub": [
+   "_Framework",
+   "_Generic",
+   "_MxDCore",
+   "ableton"
+  ],
+  "attached_object": [
+   "Push2"
+  ],
+  "audio_effects": [
+   "Push",
+   "Push2"
+  ],
+  "audio_inputs": [
+   "_MxDCore"
+  ],
+  "audio_outputs": [
+   "_MxDCore"
+  ],
+  "automation_envelope": [
+   "Move",
+   "pushbase"
+  ],
+  "automation_state": [
+   "APC64",
+   "Move",
+   "Push2",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "available_input_routing_channels": [
+   "MackieControl",
+   "MackieControl_Classic",
+   "Push2",
+   "_MxDCore"
+  ],
+  "available_input_routing_types": [
+   "MackieControl",
+   "MackieControl_Classic",
+   "Push2",
+   "_MxDCore"
+  ],
+  "available_main_views": [
+   "_MxDCore"
+  ],
+  "available_output_routing_channels": [
+   "MackieControl",
+   "MackieControl_Classic",
+   "Push2",
+   "_MxDCore"
+  ],
+  "available_output_routing_types": [
+   "FANTOM",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Push2",
+   "_MxDCore"
+  ],
+  "available_routing_channels": [
+   "_MxDCore"
+  ],
+  "available_routing_types": [
+   "_MxDCore"
+  ],
+  "available_warp_modes": [
+   "Push2",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "average_process_usage": [
+   "_MxDCore"
+  ],
+  "back_to_arranger": [
+   "MackieControl",
+   "MackieControl_Classic",
+   "_MxDCore",
+   "ableton"
+  ],
+  "bars": [
+   "Akai_Force_MPC",
+   "FANTOM",
+   "Launchkey_MK4",
+   "Tranzport"
+  ],
+  "base": [
+   "LV2_LX2_LC2_LD2",
+   "Push",
+   "SL_MkIII",
+   "_Generic",
+   "_MxDCore",
+   "ableton"
+  ],
+  "beat_time": [
+   "_MxDCore"
+  ],
+  "beat_to_sample_time": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "beats": [
+   "Akai_Force_MPC",
+   "Blackstar_Live_Logic",
+   "FANTOM",
+   "Launchkey_MK4",
+   "Move",
+   "Tranzport",
+   "ableton",
+   "pushbase"
+  ],
+  "beats_granulation_resolution": [
+   "_MxDCore",
+   "ableton"
+  ],
+  "beats_transient_envelope": [
+   "_MxDCore",
+   "ableton"
+  ],
+  "beats_transient_loop_mode": [
+   "_MxDCore",
+   "ableton"
+  ],
+  "begin_gesture": [
+   "_Framework",
+   "ableton",
+   "pushbase"
+  ],
+  "begin_undo_step": [
+   "SL_MkIII",
+   "_Framework",
+   "ableton",
+   "pushbase"
+  ],
+  "browse_mode": [
+   "Push",
+   "_MxDCore",
+   "pushbase"
+  ],
+  "browser": [
+   "Push",
+   "Push2",
+   "pushbase"
+  ],
+  "can_be_armed": [
+   "Akai_Force_MPC",
+   "AxiomPro",
+   "Axiom_49_61_Classic",
+   "Axiom_AIR_25_49_61",
+   "Axiom_DirectLink",
+   "BLOCKS",
+   "Blackstar_Live_Logic",
+   "FireOne",
+   "Komplete_Kontrol_S_Mk2",
+   "LV2_LX2_LC2_LD2",
+   "Launchkey",
+   "Launchpad",
+   "Launchpad_MK2",
+   "Launchpad_Pro",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Move",
+   "Novation_Impulse",
+   "Oxygen_3rd_Gen",
+   "Push",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "SL_MkIII",
+   "Tranzport",
+   "_Framework",
+   "_Generic",
+   "_MxDCore",
+   "ableton",
+   "iRig_Keys_IO",
+   "novation",
+   "pushbase"
+  ],
+  "can_be_frozen": [
+   "_MxDCore"
+  ],
+  "can_capture_midi": [
+   "Launchpad_Pro_MK3",
+   "Launchpad_X",
+   "SL_MkIII",
+   "_MxDCore",
+   "ableton",
+   "novation"
+  ],
+  "can_compare_ab": [
+   "_MxDCore"
+  ],
+  "can_have_chains": [
+   "Komplete_Kontrol_S_Mk3",
+   "Launchpad_Pro",
+   "MiniLab_3",
+   "Move",
+   "Push",
+   "Push2",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton"
+  ],
+  "can_have_drum_pads": [
+   "Launchpad_Pro",
+   "Move",
+   "Push",
+   "Push2",
+   "_Framework",
+   "_MxDCore",
+   "ableton"
+  ],
+  "can_jump_to_next_cue": [
+   "KeyPad",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Tranzport",
+   "_MxDCore",
+   "ableton"
+  ],
+  "can_jump_to_prev_cue": [
+   "KeyPad",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Tranzport",
+   "_MxDCore",
+   "ableton"
+  ],
+  "can_redo": [
+   "Launchpad_Pro",
+   "MackieControl",
+   "MackieControl_Classic",
+   "OpenLabs",
+   "SL_MkIII",
+   "Tranzport",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "can_show_chains": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "can_undo": [
+   "KeyLab_Essential",
+   "Launchpad_Pro",
+   "MackieControl",
+   "MackieControl_Classic",
+   "OpenLabs",
+   "SL_MkIII",
+   "Tranzport",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "can_warp_as": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "can_warp_double": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "can_warp_half": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "canonical_parent": [
+   "APC64",
+   "KeyLab_Essential",
+   "Launch_Control_3",
+   "Launch_Control_XL_3",
+   "Launchkey_MK4",
+   "Launchpad_Pro",
+   "Move",
+   "Push",
+   "Push2",
+   "SL_MkIII",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "capture_and_insert_scene": [
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "capture_midi": [
+   "Launchpad_Pro_MK3",
+   "Launchpad_X",
+   "SL_MkIII",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "cc_no": [
+   "Axiom_49_61_Classic",
+   "Axiom_AIR_25_49_61",
+   "LV2_LX2_LC2_LD2",
+   "MackieControl",
+   "MackieControl_Classic",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "SL_MkIII",
+   "_Axiom",
+   "_Framework",
+   "ableton"
+  ],
+  "cc_value_map": [
+   "Axiom_49_61_Classic",
+   "Axiom_AIR_25_49_61",
+   "LV2_LX2_LC2_LD2",
+   "MackieControl",
+   "MackieControl_Classic",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "SL_MkIII",
+   "_Axiom",
+   "_Framework",
+   "ableton"
+  ],
+  "chain_activator": [
+   "_MxDCore"
+  ],
+  "chain_selector": [
+   "_MxDCore"
+  ],
+  "chains": [
+   "Launchpad_Pro",
+   "MiniLab_3",
+   "Move",
+   "Osmose",
+   "Push",
+   "Push2",
+   "_Framework",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "channel": [
+   "Axiom_49_61_Classic",
+   "Axiom_AIR_25_49_61",
+   "LV2_LX2_LC2_LD2",
+   "Launchpad_Pro",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Move",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "SL_MkIII",
+   "_Axiom",
+   "_Framework",
+   "ableton",
+   "pushbase"
+  ],
+  "children": [
+   "Komplete_Kontrol_S_Mk3",
+   "Push",
+   "Push2",
+   "_MxDCore"
+  ],
+  "choke_group": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "class_display_name": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "class_name": [
+   "AxiomPro",
+   "Axiom_AIR_25_49_61",
+   "Axiom_DirectLink",
+   "LV2_LX2_LC2_LD2",
+   "Launchkey_MK2",
+   "MackieControl",
+   "Move",
+   "Push",
+   "Push2",
+   "RemoteSL",
+   "SL_MkIII",
+   "VCM600",
+   "_Axiom",
+   "_Generic",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "clear": [
+   "Push",
+   "Push2",
+   "SL_MkIII",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "clear_all_envelopes": [
+   "_Framework",
+   "_MxDCore",
+   "ableton"
+  ],
+  "clear_envelope": [
+   "Move",
+   "Push2",
+   "_MxDCore",
+   "pushbase"
+  ],
+  "clear_slices": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "clip": [
+   "AIRA_MX_1",
+   "APC64",
+   "Akai_Force_MPC",
+   "AxiomPro",
+   "Axiom_DirectLink",
+   "Blackstar_Live_Logic",
+   "KeyLab_Essential",
+   "LV2_LX2_LC2_LD2",
+   "Launchkey",
+   "Launchkey_MK4",
+   "Launchpad_Pro",
+   "Launchpad_Pro_MK3",
+   "MackieControl",
+   "MackieControl_Classic",
+   "MiniLab_mkII",
+   "Move",
+   "Novation_Impulse",
+   "Oxygen_3rd_Gen",
+   "Push2",
+   "SL_MkIII",
+   "Tranzport",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "clip_slots": [
+   "Akai_Force_MPC",
+   "AxiomPro",
+   "Axiom_DirectLink",
+   "Blackstar_Live_Logic",
+   "Komplete_Kontrol_S_Mk3",
+   "LV2_LX2_LC2_LD2",
+   "Launchkey",
+   "Launchpad_MK2",
+   "Launchpad_Pro",
+   "Novation_Impulse",
+   "Oxygen_3rd_Gen",
+   "Push2",
+   "_Axiom",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "clip_trigger_quantization": [
+   "APC40_MkII",
+   "APC64",
+   "Akai_Force_MPC",
+   "LV2_LX2_LC2_LD2",
+   "_MxDCore",
+   "pushbase"
+  ],
+  "clips": [
+   "Push"
+  ],
+  "color": [
+   "APC40",
+   "ATOM",
+   "Akai_Force_MPC",
+   "Blackstar_Live_Logic",
+   "FANTOM",
+   "KeyLab_Essential",
+   "KeyLab_Essential_mk3",
+   "KeyLab_mk3",
+   "KeyLab_mkII",
+   "Komplete_Kontrol_S_Mk3",
+   "LV2_LX2_LC2_LD2",
+   "Launch_Control_XL",
+   "Launchkey_MK3",
+   "Launchkey_MK4",
+   "Launchpad_MK2",
+   "Launchpad_Pro",
+   "Launchpad_Pro_MK3",
+   "Launchpad_X",
+   "Move",
+   "Push",
+   "Push2",
+   "SL_MkIII",
+   "_Framework",
+   "_Generic",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "color_index": [
+   "APC64",
+   "ATOM",
+   "ATOMSQ",
+   "Akai_Force_MPC",
+   "FANTOM",
+   "MPK_mini_IV",
+   "Move",
+   "Push2",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "color_index_has_listener": [
+   "ableton"
+  ],
+  "colors": [
+   "APC64",
+   "APC_Key_25_mk2",
+   "APC_mini_mk2",
+   "ATOM",
+   "ATOMSQ",
+   "BLOCKS",
+   "FANTOM",
+   "KeyLab_Essential_mk3",
+   "KeyLab_mk3",
+   "Launch_Control_XL_3",
+   "Launchkey_MK4",
+   "MPK_mini_IV",
+   "MiniLab_3",
+   "Move",
+   "Oxygen_Pro",
+   "Push",
+   "Push2",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "complex_pro_envelope": [
+   "_MxDCore",
+   "ableton"
+  ],
+  "complex_pro_formants": [
+   "_MxDCore",
+   "ableton"
+  ],
+  "continue_playing": [
+   "FireOne",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Tranzport",
+   "_MxDCore",
+   "ableton"
+  ],
+  "control_coefficients": [
+   "_MxDCore"
+  ],
+  "control_descriptions": [
+   "_MxDCore"
+  ],
+  "control_surfaces": [
+   "_Framework",
+   "_MxDCore",
+   "ableton"
+  ],
+  "controls_other_clips": [
+   "Akai_Force_MPC",
+   "Launchkey_MK4",
+   "_Framework",
+   "_MxDCore",
+   "ableton"
+  ],
+  "copy_pad": [
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "count_in_duration": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "create_audio_clip": [
+   "_MxDCore"
+  ],
+  "create_audio_track": [
+   "Push",
+   "Push2",
+   "_MxDCore"
+  ],
+  "create_automation_envelope": [
+   "Move",
+   "pushbase"
+  ],
+  "create_clip": [
+   "APC64",
+   "Move",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "novation"
+  ],
+  "create_midi_clip": [
+   "_MxDCore"
+  ],
+  "create_midi_track": [
+   "Push",
+   "Push2",
+   "_MxDCore"
+  ],
+  "create_return_track": [
+   "Push",
+   "Push2",
+   "_MxDCore"
+  ],
+  "create_scene": [
+   "Akai_Force_MPC",
+   "Blackstar_Live_Logic",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "novation"
+  ],
+  "create_take_lane": [
+   "_MxDCore"
+  ],
+  "crop": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "crossfade_assign": [
+   "APC40_MkII",
+   "Akai_Force_MPC",
+   "LV2_LX2_LC2_LD2",
+   "_Framework",
+   "_MxDCore",
+   "ableton"
+  ],
+  "crossfader": [
+   "Akai_Force_MPC",
+   "LV2_LX2_LC2_LD2",
+   "_Framework",
+   "_MxDCore",
+   "ableton"
+  ],
+  "cue_points": [
+   "Launchkey_MK4",
+   "_Axiom",
+   "_MxDCore"
+  ],
+  "cue_volume": [
+   "LV2_LX2_LC2_LD2",
+   "Push",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "current_dialog_button_count": [
+   "_MxDCore"
+  ],
+  "current_dialog_message": [
+   "_MxDCore"
+  ],
+  "current_input_routing": [
+   "_MxDCore"
+  ],
+  "current_input_sub_routing": [
+   "_MxDCore"
+  ],
+  "current_monitoring_state": [
+   "LV2_LX2_LC2_LD2",
+   "MiniLab_3",
+   "Push2",
+   "SL_MkIII",
+   "_MxDCore"
+  ],
+  "current_output_routing": [
+   "_MxDCore"
+  ],
+  "current_output_sub_routing": [
+   "_MxDCore"
+  ],
+  "current_project": [
+   "Push",
+   "Push2"
+  ],
+  "current_song_time": [
+   "Akai_Force_MPC",
+   "Axiom_DirectLink",
+   "Blackstar_Live_Logic",
+   "FANTOM",
+   "Launchkey_MK4",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Move",
+   "Novation_Impulse",
+   "OpenLabs",
+   "Roland_FA",
+   "Tranzport",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "novation"
+  ],
+  "default_external_routing_channel_is_none": [
+   "_MxDCore"
+  ],
+  "default_value": [
+   "LV2_LX2_LC2_LD2",
+   "Launchpad",
+   "Launchpad_MK2",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "delay_in_ms": [
+   "Axiom_49_61_Classic",
+   "Axiom_AIR_25_49_61",
+   "LV2_LX2_LC2_LD2",
+   "MackieControl",
+   "MackieControl_Classic",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "SL_MkIII",
+   "_Axiom",
+   "_Framework",
+   "ableton"
+  ],
+  "delete_all_chains": [
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "delete_clip": [
+   "Blackstar_Live_Logic",
+   "Launchpad_Pro",
+   "Launchpad_Pro_MK3",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "delete_device": [
+   "Push",
+   "Push2",
+   "_MxDCore"
+  ],
+  "delete_return_track": [
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "delete_scene": [
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "delete_selected_variation": [
+   "_MxDCore"
+  ],
+  "delete_track": [
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "deselect_all_notes": [
+   "APC64",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "detail_clip": [
+   "APC64",
+   "LV2_LX2_LC2_LD2",
+   "Launchkey_MK3",
+   "Launchpad_Pro",
+   "Push2",
+   "_Framework",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "device_insert_mode": [
+   "Push2",
+   "_MxDCore",
+   "pushbase"
+  ],
+  "devices": [
+   "Axiom_AIR_25_49_61",
+   "Komplete_Kontrol_S_Mk3",
+   "LV2_LX2_LC2_LD2",
+   "Launchpad_Pro",
+   "MackieControl",
+   "MackieControl_Classic",
+   "MiniLab_3",
+   "Osmose",
+   "Push",
+   "Push2",
+   "SL_MkIII",
+   "VCM600",
+   "_Framework",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "devices_has_listener": [
+   "MackieControl",
+   "MackieControl_Classic"
+  ],
+  "disconnect": [
+   "APC20",
+   "APC64",
+   "AxiomPro",
+   "Axiom_25_Classic",
+   "Axiom_49_61_Classic",
+   "Axiom_AIR_25_49_61",
+   "Axiom_AIR_Mini32",
+   "Axiom_DirectLink",
+   "Blackstar_Live_Logic",
+   "FireOne",
+   "Keystage",
+   "LV2_LX2_LC2_LD2",
+   "Launch_Control",
+   "Launchkey",
+   "Launchkey_MK2",
+   "Launchkey_MK3",
+   "Launchkey_Mini_MK3",
+   "Launchpad",
+   "Launchpad_MK2",
+   "Launchpad_Pro",
+   "Launchpad_Pro_MK3",
+   "MPK_mini_IV",
+   "MackieControl",
+   "MackieControlXT",
+   "MackieControl_Classic",
+   "Move",
+   "Novation_Impulse",
+   "OpenLabs",
+   "Oxygen_3rd_Gen",
+   "ProjectMixIO",
+   "Push",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "SL_MkIII",
+   "Tranzport",
+   "VCM600",
+   "_APC",
+   "_Axiom",
+   "_Framework",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "_UserScript",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "display_name": [
+   "APC64",
+   "KeyLab_Essential_mk3",
+   "KeyLab_mk3",
+   "Komplete_Kontrol_S_Mk3",
+   "Launch_Control_3",
+   "Launch_Control_XL_3",
+   "Launchkey_MK4",
+   "MackieControl",
+   "MackieControl_Classic",
+   "MiniLab_3",
+   "Move",
+   "Push2",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "display_value": [
+   "Push2",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "double_length": [
+   "_MxDCore"
+  ],
+  "double_speed": [
+   "_MxDCore"
+  ],
+  "draw_mode": [
+   "MackieControl",
+   "MackieControl_Classic",
+   "_MxDCore"
+  ],
+  "drum_pads": [
+   "APC_mini_mk2",
+   "FANTOM",
+   "Launchkey_MK3",
+   "Launchkey_MK4",
+   "Launchkey_Mini_MK3",
+   "Launchpad_Pro",
+   "Launchpad_Pro_MK3",
+   "Launchpad_X",
+   "Push",
+   "Push2",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "drum_pads_scroll_position": [
+   "Launchpad_Pro",
+   "_Framework",
+   "_MxDCore",
+   "ableton"
+  ],
+  "drums": [
+   "Push",
+   "Push2",
+   "pushbase"
+  ],
+  "duplicate_clip_slot": [
+   "Launchpad_Pro",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "duplicate_clip_to": [
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "duplicate_clip_to_arrangement": [
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "duplicate_loop": [
+   "APC64",
+   "Launchkey_MK4",
+   "Launchpad_Pro",
+   "SL_MkIII",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "duplicate_notes_by_id": [
+   "_MxDCore"
+  ],
+  "duplicate_region": [
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "duplicate_scene": [
+   "Launchpad_Pro",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "duplicate_track": [
+   "Push",
+   "Push2",
+   "_MxDCore",
+   "ableton"
+  ],
+  "duration": [
+   "Launchkey_MK4",
+   "Move",
+   "Push2",
+   "_Framework",
+   "ableton",
+   "pushbase"
+  ],
+  "edit_mode": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "enable_receive_midi": [
+   "_MxDCore"
+  ],
+  "enabled": [
+   "APC64",
+   "ATOMSQ",
+   "KeyLab_Essential",
+   "KeyLab_Essential_mk3",
+   "Komplete_Kontrol_S_Mk3",
+   "Launch_Control_XL",
+   "Launch_Control_XL_3",
+   "Launchkey_MK3",
+   "Launchkey_MK4",
+   "Launchpad_Pro",
+   "Launchpad_Pro_MK3",
+   "Move",
+   "Push",
+   "Push2",
+   "Roland_FA",
+   "SL_MkIII",
+   "_Framework",
+   "_Komplete_Kontrol",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "end_gesture": [
+   "_Framework",
+   "ableton",
+   "pushbase"
+  ],
+  "end_marker": [
+   "Push2",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "end_time": [
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "end_undo_step": [
+   "SL_MkIII",
+   "_Framework",
+   "ableton",
+   "pushbase"
+  ],
+  "env_listen": [
+   "_MxDCore"
+  ],
+  "exclusive_arm": [
+   "AxiomPro",
+   "Axiom_49_61_Classic",
+   "Axiom_DirectLink",
+   "Blackstar_Live_Logic",
+   "Launchkey",
+   "Launchpad_Pro",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Move",
+   "Novation_Impulse",
+   "Oxygen_3rd_Gen",
+   "Push",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "Tranzport",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "iRig_Keys_IO",
+   "pushbase"
+  ],
+  "exclusive_solo": [
+   "Komplete_Kontrol_S_Mk2",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Push2",
+   "Tranzport",
+   "_Framework",
+   "_MxDCore",
+   "ableton"
+  ],
+  "export_to_clip_slot": [
+   "_MxDCore"
+  ],
+  "extend": [
+   "APC64",
+   "FANTOM",
+   "Komplete_Kontrol_S_Mk3",
+   "MiniLab_3",
+   "Move",
+   "Osmose",
+   "Push2",
+   "SL_MkIII",
+   "_UserScript",
+   "ableton",
+   "novation"
+  ],
+  "fetch_received_midi_messages": [
+   "_MxDCore"
+  ],
+  "fetch_received_values": [
+   "_MxDCore"
+  ],
+  "file_path": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "filter_routing": [
+   "_MxDCore",
+   "ableton"
+  ],
+  "filter_type": [
+   "LV2_LX2_LC2_LD2",
+   "Move",
+   "Push",
+   "Push2",
+   "_Generic",
+   "ableton",
+   "pushbase"
+  ],
+  "find_device_position": [
+   "_MxDCore"
+  ],
+  "fire": [
+   "APC40",
+   "APC64",
+   "ATOMSQ",
+   "Blackstar_Live_Logic",
+   "KeyLab_mk3",
+   "Komplete_Kontrol_S_Mk3",
+   "LV2_LX2_LC2_LD2",
+   "Launchpad_Pro",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Osmose",
+   "Oxygen_Pro",
+   "Tranzport",
+   "_Axiom",
+   "_Framework",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "fire_as_selected": [
+   "LV2_LX2_LC2_LD2",
+   "MackieControl",
+   "MackieControl_Classic",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "Tranzport",
+   "_Axiom",
+   "_MxDCore"
+  ],
+  "fired_slot_index": [
+   "AIRA_MX_1",
+   "Blackstar_Live_Logic",
+   "Launchpad",
+   "Launchpad_MK2",
+   "Launchpad_Pro",
+   "Push2",
+   "SL_MkIII",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "focus_view": [
+   "MackieControl",
+   "MackieControl_Classic",
+   "_Framework",
+   "_MxDCore",
+   "ableton"
+  ],
+  "focused_document_view": [
+   "KeyLab_Essential",
+   "KeyLab_mkII",
+   "Komplete_Kontrol_S_Mk3",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "fold_state": [
+   "Akai_Force_MPC",
+   "Blackstar_Live_Logic",
+   "Push",
+   "Push2",
+   "_APC",
+   "_MxDCore"
+  ],
+  "follow_song": [
+   "Akai_Force_MPC",
+   "MackieControl",
+   "MackieControl_Classic",
+   "_MxDCore"
+  ],
+  "force_link_beat_time": [
+   "_MxDCore"
+  ],
+  "frequency": [
+   "LV2_LX2_LC2_LD2",
+   "Move",
+   "Push",
+   "SL_MkIII",
+   "VCM600",
+   "_Generic",
+   "_MxDCore",
+   "ableton"
+  ],
+  "frequency_dial_mode": [
+   "Push2",
+   "_MxDCore",
+   "ableton"
+  ],
+  "frequency_dial_mode_list": [
+   "Push2",
+   "ableton"
+  ],
+  "gain": [
+   "Move",
+   "Push",
+   "Push2",
+   "SL_MkIII",
+   "_Generic",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "gain_display_string": [
+   "Move",
+   "Push2",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "get_all_notes_extended": [
+   "_MxDCore"
+  ],
+  "get_bank_count": [
+   "_Generic",
+   "_MxDCore",
+   "ableton"
+  ],
+  "get_bank_name": [
+   "_Generic",
+   "_MxDCore",
+   "ableton"
+  ],
+  "get_bank_parameters": [
+   "_Generic",
+   "_MxDCore",
+   "ableton"
+  ],
+  "get_beats_loop_length": [
+   "Akai_Force_MPC",
+   "Launchkey_MK4",
+   "Tranzport",
+   "_MxDCore"
+  ],
+  "get_beats_loop_start": [
+   "Akai_Force_MPC",
+   "Launchkey_MK4",
+   "Tranzport",
+   "_MxDCore"
+  ],
+  "get_bugfix_version": [
+   "Push",
+   "_APC",
+   "_MxDCore"
+  ],
+  "get_current_beats_song_time": [
+   "Akai_Force_MPC",
+   "Blackstar_Live_Logic",
+   "FANTOM",
+   "Launchkey_MK4",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Move",
+   "Tranzport",
+   "_MxDCore"
+  ],
+  "get_current_smpte_song_time": [
+   "MackieControl",
+   "MackieControl_Classic",
+   "MiniLab_3",
+   "_MxDCore"
+  ],
+  "get_data": [
+   "Move",
+   "pushbase"
+  ],
+  "get_document": [
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "get_major_version": [
+   "MiniLab_3",
+   "Push",
+   "_APC",
+   "_MxDCore",
+   "ableton"
+  ],
+  "get_minor_version": [
+   "Push",
+   "_APC",
+   "_MxDCore"
+  ],
+  "get_modulation_target_parameter_name": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "get_modulation_value": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "get_notes": [
+   "Move",
+   "_MxDCore",
+   "ableton"
+  ],
+  "get_notes_by_id": [
+   "_MxDCore"
+  ],
+  "get_notes_extended": [
+   "Move",
+   "Push2",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "get_parameter_names": [
+   "Komplete_Kontrol_S_Mk3",
+   "_Komplete_Kontrol"
+  ],
+  "get_selected_notes": [
+   "_MxDCore"
+  ],
+  "get_selected_notes_extended": [
+   "_MxDCore"
+  ],
+  "get_value_item_icons": [
+   "Push2"
+  ],
+  "get_version_string": [
+   "_MxDCore"
+  ],
+  "global_mode": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "grab_control": [
+   "_MxDCore"
+  ],
+  "grid_is_triplet": [
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "grid_quantization": [
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "groove": [
+   "LV2_LX2_LC2_LD2",
+   "Push",
+   "SL_MkIII",
+   "_Generic",
+   "_MxDCore",
+   "ableton"
+  ],
+  "groove_amount": [
+   "Move",
+   "_MxDCore"
+  ],
+  "groove_pool": [
+   "Move",
+   "_MxDCore"
+  ],
+  "grooves": [
+   "Move",
+   "_MxDCore"
+  ],
+  "group_track": [
+   "Akai_Force_MPC",
+   "Blackstar_Live_Logic",
+   "Push2",
+   "_MxDCore"
+  ],
+  "guess_playback_length": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "half_length": [
+   "_MxDCore"
+  ],
+  "half_speed": [
+   "_MxDCore"
+  ],
+  "has_audio_input": [
+   "Launchpad_Pro",
+   "Move",
+   "Push2",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "has_audio_output": [
+   "Akai_Force_MPC",
+   "FANTOM",
+   "Komplete_Kontrol_S_Mk2",
+   "Komplete_Kontrol_S_Mk3",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Tranzport",
+   "_MxDCore",
+   "pushbase"
+  ],
+  "has_audio_output_has_listener": [
+   "MackieControl",
+   "MackieControl_Classic"
+  ],
+  "has_clip": [
+   "Akai_Force_MPC",
+   "AxiomPro",
+   "Axiom_DirectLink",
+   "Blackstar_Live_Logic",
+   "KeyLab_Essential",
+   "LV2_LX2_LC2_LD2",
+   "Launchkey",
+   "Launchkey_MK4",
+   "Launchpad_Pro",
+   "Launchpad_Pro_MK3",
+   "MiniLab_mkII",
+   "Novation_Impulse",
+   "Oxygen_3rd_Gen",
+   "Push2",
+   "_APC",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "has_clip_has_listener": [
+   "LV2_LX2_LC2_LD2"
+  ],
+  "has_drum_pads": [
+   "_MxDCore"
+  ],
+  "has_envelopes": [
+   "_Framework",
+   "_MxDCore",
+   "ableton"
+  ],
+  "has_groove": [
+   "_MxDCore"
+  ],
+  "has_macro_mappings": [
+   "_Framework",
+   "_MxDCore",
+   "ableton"
+  ],
+  "has_midi_input": [
+   "APC64",
+   "Akai_Force_MPC",
+   "AxiomPro",
+   "Axiom_DirectLink",
+   "BLOCKS",
+   "KeyLab_mk3",
+   "Launchkey",
+   "Launchkey_MK4",
+   "Launchpad_Pro",
+   "MiniLab_3",
+   "Move",
+   "Novation_Impulse",
+   "Oxygen_3rd_Gen",
+   "Push2",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "has_midi_output": [
+   "_MxDCore"
+  ],
+  "has_option": [
+   "Push2",
+   "_UserScript"
+  ],
+  "has_stop_button": [
+   "Akai_Force_MPC",
+   "MackieControl",
+   "MackieControl_Classic",
+   "_Framework",
+   "_MxDCore",
+   "ableton"
+  ],
+  "hide_envelope": [
+   "Move",
+   "_MxDCore",
+   "pushbase"
+  ],
+  "hide_view": [
+   "LV2_LX2_LC2_LD2",
+   "MackieControl",
+   "MackieControl_Classic",
+   "VCM600",
+   "_APC",
+   "_MxDCore",
+   "ableton"
+  ],
+  "highest_note": [
+   "_MxDCore"
+  ],
+  "highlighted_clip_slot": [
+   "APC40",
+   "ATOMSQ",
+   "Akai_Force_MPC",
+   "Launchpad_Pro",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Osmose",
+   "Push2",
+   "Tranzport",
+   "_APC",
+   "_Framework",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "hotswap_target": [
+   "Push",
+   "Push2",
+   "pushbase"
+  ],
+  "id": [
+   "Push2",
+   "_Framework",
+   "_MxDCore",
+   "ableton"
+  ],
+  "implicit_arm": [
+   "Komplete_Kontrol_S_Mk2",
+   "Push",
+   "SL_MkIII",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "in_note": [
+   "_MxDCore"
+  ],
+  "index_in_octave": [
+   "_MxDCore",
+   "pushbase"
+  ],
+  "input_meter_left": [
+   "_MxDCore"
+  ],
+  "input_meter_level": [
+   "MackieControl",
+   "MackieControl_Classic",
+   "_MxDCore"
+  ],
+  "input_meter_right": [
+   "_MxDCore"
+  ],
+  "input_routing_channel": [
+   "MackieControl",
+   "MackieControl_Classic",
+   "Push2",
+   "_MxDCore"
+  ],
+  "input_routing_type": [
+   "Blackstar_Live_Logic",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Push2",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "input_routings": [
+   "_MxDCore"
+  ],
+  "input_sub_routings": [
+   "_MxDCore"
+  ],
+  "insert_chain": [
+   "_MxDCore"
+  ],
+  "insert_device": [
+   "_MxDCore"
+  ],
+  "insert_slice": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "insert_step": [
+   "Move",
+   "pushbase"
+  ],
+  "instruments": [
+   "Push",
+   "Push2"
+  ],
+  "ir_attack_time": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "ir_category_index": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "ir_category_list": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "ir_decay_time": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "ir_file_index": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "ir_file_list": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "ir_size_factor": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "ir_time_shaping_on": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "is_ableton_link_enabled": [
+   "_MxDCore"
+  ],
+  "is_ableton_link_start_stop_sync_enabled": [
+   "_MxDCore"
+  ],
+  "is_active": [
+   "Push2",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "is_arrangement_clip": [
+   "Move",
+   "Push2",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "is_audio_clip": [
+   "LV2_LX2_LC2_LD2",
+   "Move",
+   "Push2",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "is_auto_colored": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "is_collapsed": [
+   "MackieControl",
+   "MackieControl_Classic",
+   "Push2",
+   "_MxDCore",
+   "ableton"
+  ],
+  "is_counting_in": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "is_cue_point_selected": [
+   "Launchkey_MK4",
+   "_MxDCore"
+  ],
+  "is_device": [
+   "Push",
+   "Push2"
+  ],
+  "is_editor_open": [
+   "_MxDCore",
+   "ableton"
+  ],
+  "is_empty": [
+   "_Framework",
+   "_MxDCore",
+   "ableton"
+  ],
+  "is_enabled": [
+   "AIRA_MX_1",
+   "APC20",
+   "APC40",
+   "APC40_MkII",
+   "APC64",
+   "Akai_Force_MPC",
+   "AxiomPro",
+   "Axiom_AIR_25_49_61",
+   "Axiom_AIR_Mini32",
+   "Axiom_DirectLink",
+   "KeyLab_Essential",
+   "Komplete_Kontrol_S_Mk2",
+   "Launch_Control",
+   "Launchkey",
+   "Launchkey_MK2",
+   "Launchkey_MK3",
+   "Launchkey_MK4",
+   "Launchpad",
+   "Launchpad_MK2",
+   "Launchpad_Pro",
+   "Launchpad_Pro_MK3",
+   "Launchpad_X",
+   "MackieControl",
+   "MackieControl_Classic",
+   "MiniLab_mkII",
+   "Move",
+   "Novation_Impulse",
+   "OpenLabs",
+   "Oxygen_3rd_Gen",
+   "Push",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "SL_MkIII",
+   "VCM600",
+   "_APC",
+   "_Framework",
+   "_Generic",
+   "_MxDCore",
+   "_UserScript",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "is_foldable": [
+   "Akai_Force_MPC",
+   "Blackstar_Live_Logic",
+   "Launchpad_Pro",
+   "Push",
+   "Push2",
+   "_APC",
+   "_MxDCore",
+   "pushbase"
+  ],
+  "is_folder": [
+   "Push"
+  ],
+  "is_frozen": [
+   "BLOCKS",
+   "Launchpad_Pro",
+   "MiniLab_3",
+   "Push2",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "is_group_slot": [
+   "APC64",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "is_grouped": [
+   "Blackstar_Live_Logic",
+   "Push2",
+   "_MxDCore"
+  ],
+  "is_loadable": [
+   "Push",
+   "Push2"
+  ],
+  "is_midi_clip": [
+   "Launchpad_Pro",
+   "Launchpad_Pro_MK3",
+   "Push2",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "is_overdubbing": [
+   "Push2",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "is_parameter_modulatable": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "is_part_of_selection": [
+   "Komplete_Kontrol_S_Mk2",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "iRig_Keys_IO"
+  ],
+  "is_playing": [
+   "Akai_Force_MPC",
+   "AxiomPro",
+   "Axiom_DirectLink",
+   "Blackstar_Live_Logic",
+   "FireOne",
+   "KeyLab_Essential",
+   "LV2_LX2_LC2_LD2",
+   "Launchkey",
+   "Launchkey_MK3",
+   "Launchkey_MK4",
+   "Launchpad_Pro",
+   "MackieControl",
+   "MackieControl_Classic",
+   "MiniLab_3",
+   "MiniLab_mkII",
+   "Move",
+   "Novation_Impulse",
+   "Oxygen_3rd_Gen",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "SL_MkIII",
+   "Tranzport",
+   "_Axiom",
+   "_Framework",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "is_quantized": [
+   "APC64",
+   "Akai_Force_MPC",
+   "Komplete_Kontrol_S_Mk3",
+   "LV2_LX2_LC2_LD2",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "_APC",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "is_recording": [
+   "Akai_Force_MPC",
+   "AxiomPro",
+   "Axiom_DirectLink",
+   "Blackstar_Live_Logic",
+   "KeyLab_Essential",
+   "Launchkey",
+   "MiniLab_mkII",
+   "Novation_Impulse",
+   "Oxygen_3rd_Gen",
+   "Push2",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "is_selected": [
+   "Push",
+   "Push2",
+   "pushbase"
+  ],
+  "is_showing_chain_devices": [
+   "Komplete_Kontrol_S_Mk3",
+   "Push2",
+   "_MxDCore",
+   "ableton"
+  ],
+  "is_showing_chains": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "is_triggered": [
+   "Akai_Force_MPC",
+   "KeyLab_Essential",
+   "KeyLab_mk3",
+   "LV2_LX2_LC2_LD2",
+   "MackieControl",
+   "MackieControl_Classic",
+   "MiniLab_mkII",
+   "Push2",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "is_using_compare_preset_b": [
+   "_MxDCore"
+  ],
+  "is_view_visible": [
+   "AxiomPro",
+   "Axiom_AIR_25_49_61",
+   "Axiom_AIR_Mini32",
+   "Axiom_DirectLink",
+   "FireOne",
+   "KeyLab",
+   "KeyLab_mkII",
+   "LV2_LX2_LC2_LD2",
+   "Launchkey",
+   "Launchkey_MK2",
+   "Launchkey_MK3",
+   "Launchkey_Mini_MK3",
+   "Launchpad_Pro",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Novation_Impulse",
+   "Oxygen_3rd_Gen",
+   "Oxygen_Pro",
+   "Roland_A_PRO",
+   "Tranzport",
+   "VCM600",
+   "_APC",
+   "_Axiom",
+   "_Framework",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "is_visible": [
+   "_Framework",
+   "_MxDCore",
+   "ableton"
+  ],
+  "iter_children": [
+   "Push2"
+  ],
+  "jump": [
+   "_Axiom",
+   "_MxDCore"
+  ],
+  "jump_by": [
+   "Akai_Force_MPC",
+   "FireOne",
+   "MackieControl",
+   "MackieControl_Classic",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "Tranzport",
+   "_Axiom",
+   "_MxDCore"
+  ],
+  "jump_in_running_session_clip": [
+   "_MxDCore"
+  ],
+  "jump_to_next_cue": [
+   "KeyPad",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Tranzport",
+   "_MxDCore",
+   "ableton"
+  ],
+  "jump_to_prev_cue": [
+   "KeyPad",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Tranzport",
+   "_MxDCore",
+   "ableton"
+  ],
+  "last_event_time": [
+   "Axiom_DirectLink",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Novation_Impulse",
+   "Tranzport",
+   "_MxDCore"
+  ],
+  "latency_in_ms": [
+   "_MxDCore"
+  ],
+  "latency_in_samples": [
+   "_MxDCore"
+  ],
+  "launch_mode": [
+   "_MxDCore"
+  ],
+  "launch_quantization": [
+   "_MxDCore"
+  ],
+  "layout": [
+   "Push2"
+  ],
+  "left_split_stereo": [
+   "Push2",
+   "_MxDCore",
+   "pushbase"
+  ],
+  "legato": [
+   "_MxDCore"
+  ],
+  "length": [
+   "Akai_Force_MPC",
+   "LV2_LX2_LC2_LD2",
+   "Move",
+   "Push2",
+   "_Generic",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "load_item": [
+   "Push",
+   "Push2"
+  ],
+  "loop": [
+   "Launch_Control_XL_3",
+   "MackieControl",
+   "MackieControl_Classic",
+   "MiniLab_3",
+   "Push",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "Tranzport",
+   "_Axiom",
+   "_Framework",
+   "_Generic",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "loop_end": [
+   "Blackstar_Live_Logic",
+   "LV2_LX2_LC2_LD2",
+   "Launchpad_Pro",
+   "Move",
+   "Push2",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "loop_length": [
+   "Akai_Force_MPC",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Move",
+   "Push2",
+   "Tranzport",
+   "_Generic",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "loop_start": [
+   "Akai_Force_MPC",
+   "Blackstar_Live_Logic",
+   "LV2_LX2_LC2_LD2",
+   "Launchpad_Pro",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Move",
+   "Push2",
+   "Tranzport",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "looping": [
+   "Akai_Force_MPC",
+   "Blackstar_Live_Logic",
+   "Move",
+   "Push2",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "lowest_note": [
+   "_MxDCore",
+   "pushbase"
+  ],
+  "macros_mapped": [
+   "APC64",
+   "Push",
+   "Push2",
+   "ableton"
+  ],
+  "master_track": [
+   "Akai_Force_MPC",
+   "AxiomPro",
+   "Axiom_49_61_Classic",
+   "Axiom_AIR_25_49_61",
+   "Axiom_DirectLink",
+   "KeyLab",
+   "KeyLab_mk3",
+   "Komplete_Kontrol_S_Mk2",
+   "Komplete_Kontrol_S_Mk3",
+   "LV2_LX2_LC2_LD2",
+   "Launchpad_Pro",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Move",
+   "Novation_Impulse",
+   "Osmose",
+   "Push",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "SL_MkIII",
+   "Tranzport",
+   "_Arturia",
+   "_Framework",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "max": [
+   "APC64",
+   "Akai_Force_MPC",
+   "Axiom_AIR_25_49_61",
+   "Axiom_DirectLink",
+   "KeyLab_Essential",
+   "Komplete_Kontrol_S_Mk3",
+   "LV2_LX2_LC2_LD2",
+   "Launch_Control_XL",
+   "Launchpad",
+   "Launchpad_MK2",
+   "Launchpad_Pro",
+   "MIDI_Mix",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Move",
+   "Novation_Impulse",
+   "Push",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "Roland_A_PRO",
+   "SL_MkIII",
+   "Tranzport",
+   "_APC",
+   "_Framework",
+   "_Generic",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "_UserScript",
+   "ableton",
+   "pushbase"
+  ],
+  "max_for_live": [
+   "Push",
+   "Push2"
+  ],
+  "metronome": [
+   "APC64",
+   "Akai_Force_MPC",
+   "Launchpad_Pro",
+   "Move",
+   "SL_MkIII",
+   "_Framework",
+   "_Generic",
+   "_MxDCore",
+   "ableton"
+  ],
+  "midi_effects": [
+   "Push",
+   "Push2"
+  ],
+  "midi_gate": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "midi_gate_list": [
+   "Push2"
+  ],
+  "midi_inputs": [
+   "_MxDCore"
+  ],
+  "midi_outputs": [
+   "_MxDCore"
+  ],
+  "midi_recording_quantization": [
+   "APC40",
+   "Launchkey_MK4",
+   "Launchpad_Pro",
+   "Move",
+   "SL_MkIII",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "min": [
+   "APC64",
+   "Akai_Force_MPC",
+   "AxiomPro",
+   "Axiom_AIR_25_49_61",
+   "KeyLab_Essential",
+   "Komplete_Kontrol_S_Mk3",
+   "LV2_LX2_LC2_LD2",
+   "Launch_Control",
+   "Launch_Control_XL",
+   "Launchpad",
+   "Launchpad_MK2",
+   "Launchpad_Pro",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Move",
+   "Novation_Impulse",
+   "Push",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "SL_MkIII",
+   "Tranzport",
+   "_APC",
+   "_Framework",
+   "_MxDCore",
+   "_UserScript",
+   "ableton",
+   "pushbase"
+  ],
+  "mixer_device": [
+   "APC40_MkII",
+   "Akai_Force_MPC",
+   "Axiom_49_61_Classic",
+   "FANTOM",
+   "KeyLab_Essential",
+   "Komplete_Kontrol_S_Mk3",
+   "LV2_LX2_LC2_LD2",
+   "Launch_Control",
+   "Launchkey_MK3",
+   "Launchpad",
+   "Launchpad_MK2",
+   "Launchpad_X",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Move",
+   "Osmose",
+   "Push",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "SL_MkIII",
+   "Tranzport",
+   "_Axiom",
+   "_Framework",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "mod_mapping_device": [
+   "_MxDCore"
+  ],
+  "mod_mapping_parameter": [
+   "_MxDCore"
+  ],
+  "mod_matrix_filter_source_1_index": [
+   "Push2",
+   "_MxDCore",
+   "ableton"
+  ],
+  "mod_matrix_filter_source_1_list": [
+   "Push2",
+   "_MxDCore",
+   "ableton"
+  ],
+  "mod_matrix_filter_source_2_index": [
+   "Push2",
+   "_MxDCore",
+   "ableton"
+  ],
+  "mod_matrix_filter_source_2_list": [
+   "Push2",
+   "_MxDCore",
+   "ableton"
+  ],
+  "mod_matrix_lfo_source_index": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "mod_matrix_lfo_source_list": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "mod_matrix_pitch_source_1_index": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "mod_matrix_pitch_source_1_list": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "mod_matrix_pitch_source_2_index": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "mod_matrix_pitch_source_2_list": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "mod_matrix_shape_source_index": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "mod_matrix_shape_source_list": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "mod_matrix_source_1_index": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "mod_matrix_source_1_list": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "mod_matrix_source_2_index": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "mod_matrix_source_2_list": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "mod_matrix_source_3_index": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "mod_matrix_source_3_list": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "mod_matrix_target_1_index": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "mod_matrix_target_1_list": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "mod_matrix_target_2_index": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "mod_matrix_target_2_list": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "mod_matrix_target_3_index": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "mod_matrix_target_3_list": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "mod_mode": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "mod_mode_list": [
+   "Push2"
+  ],
+  "mono_poly": [
+   "Push2",
+   "_MxDCore",
+   "ableton"
+  ],
+  "mono_poly_list": [
+   "Push2"
+  ],
+  "move_device": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "move_playing_pos": [
+   "_MxDCore"
+  ],
+  "move_slice": [
+   "_MxDCore",
+   "ableton"
+  ],
+  "move_warp_marker": [
+   "_MxDCore"
+  ],
+  "multi_sample_mode": [
+   "Push2",
+   "_MxDCore",
+   "ableton"
+  ],
+  "mute": [
+   "APC_Key_25",
+   "Akai_Force_MPC",
+   "AxiomPro",
+   "Axiom_49_61_Classic",
+   "Axiom_AIR_25_49_61",
+   "FireOne",
+   "KeyLab_mk3",
+   "Komplete_Kontrol_S_Mk2",
+   "Komplete_Kontrol_S_Mk3",
+   "LV2_LX2_LC2_LD2",
+   "Launch_Control_XL",
+   "Launchkey_MK3",
+   "Launchkey_Mini_MK3",
+   "Launchpad",
+   "Launchpad_MK2",
+   "Launchpad_Mini_MK3",
+   "Launchpad_Pro",
+   "Launchpad_Pro_MK3",
+   "Launchpad_X",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Move",
+   "Oxygen_Pro",
+   "Push",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "Tranzport",
+   "_Framework",
+   "_Generic",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "muted": [
+   "Komplete_Kontrol_S_Mk3",
+   "Move",
+   "Push2",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "muted_via_solo": [
+   "Akai_Force_MPC",
+   "Komplete_Kontrol_S_Mk3",
+   "Move",
+   "Push2",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton"
+  ],
+  "name": [
+   "AIRA_MX_1",
+   "APC20",
+   "APC40_MkII",
+   "APC64",
+   "APC_mini_mk2",
+   "Akai_Force_MPC",
+   "AxiomPro",
+   "Axiom_AIR_25_49_61",
+   "Axiom_DirectLink",
+   "Code_Series",
+   "FANTOM",
+   "KeyLab_mk3",
+   "KeyLab_mkII",
+   "KeyPad",
+   "Komplete_Kontrol_S_Mk3",
+   "LV2_LX2_LC2_LD2",
+   "Launch_Control",
+   "Launch_Control_3",
+   "Launch_Control_XL_3",
+   "Launchkey",
+   "Launchkey_MK3",
+   "Launchkey_MK4",
+   "Launchpad",
+   "Launchpad_Mini_MK3",
+   "Launchpad_Pro",
+   "Launchpad_Pro_MK3",
+   "MPK_mini_IV",
+   "MackieControl",
+   "MackieControl_Classic",
+   "MiniLab_3",
+   "Move",
+   "Novation_Impulse",
+   "Osmose",
+   "Oxygen_Pro",
+   "Push",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "SL_MkIII",
+   "Tranzport",
+   "_APC",
+   "_Axiom",
+   "_Framework",
+   "_Generic",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "name_has_listener": [
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "ableton"
+  ],
+  "note": [
+   "APC64",
+   "ATOM",
+   "BLOCKS",
+   "BeatStep",
+   "Launchpad_Pro",
+   "Launchpad_Pro_MK3",
+   "Launchpad_X",
+   "Move",
+   "Push2",
+   "_Arturia",
+   "_Framework",
+   "_Generic",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "note_id": [
+   "_MxDCore"
+  ],
+  "note_no": [
+   "Axiom_AIR_25_49_61",
+   "_Framework",
+   "ableton"
+  ],
+  "note_number_to_name": [
+   "pushbase"
+  ],
+  "note_pitch_bend_range": [
+   "ableton"
+  ],
+  "note_tunings": [
+   "_MxDCore"
+  ],
+  "nudge_down": [
+   "_Framework",
+   "_Generic",
+   "_MxDCore",
+   "ableton"
+  ],
+  "nudge_up": [
+   "_Framework",
+   "_Generic",
+   "_MxDCore",
+   "ableton"
+  ],
+  "number_of_notes_in_pseudo_octave": [
+   "pushbase"
+  ],
+  "number_of_push_apps_running": [
+   "Move",
+   "ableton"
+  ],
+  "octave": [
+   "Push",
+   "SL_MkIII",
+   "_Generic",
+   "_MxDCore",
+   "ableton"
+  ],
+  "open_dialog_count": [
+   "Move",
+   "_MxDCore",
+   "pushbase"
+  ],
+  "original_name": [
+   "LV2_LX2_LC2_LD2",
+   "Move",
+   "Push2",
+   "_Generic",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "oscillator_1_effect_mode": [
+   "_MxDCore",
+   "ableton"
+  ],
+  "oscillator_1_wavetable_category": [
+   "_MxDCore",
+   "ableton"
+  ],
+  "oscillator_1_wavetable_index": [
+   "_MxDCore",
+   "ableton"
+  ],
+  "oscillator_1_wavetables": [
+   "_MxDCore",
+   "ableton"
+  ],
+  "oscillator_2_effect_mode": [
+   "_MxDCore",
+   "ableton"
+  ],
+  "oscillator_2_wavetable_category": [
+   "_MxDCore",
+   "ableton"
+  ],
+  "oscillator_2_wavetable_index": [
+   "_MxDCore",
+   "ableton"
+  ],
+  "oscillator_2_wavetables": [
+   "_MxDCore",
+   "ableton"
+  ],
+  "oscillator_wavetable_categories": [
+   "_MxDCore",
+   "ableton"
+  ],
+  "out_note": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "output_meter_left": [
+   "Akai_Force_MPC",
+   "Komplete_Kontrol_S_Mk2",
+   "Komplete_Kontrol_S_Mk3",
+   "Move",
+   "_MxDCore"
+  ],
+  "output_meter_level": [
+   "MackieControl",
+   "MackieControl_Classic",
+   "_MxDCore"
+  ],
+  "output_meter_right": [
+   "Akai_Force_MPC",
+   "Komplete_Kontrol_S_Mk2",
+   "Komplete_Kontrol_S_Mk3",
+   "Move",
+   "_MxDCore"
+  ],
+  "output_routing_channel": [
+   "MackieControl",
+   "MackieControl_Classic",
+   "_MxDCore"
+  ],
+  "output_routing_type": [
+   "MackieControl",
+   "MackieControl_Classic",
+   "Push2",
+   "_MxDCore"
+  ],
+  "output_routings": [
+   "_MxDCore"
+  ],
+  "output_sub_routings": [
+   "_MxDCore"
+  ],
+  "overdub": [
+   "Launchpad_Pro",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "overdub_after_record": [
+   "_MxDCore"
+  ],
+  "oversample": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "packs": [
+   "Push",
+   "Push2"
+  ],
+  "pad_layout": [
+   "_MxDCore"
+  ],
+  "pad_layout_has_listener": [
+   "_MxDCore"
+  ],
+  "pad_slicing": [
+   "_Generic",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "panning": [
+   "Akai_Force_MPC",
+   "KeyLab_Essential",
+   "Komplete_Kontrol_S_Mk3",
+   "LV2_LX2_LC2_LD2",
+   "Launchkey_MK3",
+   "Launchpad",
+   "Launchpad_MK2",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Osmose",
+   "Push",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "SL_MkIII",
+   "Tranzport",
+   "_Axiom",
+   "_Framework",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "panning_mode": [
+   "FANTOM",
+   "Push",
+   "Push2",
+   "_MxDCore",
+   "pushbase"
+  ],
+  "parameter": [
+   "APC64",
+   "Akai_Force_MPC",
+   "KeyLab_mk3",
+   "Launch_Control_XL_3",
+   "Launchkey_MK4",
+   "Move",
+   "Push",
+   "Push2",
+   "SL_MkIII",
+   "_Framework",
+   "ableton",
+   "pushbase"
+  ],
+  "parameters": [
+   "APC64",
+   "Akai_Force_MPC",
+   "AxiomPro",
+   "KeyLab_Essential_mk3",
+   "LV2_LX2_LC2_LD2",
+   "MPK_mini_IV",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Move",
+   "OpenLabs",
+   "Push",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "SL_MkIII",
+   "_Axiom",
+   "_Framework",
+   "_Generic",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "peak_process_usage": [
+   "_MxDCore"
+  ],
+  "performance_impact": [
+   "_MxDCore"
+  ],
+  "pitch": [
+   "APC64",
+   "LV2_LX2_LC2_LD2",
+   "Move",
+   "Push",
+   "Push2",
+   "SL_MkIII",
+   "_Generic",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "pitch_bend_range": [
+   "Push2",
+   "_MxDCore",
+   "ableton"
+  ],
+  "pitch_coarse": [
+   "LV2_LX2_LC2_LD2",
+   "Move",
+   "Push2",
+   "_Generic",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "pitch_fine": [
+   "Move",
+   "Push2",
+   "_Generic",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "pitch_mode": [
+   "Push2",
+   "_Generic",
+   "_MxDCore",
+   "ableton"
+  ],
+  "pitch_mode_index": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "pitch_mode_list": [
+   "Push2",
+   "ableton"
+  ],
+  "play": [
+   "MiniLab_3",
+   "_Generic",
+   "_MxDCore",
+   "pushbase"
+  ],
+  "play_selection": [
+   "MackieControl",
+   "MackieControl_Classic",
+   "_MxDCore"
+  ],
+  "playback_mode": [
+   "Push2",
+   "_MxDCore",
+   "ableton"
+  ],
+  "playing_position": [
+   "Akai_Force_MPC",
+   "Blackstar_Live_Logic",
+   "Move",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "playing_position_enabled": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "playing_slot_index": [
+   "AIRA_MX_1",
+   "ATOMSQ",
+   "Akai_Force_MPC",
+   "AxiomPro",
+   "Axiom_DirectLink",
+   "Blackstar_Live_Logic",
+   "Launchkey",
+   "Launchpad",
+   "Launchpad_MK2",
+   "Launchpad_Pro",
+   "Move",
+   "Novation_Impulse",
+   "Oxygen_3rd_Gen",
+   "Push2",
+   "SL_MkIII",
+   "_APC",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "playing_status": [
+   "Push2",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "playing_status_has_listener": [
+   "LV2_LX2_LC2_LD2"
+  ],
+  "plugins": [
+   "Push",
+   "Push2"
+  ],
+  "poly_voices": [
+   "Push2",
+   "_MxDCore",
+   "ableton"
+  ],
+  "polyphony": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "position": [
+   "APC64",
+   "Launchpad_Pro",
+   "Launchpad_Pro_MK3",
+   "Move",
+   "Push2",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "presets": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "press_current_dialog_button": [
+   "_MxDCore",
+   "pushbase"
+  ],
+  "preview_item": [
+   "Push",
+   "Push2"
+  ],
+  "probability": [
+   "Push2",
+   "pushbase"
+  ],
+  "pseudo_octave_in_cents": [
+   "_MxDCore"
+  ],
+  "punch_in": [
+   "KeyLab_Essential",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Tranzport",
+   "_Framework",
+   "_Generic",
+   "_MxDCore",
+   "ableton"
+  ],
+  "punch_out": [
+   "KeyLab_Essential",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Tranzport",
+   "_Framework",
+   "_Generic",
+   "_MxDCore",
+   "ableton"
+  ],
+  "quantization_amount": [
+   "_MxDCore"
+  ],
+  "quantize": [
+   "APC64",
+   "Akai_Force_MPC",
+   "Launchkey_MK4",
+   "Launchpad_Pro",
+   "Launchpad_Pro_MK3",
+   "Move",
+   "SL_MkIII",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "quantize_pitch": [
+   "Launchpad_Pro",
+   "Move",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "ram_mode": [
+   "_MxDCore"
+  ],
+  "random_amount": [
+   "_MxDCore"
+  ],
+  "randomize_macros": [
+   "_MxDCore"
+  ],
+  "re_enable_automation": [
+   "Move",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "re_enable_automation_enabled": [
+   "_Framework",
+   "_MxDCore",
+   "ableton"
+  ],
+  "recall_last_used_variation": [
+   "_MxDCore"
+  ],
+  "recall_selected_variation": [
+   "_MxDCore"
+  ],
+  "record": [
+   "MiniLab_3",
+   "_Generic",
+   "_MxDCore"
+  ],
+  "record_length_index": [
+   "_MxDCore"
+  ],
+  "record_length_list": [
+   "_MxDCore"
+  ],
+  "record_mode": [
+   "Akai_Force_MPC",
+   "AxiomPro",
+   "Axiom_DirectLink",
+   "FireOne",
+   "Launchkey",
+   "MackieControl",
+   "MackieControl_Classic",
+   "MiniLab_3",
+   "Move",
+   "Novation_Impulse",
+   "Oxygen_3rd_Gen",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "SL_MkIII",
+   "Tranzport",
+   "_Axiom",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "redo": [
+   "Launchpad_Pro",
+   "MackieControl",
+   "MackieControl_Classic",
+   "OpenLabs",
+   "SL_MkIII",
+   "Tranzport",
+   "_MxDCore",
+   "ableton"
+  ],
+  "reference_pitch": [
+   "_MxDCore"
+  ],
+  "relation_to_hotswap_target": [
+   "Push2"
+  ],
+  "release_control": [
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "novation"
+  ],
+  "release_velocity": [
+   "LV2_LX2_LC2_LD2",
+   "_Generic",
+   "ableton"
+  ],
+  "remove_arm_listener": [
+   "LV2_LX2_LC2_LD2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "Tranzport"
+  ],
+  "remove_back_to_arranger_listener": [
+   "MackieControl",
+   "MackieControl_Classic"
+  ],
+  "remove_can_jump_to_next_cue_listener": [
+   "MackieControl",
+   "MackieControl_Classic"
+  ],
+  "remove_can_jump_to_prev_cue_listener": [
+   "MackieControl",
+   "MackieControl_Classic"
+  ],
+  "remove_control_values_arrived_listener": [
+   "_MxDCore"
+  ],
+  "remove_current_monitoring_state_listener": [
+   "LV2_LX2_LC2_LD2"
+  ],
+  "remove_detail_clip_listener": [
+   "LV2_LX2_LC2_LD2"
+  ],
+  "remove_devices_listener": [
+   "MackieControl",
+   "MackieControl_Classic",
+   "VCM600"
+  ],
+  "remove_draw_mode_listener": [
+   "MackieControl",
+   "MackieControl_Classic"
+  ],
+  "remove_follow_song_listener": [
+   "MackieControl",
+   "MackieControl_Classic"
+  ],
+  "remove_has_audio_output_listener": [
+   "MackieControl",
+   "MackieControl_Classic"
+  ],
+  "remove_has_clip_listener": [
+   "LV2_LX2_LC2_LD2"
+  ],
+  "remove_is_playing_listener": [
+   "FireOne",
+   "MackieControl",
+   "MackieControl_Classic",
+   "RemoteSL",
+   "RemoteSL_Classic"
+  ],
+  "remove_is_view_visible_listener": [
+   "AxiomPro",
+   "Axiom_AIR_25_49_61",
+   "Axiom_DirectLink",
+   "Launchkey",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Novation_Impulse",
+   "Oxygen_3rd_Gen",
+   "Tranzport",
+   "VCM600"
+  ],
+  "remove_loop_listener": [
+   "MackieControl",
+   "MackieControl_Classic",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "Tranzport"
+  ],
+  "remove_macro": [
+   "_MxDCore"
+  ],
+  "remove_midi_received_listener": [
+   "_MxDCore"
+  ],
+  "remove_mute_listener": [
+   "LV2_LX2_LC2_LD2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "Tranzport"
+  ],
+  "remove_name_listener": [
+   "MackieControl",
+   "MackieControl_Classic",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "Tranzport"
+  ],
+  "remove_notes": [
+   "_MxDCore",
+   "ableton"
+  ],
+  "remove_notes_by_id": [
+   "_MxDCore"
+  ],
+  "remove_notes_extended": [
+   "Launchpad_Pro",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "remove_pad_layout_listener": [
+   "_MxDCore"
+  ],
+  "remove_parameters_listener": [
+   "MackieControl",
+   "MackieControl_Classic",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "_Axiom"
+  ],
+  "remove_playing_status_listener": [
+   "LV2_LX2_LC2_LD2"
+  ],
+  "remove_punch_in_listener": [
+   "MackieControl",
+   "MackieControl_Classic"
+  ],
+  "remove_punch_out_listener": [
+   "MackieControl",
+   "MackieControl_Classic"
+  ],
+  "remove_record_mode_listener": [
+   "FireOne",
+   "MackieControl",
+   "MackieControl_Classic",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "Tranzport"
+  ],
+  "remove_selected_scene_listener": [
+   "Tranzport"
+  ],
+  "remove_selected_track_listener": [
+   "LV2_LX2_LC2_LD2",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Tranzport"
+  ],
+  "remove_slice": [
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "remove_solo_listener": [
+   "LV2_LX2_LC2_LD2",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Tranzport"
+  ],
+  "remove_tracks_listener": [
+   "LV2_LX2_LC2_LD2",
+   "Tranzport"
+  ],
+  "remove_value_listener": [
+   "APC20",
+   "AxiomPro",
+   "Axiom_AIR_25_49_61",
+   "Axiom_AIR_Mini32",
+   "Axiom_DirectLink",
+   "LV2_LX2_LC2_LD2",
+   "Launchkey",
+   "Launchpad",
+   "Novation_Impulse",
+   "OpenLabs",
+   "Oxygen_3rd_Gen",
+   "VCM600",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "remove_visible_tracks_listener": [
+   "Axiom_25_Classic",
+   "Axiom_49_61_Classic",
+   "FireOne",
+   "MackieControl",
+   "MackieControl_Classic",
+   "RemoteSL",
+   "RemoteSL_Classic"
+  ],
+  "remove_warp_marker": [
+   "_MxDCore"
+  ],
+  "replace_sample": [
+   "_MxDCore"
+  ],
+  "replace_selected_notes": [
+   "_MxDCore"
+  ],
+  "resend": [
+   "Push2"
+  ],
+  "reset_slices": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "restart": [
+   "APC64",
+   "Akai_Force_MPC",
+   "FANTOM",
+   "KeyLab_Essential",
+   "Komplete_Kontrol_S_Mk2",
+   "Komplete_Kontrol_S_Mk3",
+   "Launch_Control",
+   "Launch_Control_XL",
+   "Launchkey",
+   "Launchkey_MK2",
+   "Launchkey_MK3",
+   "Launchkey_MK4",
+   "Launchpad_X",
+   "MiniLab_3",
+   "Move",
+   "Push",
+   "Push2",
+   "_APC",
+   "_Arturia",
+   "_Framework",
+   "_Komplete_Kontrol",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "retrigger": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "return_chains": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "return_tracks": [
+   "AIRA_MX_1",
+   "Akai_Force_MPC",
+   "AxiomPro",
+   "Axiom_AIR_25_49_61",
+   "Axiom_AIR_Mini32",
+   "Axiom_DirectLink",
+   "FANTOM",
+   "KeyLab",
+   "Komplete_Kontrol_S_Mk2",
+   "LV2_LX2_LC2_LD2",
+   "Launch_Control_3",
+   "Launch_Control_XL_3",
+   "Launchkey",
+   "Launchkey_MK2",
+   "Launchkey_MK4",
+   "Launchpad",
+   "Launchpad_MK2",
+   "Launchpad_Pro",
+   "Launchpad_Pro_MK3",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Novation_Impulse",
+   "Oxygen_3rd_Gen",
+   "Push",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "SL_MkIII",
+   "Tranzport",
+   "_APC",
+   "_Arturia",
+   "_Framework",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "reverse": [
+   "Push2",
+   "_Generic",
+   "_MxDCore",
+   "ableton"
+  ],
+  "right_split_stereo": [
+   "Push2",
+   "_MxDCore",
+   "pushbase"
+  ],
+  "root_note": [
+   "Launchkey_MK4",
+   "Move",
+   "Push",
+   "Push2",
+   "_MxDCore",
+   "pushbase"
+  ],
+  "routing_channel": [
+   "_MxDCore"
+  ],
+  "routing_mode_index": [
+   "Push2",
+   "_MxDCore",
+   "ableton"
+  ],
+  "routing_mode_list": [
+   "Push2",
+   "_MxDCore",
+   "ableton"
+  ],
+  "routing_type": [
+   "_MxDCore"
+  ],
+  "sample": [
+   "Push2",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "sample_end": [
+   "Push2"
+  ],
+  "sample_env_fade_in": [
+   "Push2"
+  ],
+  "sample_env_fade_out": [
+   "Push2"
+  ],
+  "sample_length": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "sample_loop_end": [
+   "Push2"
+  ],
+  "sample_loop_fade": [
+   "Push2"
+  ],
+  "sample_loop_start": [
+   "Push2"
+  ],
+  "sample_rate": [
+   "Move",
+   "_Generic",
+   "_MxDCore",
+   "ableton"
+  ],
+  "sample_start": [
+   "Push2"
+  ],
+  "sample_time": [
+   "_MxDCore"
+  ],
+  "sample_to_beat_time": [
+   "Push2"
+  ],
+  "samples": [
+   "Push",
+   "Push2"
+  ],
+  "save_preset_to_compare_ab_slot": [
+   "_MxDCore"
+  ],
+  "scale_intervals": [
+   "_MxDCore"
+  ],
+  "scale_mode": [
+   "_MxDCore"
+  ],
+  "scale_name": [
+   "Launchkey_MK4",
+   "Move",
+   "_MxDCore",
+   "pushbase"
+  ],
+  "scenes": [
+   "AIRA_MX_1",
+   "Akai_Force_MPC",
+   "FireOne",
+   "KeyLab_Essential",
+   "KeyLab_mk3",
+   "Komplete_Kontrol_S_Mk2",
+   "LV2_LX2_LC2_LD2",
+   "Launchkey",
+   "Launchkey_MK2",
+   "Launchpad_Pro",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Oxygen_Pro",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "Tranzport",
+   "_APC",
+   "_Arturia",
+   "_Axiom",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "scroll_view": [
+   "Axiom_AIR_25_49_61",
+   "Axiom_AIR_Mini32",
+   "Axiom_DirectLink",
+   "KeyLab",
+   "Komplete_Kontrol_A",
+   "Launch_Control",
+   "Launch_Control_XL",
+   "Launchkey_MK2",
+   "Launchpad_Pro",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Roland_A_PRO",
+   "_APC",
+   "_MxDCore",
+   "novation"
+  ],
+  "scrub": [
+   "_MxDCore"
+  ],
+  "scrub_by": [
+   "_MxDCore"
+  ],
+  "seconds_to_sample_time": [
+   "Push2"
+  ],
+  "select_all_notes": [
+   "_MxDCore"
+  ],
+  "select_device": [
+   "Axiom_AIR_25_49_61",
+   "Push2",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "select_envelope_parameter": [
+   "Move",
+   "_MxDCore",
+   "pushbase"
+  ],
+  "select_instrument": [
+   "AxiomPro",
+   "Axiom_49_61_Classic",
+   "Axiom_DirectLink",
+   "Launchkey",
+   "Novation_Impulse",
+   "Oxygen_3rd_Gen",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "_Generic",
+   "_MxDCore"
+  ],
+  "select_notes_by_id": [
+   "_MxDCore"
+  ],
+  "select_on_launch": [
+   "_Framework",
+   "_MxDCore",
+   "ableton"
+  ],
+  "selected_band": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "selected_chain": [
+   "Komplete_Kontrol_S_Mk3",
+   "Push",
+   "Push2",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "selected_device": [
+   "Axiom_25_Classic",
+   "Axiom_49_61_Classic",
+   "Axiom_AIR_25_49_61",
+   "LV2_LX2_LC2_LD2",
+   "Push",
+   "Push2",
+   "_Framework",
+   "_Generic",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "selected_drum_pad": [
+   "Launchpad_Pro",
+   "Push",
+   "Push2",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "selected_engine": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "selected_parameter": [
+   "_MxDCore"
+  ],
+  "selected_preset_index": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "selected_scene": [
+   "APC20",
+   "APC40",
+   "ATOMSQ",
+   "Akai_Force_MPC",
+   "AxiomPro",
+   "Axiom_AIR_25_49_61",
+   "Axiom_DirectLink",
+   "FireOne",
+   "KeyLab",
+   "KeyLab_Essential",
+   "KeyLab_Essential_mk3",
+   "KeyLab_mk3",
+   "KeyPad",
+   "Komplete_Kontrol_S_Mk2",
+   "Komplete_Kontrol_S_Mk3",
+   "LV2_LX2_LC2_LD2",
+   "Launch_Control",
+   "Launchkey",
+   "Launchkey_MK2",
+   "Launchpad_Pro",
+   "MackieControl",
+   "MackieControl_Classic",
+   "MiniLab_3",
+   "Novation_Impulse",
+   "OpenLabs",
+   "Oxygen_3rd_Gen",
+   "Oxygen_Pro",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "Tranzport",
+   "VCM600",
+   "_APC",
+   "_Arturia",
+   "_Axiom",
+   "_Framework",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "selected_slice": [
+   "Push2",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "selected_track": [
+   "ATOMSQ",
+   "Akai_Force_MPC",
+   "AxiomPro",
+   "Axiom_25_Classic",
+   "Axiom_49_61_Classic",
+   "Axiom_AIR_25_49_61",
+   "Axiom_DirectLink",
+   "BLOCKS",
+   "FANTOM",
+   "FireOne",
+   "KeyLab",
+   "KeyLab_mkII",
+   "Komplete_Kontrol_S_Mk2",
+   "Komplete_Kontrol_S_Mk3",
+   "LV2_LX2_LC2_LD2",
+   "Launchkey",
+   "Launchkey_MK2",
+   "Launchkey_MK3",
+   "Launchkey_MK4",
+   "Launchpad_Pro",
+   "Launchpad_Pro_MK3",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Move",
+   "Novation_Impulse",
+   "Oxygen_3rd_Gen",
+   "Push",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "SL_MkIII",
+   "Tranzport",
+   "VCM600",
+   "_APC",
+   "_Arturia",
+   "_Framework",
+   "_Generic",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "iRig_Keys_IO",
+   "novation",
+   "pushbase"
+  ],
+  "selected_track_has_listener": [
+   "MackieControl",
+   "MackieControl_Classic"
+  ],
+  "selected_variation_index": [
+   "_MxDCore"
+  ],
+  "send_midi": [
+   "APC64",
+   "Axiom_25_Classic",
+   "Axiom_49_61_Classic",
+   "Axiom_AIR_25_49_61",
+   "Blackstar_Live_Logic",
+   "FANTOM",
+   "FireOne",
+   "Komplete_Kontrol_S_Mk2",
+   "LV2_LX2_LC2_LD2",
+   "Launch_Control_3",
+   "Launch_Control_XL_3",
+   "Launchkey_MK3",
+   "Launchkey_MK4",
+   "MPK_mini_IV",
+   "MackieControl",
+   "MackieControlXT",
+   "MackieControl_Classic",
+   "MiniLab_3",
+   "Move",
+   "ProjectMixIO",
+   "Push",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "SL_MkIII",
+   "Tranzport",
+   "_Framework",
+   "_MxDCore",
+   "ableton"
+  ],
+  "send_value": [
+   "AIRA_MX_1",
+   "APC64",
+   "ATOMSQ",
+   "Akai_Force_MPC",
+   "AxiomPro",
+   "Axiom_AIR_25_49_61",
+   "BLOCKS",
+   "Blackstar_Live_Logic",
+   "KeyLab_Essential",
+   "KeyLab_Essential_mk3",
+   "KeyLab_mk3",
+   "KeyLab_mkII",
+   "KeyPad",
+   "Komplete_Kontrol_S_Mk3",
+   "Launch_Control",
+   "Launch_Control_3",
+   "Launch_Control_XL",
+   "Launch_Control_XL_3",
+   "Launchkey_MK2",
+   "Launchkey_MK3",
+   "Launchkey_MK4",
+   "Launchkey_Mini_MK3",
+   "Launchpad",
+   "Launchpad_MK2",
+   "Launchpad_Mini_MK3",
+   "Launchpad_Pro",
+   "Launchpad_Pro_MK3",
+   "Launchpad_X",
+   "MPK_mini_IV",
+   "MiniLab_mkII",
+   "Move",
+   "Oxygen_Pro",
+   "Push",
+   "Push2",
+   "SL_MkIII",
+   "_APC",
+   "_Framework",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "sends": [
+   "APC40_MkII",
+   "Akai_Force_MPC",
+   "LV2_LX2_LC2_LD2",
+   "Launch_Control",
+   "Launchkey_MK3",
+   "Launchpad",
+   "Launchpad_MK2",
+   "Launchpad_Pro_MK3",
+   "Launchpad_X",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Osmose",
+   "Oxygen_Pro",
+   "Push",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "SL_MkIII",
+   "Tranzport",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "session_automation_record": [
+   "Akai_Force_MPC",
+   "Move",
+   "_Framework",
+   "_MxDCore",
+   "ableton"
+  ],
+  "session_record": [
+   "BLOCKS",
+   "Launchpad_Pro",
+   "MiniLab_3",
+   "SL_MkIII",
+   "_Framework",
+   "_Generic",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "iRig_Keys_IO",
+   "novation",
+   "pushbase"
+  ],
+  "session_record_status": [
+   "_Framework",
+   "_MxDCore",
+   "ableton"
+  ],
+  "set_data": [
+   "Move",
+   "Push2",
+   "ableton",
+   "pushbase"
+  ],
+  "set_fire_button_state": [
+   "_Framework",
+   "_MxDCore",
+   "ableton"
+  ],
+  "set_modulation_value": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "set_notes": [
+   "_MxDCore"
+  ],
+  "set_or_delete_cue": [
+   "KeyLab_Essential",
+   "KeyPad",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Tranzport",
+   "_MxDCore",
+   "ableton"
+  ],
+  "short_value_items": [
+   "Push2",
+   "ableton"
+  ],
+  "show_envelope": [
+   "Move",
+   "_MxDCore",
+   "pushbase"
+  ],
+  "show_loop": [
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "show_message": [
+   "Axiom_25_Classic",
+   "Axiom_49_61_Classic",
+   "LV2_LX2_LC2_LD2",
+   "Launch_Control",
+   "Launch_Control_XL",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "_Axiom",
+   "_Framework",
+   "ableton",
+   "novation"
+  ],
+  "show_view": [
+   "Axiom_AIR_25_49_61",
+   "Axiom_AIR_Mini32",
+   "Axiom_DirectLink",
+   "KeyLab",
+   "KeyLab_mkII",
+   "LV2_LX2_LC2_LD2",
+   "Launch_Control",
+   "Launch_Control_XL",
+   "Launchkey_MK2",
+   "Launchpad_Pro",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Push",
+   "Push2",
+   "Roland_A_PRO",
+   "Tranzport",
+   "VCM600",
+   "_APC",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "signature_denominator": [
+   "Akai_Force_MPC",
+   "Blackstar_Live_Logic",
+   "FireOne",
+   "Move",
+   "Push2",
+   "Tranzport",
+   "_Axiom",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "signature_numerator": [
+   "Akai_Force_MPC",
+   "Blackstar_Live_Logic",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Move",
+   "Push2",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "slices": [
+   "Push2",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "slicing_beat_division": [
+   "_MxDCore",
+   "ableton"
+  ],
+  "slicing_playback_mode": [
+   "_MxDCore",
+   "ableton"
+  ],
+  "slicing_region_count": [
+   "_MxDCore",
+   "ableton"
+  ],
+  "slicing_sensitivity": [
+   "Push2",
+   "_MxDCore",
+   "ableton"
+  ],
+  "slicing_style": [
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "solo": [
+   "APC_Key_25",
+   "Akai_Force_MPC",
+   "AxiomPro",
+   "Axiom_AIR_25_49_61",
+   "KeyLab_mk3",
+   "Komplete_Kontrol_S_Mk2",
+   "Komplete_Kontrol_S_Mk3",
+   "LV2_LX2_LC2_LD2",
+   "Launch_Control_XL",
+   "Launchkey_MK3",
+   "Launchkey_Mini_MK3",
+   "Launchpad",
+   "Launchpad_MK2",
+   "Launchpad_Mini_MK3",
+   "Launchpad_Pro",
+   "Launchpad_Pro_MK3",
+   "Launchpad_X",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Move",
+   "Oxygen_Pro",
+   "Push",
+   "Push2",
+   "Tranzport",
+   "_Framework",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton"
+  ],
+  "solo_has_listener": [
+   "MackieControl",
+   "MackieControl_Classic",
+   "Tranzport"
+  ],
+  "song_length": [
+   "_MxDCore"
+  ],
+  "song_tempo": [
+   "_MxDCore",
+   "pushbase"
+  ],
+  "sounds": [
+   "Push",
+   "Push2"
+  ],
+  "source": [
+   "Push"
+  ],
+  "start": [
+   "Blackstar_Live_Logic",
+   "Move",
+   "Push",
+   "Push2",
+   "SL_MkIII",
+   "_Framework",
+   "_Generic",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "start_marker": [
+   "Akai_Force_MPC",
+   "Push2",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "start_playing": [
+   "LV2_LX2_LC2_LD2",
+   "MackieControl",
+   "MackieControl_Classic",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton"
+  ],
+  "start_time": [
+   "Launchkey_MK4",
+   "Move",
+   "Push2",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "state": [
+   "KeyLab_Essential_mk3",
+   "Move",
+   "Push",
+   "Push2",
+   "_Framework",
+   "_Generic",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "stop": [
+   "LV2_LX2_LC2_LD2",
+   "Launchkey_MK3",
+   "Launchkey_Mini_MK3",
+   "Launchpad_Mini_MK3",
+   "Launchpad_Pro_MK3",
+   "Launchpad_X",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Move",
+   "Push",
+   "Push2",
+   "_Generic",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "stop_all_clips": [
+   "APC20",
+   "ATOMSQ",
+   "Blackstar_Live_Logic",
+   "FANTOM",
+   "KeyLab_mk3",
+   "Komplete_Kontrol_S_Mk3",
+   "LV2_LX2_LC2_LD2",
+   "Launchpad_Pro",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "_Framework",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "stop_playing": [
+   "Akai_Force_MPC",
+   "LV2_LX2_LC2_LD2",
+   "MackieControl",
+   "MackieControl_Classic",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "_MxDCore",
+   "ableton"
+  ],
+  "stop_preview": [
+   "Push",
+   "Push2"
+  ],
+  "stop_scrub": [
+   "_MxDCore"
+  ],
+  "store_chosen_bank": [
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "_Axiom",
+   "_MxDCore"
+  ],
+  "store_variation": [
+   "_MxDCore"
+  ],
+  "str_for_value": [
+   "Move",
+   "Push2",
+   "_MxDCore",
+   "pushbase"
+  ],
+  "sub_division": [
+   "Akai_Force_MPC",
+   "Blackstar_Live_Logic",
+   "Launchkey_MK4"
+  ],
+  "subscribe_to_control": [
+   "_MxDCore"
+  ],
+  "swing_amount": [
+   "Push",
+   "Push2",
+   "_MxDCore",
+   "pushbase"
+  ],
+  "take_lanes": [
+   "_MxDCore"
+  ],
+  "tap_tempo": [
+   "KeyLab_Essential_mk3",
+   "KeyLab_mk3",
+   "_Framework",
+   "_Generic",
+   "_MxDCore",
+   "ableton"
+  ],
+  "tempo": [
+   "APC40_MkII",
+   "APC64",
+   "Akai_Force_MPC",
+   "BLOCKS",
+   "Blackstar_Live_Logic",
+   "FANTOM",
+   "FireOne",
+   "Komplete_Kontrol_S_Mk3",
+   "Launchkey_MK4",
+   "MPK_mini_Plus_II",
+   "MackieControl",
+   "MackieControl_Classic",
+   "MiniLab_3",
+   "Move",
+   "Osmose",
+   "Push2",
+   "Tranzport",
+   "_Framework",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "tempo_enabled": [
+   "_MxDCore"
+  ],
+  "tempo_follower_enabled": [
+   "_MxDCore"
+  ],
+  "text": [
+   "KeyLab_Essential_mk3",
+   "KeyLab_mk3",
+   "Push",
+   "Push2",
+   "ableton",
+   "pushbase"
+  ],
+  "texture_flux": [
+   "_MxDCore",
+   "ableton"
+  ],
+  "texture_grain_size": [
+   "_MxDCore",
+   "ableton"
+  ],
+  "ticks": [
+   "Tranzport"
+  ],
+  "time": [
+   "LV2_LX2_LC2_LD2",
+   "Launchkey_MK4",
+   "Push2",
+   "_Framework",
+   "_Generic",
+   "_MxDCore",
+   "ableton"
+  ],
+  "time_signature_denominator": [
+   "_MxDCore",
+   "pushbase"
+  ],
+  "time_signature_enabled": [
+   "_MxDCore"
+  ],
+  "time_signature_numerator": [
+   "_MxDCore",
+   "pushbase"
+  ],
+  "timing_amount": [
+   "_MxDCore"
+  ],
+  "toggle_browse": [
+   "_MxDCore"
+  ],
+  "tones_grain_size": [
+   "_MxDCore",
+   "ableton"
+  ],
+  "track_activator": [
+   "Push",
+   "_MxDCore"
+  ],
+  "tracks": [
+   "AIRA_MX_1",
+   "APC64",
+   "ATOMSQ",
+   "Akai_Force_MPC",
+   "AxiomPro",
+   "Axiom_AIR_25_49_61",
+   "Axiom_DirectLink",
+   "BLOCKS",
+   "Blackstar_Live_Logic",
+   "FANTOM",
+   "KeyLab",
+   "KeyLab_Essential_mk3",
+   "KeyLab_mk3",
+   "Komplete_Kontrol_S_Mk2",
+   "Komplete_Kontrol_S_Mk3",
+   "LV2_LX2_LC2_LD2",
+   "Launch_Control",
+   "Launch_Control_XL_3",
+   "Launchkey",
+   "Launchkey_MK3",
+   "Launchkey_MK4",
+   "Launchpad",
+   "Launchpad_MK2",
+   "Launchpad_Pro",
+   "MackieControl",
+   "MackieControl_Classic",
+   "MiniLab_3",
+   "Move",
+   "Novation_Impulse",
+   "Oxygen_3rd_Gen",
+   "Push",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "SL_MkIII",
+   "Tranzport",
+   "_Arturia",
+   "_Framework",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "iRig_Keys_IO",
+   "novation",
+   "pushbase"
+  ],
+  "trigger_session_record": [
+   "_MxDCore"
+  ],
+  "tuning_system": [
+   "Push",
+   "_MxDCore",
+   "pushbase"
+  ],
+  "type": [
+   "AIRA_MX_1",
+   "KeyLab_Essential_mk3",
+   "Komplete_Kontrol_S_Mk3",
+   "LV2_LX2_LC2_LD2",
+   "Launchpad_MK2",
+   "Launchpad_Pro",
+   "Move",
+   "Push",
+   "Push2",
+   "_Framework",
+   "_Generic",
+   "_MxDCore",
+   "_UserScript",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "type_name": [
+   "_MxDCore"
+  ],
+  "unavailable_features": [
+   "pushbase"
+  ],
+  "undo": [
+   "KeyLab_Essential",
+   "Launchpad_Pro",
+   "MackieControl",
+   "MackieControl_Classic",
+   "OpenLabs",
+   "SL_MkIII",
+   "Tranzport",
+   "_MxDCore",
+   "ableton"
+  ],
+  "unison_mode": [
+   "SL_MkIII",
+   "_Generic",
+   "_MxDCore",
+   "ableton"
+  ],
+  "unison_voice_count": [
+   "_MxDCore",
+   "ableton"
+  ],
+  "unison_voices": [
+   "Push2",
+   "_Generic",
+   "_MxDCore",
+   "ableton"
+  ],
+  "unlocked": [
+   "ableton"
+  ],
+  "unsubscribe_from_control": [
+   "_MxDCore"
+  ],
+  "uri": [
+   "Push",
+   "Push2"
+  ],
+  "user_folders": [
+   "Push",
+   "Push2"
+  ],
+  "user_library": [
+   "Push",
+   "Push2"
+  ],
+  "value": [
+   "APC40_MkII",
+   "APC64",
+   "ATOMSQ",
+   "Akai_Force_MPC",
+   "Axiom_AIR_25_49_61",
+   "BLOCKS",
+   "FANTOM",
+   "KeyLab_Essential",
+   "KeyLab_Essential_mk3",
+   "KeyLab_mk3",
+   "KeyPad",
+   "Komplete_Kontrol_A",
+   "Komplete_Kontrol_S_Mk2",
+   "Komplete_Kontrol_S_Mk3",
+   "LV2_LX2_LC2_LD2",
+   "Launch_Control",
+   "Launch_Control_XL_3",
+   "Launchkey_MK2",
+   "Launchkey_MK3",
+   "Launchkey_MK4",
+   "Launchkey_Mini_MK3",
+   "Launchpad",
+   "Launchpad_MK2",
+   "Launchpad_Mini_MK3",
+   "Launchpad_Pro",
+   "Launchpad_Pro_MK3",
+   "Launchpad_X",
+   "MPK_mini_IV",
+   "MPK_mini_Plus_II",
+   "MackieControl",
+   "MackieControl_Classic",
+   "MiniLab_3",
+   "MiniLab_mkII",
+   "Move",
+   "Osmose",
+   "Oxygen_Pro",
+   "Push",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "SL_MkIII",
+   "Tranzport",
+   "VCM600",
+   "_APC",
+   "_Arturia",
+   "_Framework",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "_UserScript",
+   "ableton",
+   "iRig_Keys_IO",
+   "novation",
+   "pushbase"
+  ],
+  "value_at_time": [
+   "Move",
+   "pushbase"
+  ],
+  "value_has_listener": [
+   "LV2_LX2_LC2_LD2",
+   "Launchkey",
+   "Launchpad",
+   "Novation_Impulse",
+   "VCM600",
+   "pushbase"
+  ],
+  "value_items": [
+   "Akai_Force_MPC",
+   "Push2",
+   "_MxDCore",
+   "ableton"
+  ],
+  "value_pair_map": [
+   "Axiom_AIR_25_49_61",
+   "MackieControl",
+   "MackieControl_Classic",
+   "_Framework",
+   "ableton"
+  ],
+  "variation_count": [
+   "_MxDCore"
+  ],
+  "vel_map": [
+   "Axiom_AIR_25_49_61",
+   "_Framework",
+   "ableton"
+  ],
+  "velocity": [
+   "APC64",
+   "Push2",
+   "ableton",
+   "novation",
+   "pushbase"
+  ],
+  "velocity_amount": [
+   "_MxDCore"
+  ],
+  "velocity_deviation": [
+   "Push2",
+   "pushbase"
+  ],
+  "view": [
+   "APC40",
+   "APC64",
+   "ATOMSQ",
+   "Akai_Force_MPC",
+   "AxiomPro",
+   "Axiom_25_Classic",
+   "Axiom_49_61_Classic",
+   "Axiom_AIR_25_49_61",
+   "Axiom_AIR_Mini32",
+   "Axiom_DirectLink",
+   "BLOCKS",
+   "FANTOM",
+   "FireOne",
+   "KeyLab",
+   "KeyLab_Essential",
+   "KeyLab_Essential_mk3",
+   "KeyLab_mk3",
+   "KeyLab_mkII",
+   "Keystage",
+   "Komplete_Kontrol_A",
+   "Komplete_Kontrol_S_Mk2",
+   "Komplete_Kontrol_S_Mk3",
+   "LV2_LX2_LC2_LD2",
+   "Launch_Control",
+   "Launch_Control_3",
+   "Launch_Control_XL",
+   "Launch_Control_XL_3",
+   "Launchkey",
+   "Launchkey_MK2",
+   "Launchkey_MK3",
+   "Launchkey_MK4",
+   "Launchkey_Mini_MK3",
+   "Launchpad_Pro",
+   "Launchpad_Pro_MK3",
+   "MPK_mini_IV",
+   "MackieControl",
+   "MackieControl_Classic",
+   "MiniLab_3",
+   "Move",
+   "Novation_Impulse",
+   "Osmose",
+   "Oxygen_3rd_Gen",
+   "Oxygen_Pro",
+   "Push",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "Roland_A_PRO",
+   "SL_MkIII",
+   "Tranzport",
+   "VCM600",
+   "_APC",
+   "_Arturia",
+   "_Axiom",
+   "_Framework",
+   "_Generic",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "iRig_Keys_IO",
+   "novation",
+   "pushbase"
+  ],
+  "visible_drum_pads": [
+   "Launchpad_Pro",
+   "_Framework",
+   "_MxDCore",
+   "ableton"
+  ],
+  "visible_macro_count": [
+   "APC64",
+   "_MxDCore"
+  ],
+  "visible_modulation_target_names": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "visible_tracks": [
+   "AIRA_MX_1",
+   "Akai_Force_MPC",
+   "AxiomPro",
+   "Axiom_49_61_Classic",
+   "Axiom_AIR_25_49_61",
+   "Axiom_AIR_Mini32",
+   "Axiom_DirectLink",
+   "Blackstar_Live_Logic",
+   "FireOne",
+   "KeyLab",
+   "Komplete_Kontrol_S_Mk2",
+   "Launch_Control",
+   "Launch_Control_XL_3",
+   "Launchkey",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Novation_Impulse",
+   "Oxygen_3rd_Gen",
+   "Push",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "SL_MkIII",
+   "Tranzport",
+   "VCM600",
+   "_APC",
+   "_Arturia",
+   "_Axiom",
+   "_Framework",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "voice_count_index": [
+   "Push2",
+   "_MxDCore",
+   "ableton"
+  ],
+  "voice_count_list": [
+   "Push2",
+   "_MxDCore",
+   "ableton"
+  ],
+  "voice_mode_index": [
+   "_MxDCore",
+   "ableton"
+  ],
+  "voice_mode_list": [
+   "_MxDCore",
+   "ableton"
+  ],
+  "voices": [
+   "SL_MkIII",
+   "_Generic",
+   "_MxDCore",
+   "ableton"
+  ],
+  "volume": [
+   "APC_Key_25",
+   "Akai_Force_MPC",
+   "Axiom_49_61_Classic",
+   "Komplete_Kontrol_S_Mk3",
+   "LV2_LX2_LC2_LD2",
+   "Launchkey_MK3",
+   "Launchkey_Mini_MK3",
+   "Launchpad",
+   "Launchpad_MK2",
+   "Launchpad_Pro_MK3",
+   "Launchpad_X",
+   "MackieControl",
+   "MackieControl_Classic",
+   "Move",
+   "Osmose",
+   "Oxygen_Pro",
+   "Push",
+   "Push2",
+   "RemoteSL",
+   "RemoteSL_Classic",
+   "SL_MkIII",
+   "Tranzport",
+   "_Axiom",
+   "_Framework",
+   "_Generic",
+   "_Komplete_Kontrol",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "warp_as": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "warp_double": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "warp_half": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "warp_markers": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "warp_mode": [
+   "Push2",
+   "SL_MkIII",
+   "_Generic",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "warping": [
+   "Push2",
+   "_MxDCore",
+   "ableton",
+   "pushbase"
+  ],
+  "will_record_on_start": [
+   "Akai_Force_MPC",
+   "KeyLab_Essential",
+   "MiniLab_mkII",
+   "Push2",
+   "_Framework",
+   "_MxDCore",
+   "ableton"
+  ],
+  "x1": [
+   "_MxDCore"
+  ],
+  "x2": [
+   "Push2",
+   "_MxDCore"
+  ],
+  "y1": [
+   "_MxDCore"
+  ],
+  "y2": [
+   "_MxDCore"
+  ],
+  "zoom_view": [
+   "MackieControl",
+   "MackieControl_Classic",
+   "_MxDCore",
+   "ableton"
+  ]
+ }
+}

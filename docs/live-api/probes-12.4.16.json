@@ -1,0 +1,1191 @@
+{
+ "live_version": "12.4.16",
+ "original_track_count": 4,
+ "plan": "docs/live-api/probes.json",
+ "probes": [
+  {
+   "id": "edition",
+   "steps": [
+    {
+     "ok": true,
+     "result": {
+      "path": "application.get_variant",
+      "result": "Intro"
+     },
+     "step": {
+      "call": "application.get_variant"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "application.get_version_string",
+      "result": "12.4.16"
+     },
+     "step": {
+      "call": "application.get_version_string"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "application.unavailable_features",
+      "value": []
+     },
+     "step": {
+      "get": "application.unavailable_features"
+     }
+    }
+   ],
+   "why": "Detect the Live edition so tools can say 'needs Suite' instead of failing obscurely"
+  },
+  {
+   "id": "back_to_arranger",
+   "steps": [
+    {
+     "ok": true,
+     "result": {
+      "path": "song.back_to_arranger",
+      "value": false
+     },
+     "step": {
+      "get": "song.back_to_arranger"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[4].clip_slots[0].fire",
+      "result": null
+     },
+     "step": {
+      "call": "song.tracks[4].clip_slots[0].fire"
+     }
+    },
+    {
+     "step": {
+      "wait": 0.6
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[4].back_to_arranger",
+      "value": true
+     },
+     "step": {
+      "get": "song.tracks[4].back_to_arranger"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.back_to_arranger",
+      "value": true
+     },
+     "step": {
+      "get": "song.back_to_arranger"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.back_to_arranger",
+      "value": true
+     },
+     "step": {
+      "set": "song.back_to_arranger",
+      "value": false
+     }
+    },
+    {
+     "step": {
+      "wait": 0.3
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.back_to_arranger",
+      "value": false
+     },
+     "step": {
+      "get": "song.back_to_arranger"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[4].playing_slot_index",
+      "value": -1
+     },
+     "step": {
+      "get": "song.tracks[4].playing_slot_index"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.stop_playing",
+      "result": null
+     },
+     "step": {
+      "call": "song.stop_playing"
+     }
+    }
+   ],
+   "why": "Known bug: the Arrangement won't play after a Session clip was launched. Song.back_to_arranger = False is the 'Back to Arrangement' button"
+  },
+  {
+   "id": "undo_state",
+   "steps": [
+    {
+     "ok": true,
+     "result": {
+      "path": "song.can_undo",
+      "value": true
+     },
+     "step": {
+      "get": "song.can_undo"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.can_redo",
+      "value": false
+     },
+     "step": {
+      "get": "song.can_redo"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[4].name",
+      "value": "probe-rename"
+     },
+     "step": {
+      "set": "song.tracks[4].name",
+      "value": "probe-rename"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "undone": true
+     },
+     "step": {
+      "undo": true
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[4].name",
+      "value": "5-MIDI"
+     },
+     "step": {
+      "get": "song.tracks[4].name"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.can_redo",
+      "value": true
+     },
+     "step": {
+      "get": "song.can_redo"
+     }
+    }
+   ],
+   "why": "can_undo / can_redo let undo/redo tools report whether anything happened"
+  },
+  {
+   "id": "clip_scale",
+   "steps": [
+    {
+     "ok": true,
+     "result": {
+      "path": "song.root_note",
+      "value": 0
+     },
+     "step": {
+      "get": "song.root_note"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.scale_name",
+      "value": "Major"
+     },
+     "step": {
+      "get": "song.scale_name"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[4].clip_slots[0].clip.root_note",
+      "value": 0
+     },
+     "step": {
+      "get": "song.tracks[4].clip_slots[0].clip.root_note"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[4].clip_slots[0].clip.scale_name",
+      "value": "Major"
+     },
+     "step": {
+      "get": "song.tracks[4].clip_slots[0].clip.scale_name"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[4].clip_slots[0].clip.scale_mode",
+      "value": false
+     },
+     "step": {
+      "get": "song.tracks[4].clip_slots[0].clip.scale_mode"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[4].clip_slots[0].clip.scale_intervals",
+      "value": [
+       0,
+       2,
+       4,
+       5,
+       7,
+       9,
+       11
+      ]
+     },
+     "step": {
+      "get": "song.tracks[4].clip_slots[0].clip.scale_intervals"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[4].clip_slots[0].clip.scale_intervals",
+      "value": [
+       0,
+       2,
+       4,
+       5,
+       7,
+       9,
+       11
+      ]
+     },
+     "step": {
+      "get": "song.tracks[4].clip_slots[0].clip.scale_intervals"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.root_note",
+      "value": 0
+     },
+     "step": {
+      "get": "song.root_note"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.scale_name",
+      "value": "Major"
+     },
+     "step": {
+      "get": "song.scale_name"
+     }
+    }
+   ],
+   "why": "Live 12.4.15: per-clip scale (root_note, scale_name, scale_mode, scale_intervals), and whether writing it also writes the Set's scale"
+  },
+  {
+   "id": "insert_device",
+   "steps": [
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[4].insert_device",
+      "result": {
+       "class_name": "Drift",
+       "name": "Drift",
+       "type": "DriftDevice"
+      }
+     },
+     "step": {
+      "args": [
+       "Drift",
+       -1
+      ],
+      "call": "song.tracks[4].insert_device"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[4].insert_device",
+      "result": {
+       "class_name": "Reverb",
+       "name": "Reverb",
+       "type": "Device"
+      }
+     },
+     "step": {
+      "args": [
+       "Reverb",
+       -1
+      ],
+      "call": "song.tracks[4].insert_device"
+     }
+    },
+    {
+     "error": "AbletonError: Device EQ Eight not available.",
+     "ok": false,
+     "step": {
+      "args": [
+       "EQ Eight",
+       -1
+      ],
+      "call": "song.tracks[4].insert_device"
+     }
+    },
+    {
+     "error": "AbletonError: Device Glue Compressor not available.",
+     "ok": false,
+     "step": {
+      "args": [
+       "Glue Compressor",
+       -1
+      ],
+      "call": "song.tracks[4].insert_device"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[4].devices",
+      "value": [
+       {
+        "class_name": "Drift",
+        "name": "Drift",
+        "type": "DriftDevice"
+       },
+       {
+        "class_name": "Reverb",
+        "name": "Reverb",
+        "type": "Device"
+       }
+      ]
+     },
+     "step": {
+      "get": "song.tracks[4].devices"
+     }
+    }
+   ],
+   "why": "Live 12.3: insert a native device by name, without the browser. Intro lacks some devices"
+  },
+  {
+   "id": "duplicate_and_move_device",
+   "steps": [
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[4].duplicate_device",
+      "result": null
+     },
+     "step": {
+      "args": [
+       1
+      ],
+      "call": "song.tracks[4].duplicate_device"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[4].devices",
+      "value": [
+       {
+        "class_name": "Drift",
+        "name": "Drift",
+        "type": "DriftDevice"
+       },
+       {
+        "class_name": "Reverb",
+        "name": "Reverb",
+        "type": "Device"
+       },
+       {
+        "class_name": "Reverb",
+        "name": "Reverb",
+        "type": "Device"
+       }
+      ]
+     },
+     "step": {
+      "get": "song.tracks[4].devices"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.move_device",
+      "result": 0
+     },
+     "step": {
+      "args": [
+       {
+        "lom": "song.tracks[4].devices[-1]"
+       },
+       {
+        "lom": "song.tracks[6]"
+       },
+       0
+      ],
+      "call": "song.move_device"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[4].devices",
+      "value": [
+       {
+        "class_name": "Drift",
+        "name": "Drift",
+        "type": "DriftDevice"
+       },
+       {
+        "class_name": "Reverb",
+        "name": "Reverb",
+        "type": "Device"
+       }
+      ]
+     },
+     "step": {
+      "get": "song.tracks[4].devices"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[6].devices",
+      "value": [
+       {
+        "class_name": "Reverb",
+        "name": "Reverb",
+        "type": "Device"
+       }
+      ]
+     },
+     "step": {
+      "get": "song.tracks[6].devices"
+     }
+    }
+   ],
+   "why": "Duplicate a device in place; move a device between positions or tracks"
+  },
+  {
+   "id": "set_data",
+   "steps": [
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[4].set_data",
+      "result": null
+     },
+     "step": {
+      "args": [
+       "ableton_mcp_probe",
+       {
+        "a": 1,
+        "b": "two"
+       }
+      ],
+      "call": "song.tracks[4].set_data"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[4].get_data",
+      "result": {
+       "a": 1,
+       "b": "two"
+      }
+     },
+     "step": {
+      "args": [
+       "ableton_mcp_probe",
+       null
+      ],
+      "call": "song.tracks[4].get_data"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.get_data",
+      "result": "default"
+     },
+     "step": {
+      "args": [
+       "ableton_mcp_probe_absent",
+       "default"
+      ],
+      "call": "song.get_data"
+     }
+    }
+   ],
+   "why": "Persistent per-track/per-set key-value storage saved with the Live Set (e.g. remember MCP state)"
+  },
+  {
+   "id": "take_lanes",
+   "steps": [
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[4].create_take_lane",
+      "result": {
+       "name": "Lane",
+       "type": "TakeLane"
+      }
+     },
+     "step": {
+      "call": "song.tracks[4].create_take_lane",
+      "store_as": "lane"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[4].take_lanes",
+      "value": [
+       {
+        "name": "Lane",
+        "type": "TakeLane"
+       }
+      ]
+     },
+     "step": {
+      "get": "song.tracks[4].take_lanes"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "$lane.create_midi_clip",
+      "result": {
+       "name": "",
+       "type": "Clip"
+      }
+     },
+     "step": {
+      "args": [
+       0.0,
+       4.0
+      ],
+      "call": "$lane.create_midi_clip"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "$lane.arrangement_clips",
+      "value": [
+       {
+        "name": "",
+        "type": "Clip"
+       }
+      ]
+     },
+     "step": {
+      "get": "$lane.arrangement_clips"
+     }
+    }
+   ],
+   "why": "Live 12.2: take lanes for comping"
+  },
+  {
+   "id": "envelopes",
+   "steps": [
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[4].clip_slots[0].clip.create_automation_envelope",
+      "result": {
+       "repr": "<Envelope.Envelope object at 0x162545640>",
+       "type": "Envelope"
+      }
+     },
+     "step": {
+      "args": [
+       {
+        "lom": "song.tracks[4].mixer_device.volume"
+       }
+      ],
+      "call": "song.tracks[4].clip_slots[0].clip.create_automation_envelope",
+      "store_as": "env"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "$env.insert_step",
+      "result": null
+     },
+     "step": {
+      "args": [
+       1.0,
+       1.0,
+       0.5
+      ],
+      "call": "$env.insert_step"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "$env.value_at_time",
+      "result": 0.5
+     },
+     "step": {
+      "args": [
+       1.5
+      ],
+      "call": "$env.value_at_time"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "$env.events_in_range",
+      "result": [
+       {
+        "time": 1.0,
+        "type": "EnvelopeEvent",
+        "value": 1.0
+       },
+       {
+        "time": 1.0,
+        "type": "EnvelopeEvent",
+        "value": 0.1995263397693634
+       },
+       {
+        "time": 2.0,
+        "type": "EnvelopeEvent",
+        "value": 0.1995263397693634
+       },
+       {
+        "time": 2.0,
+        "type": "EnvelopeEvent",
+        "value": 1.0
+       }
+      ]
+     },
+     "step": {
+      "args": [
+       0.0,
+       4.0
+      ],
+      "call": "$env.events_in_range"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "$env.parameter",
+      "value": {
+       "name": "Track Volume",
+       "type": "DeviceParameter",
+       "value": 0.8500000238418579
+      }
+     },
+     "step": {
+      "get": "$env.parameter"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[4].clip_slots[0].clip.automation_envelopes",
+      "value": [
+       {
+        "repr": "<Envelope.Envelope object at 0x1625f3e40>",
+        "type": "Envelope"
+       }
+      ]
+     },
+     "step": {
+      "get": "song.tracks[4].clip_slots[0].clip.automation_envelopes"
+     }
+    }
+   ],
+   "why": "Read and write clip automation as events (Envelope.events_in_range / create_event are newer than the stubs)"
+  },
+  {
+   "id": "simpler_replace_sample",
+   "steps": [
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[5].insert_device",
+      "result": {
+       "class_name": "OriginalSimpler",
+       "name": "Simpler",
+       "type": "SimplerDevice"
+      }
+     },
+     "step": {
+      "args": [
+       "Simpler",
+       -1
+      ],
+      "call": "song.tracks[5].insert_device"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[5].devices[0].replace_sample",
+      "result": null
+     },
+     "step": {
+      "args": [
+       "/var/folders/0k/gdxbtf4n37581nmtdfh6_mhh0000gn/T/live-api-probe-w4vmyi0g/probe-tone.wav"
+      ],
+      "call": "song.tracks[5].devices[0].replace_sample"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[5].devices[0].sample.file_path",
+      "value": "/var/folders/0k/gdxbtf4n37581nmtdfh6_mhh0000gn/T/live-api-probe-w4vmyi0g/probe-tone.wav"
+     },
+     "step": {
+      "get": "song.tracks[5].devices[0].sample.file_path"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[5].devices[0].sample.length",
+      "value": 44100
+     },
+     "step": {
+      "get": "song.tracks[5].devices[0].sample.length"
+     }
+    }
+   ],
+   "why": "Live 12.4: load a file straight into Simpler (no browser item needed)"
+  },
+  {
+   "id": "warp_markers",
+   "steps": [
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[6].clip_slots[0].create_audio_clip",
+      "result": {
+       "name": "probe-tone",
+       "type": "Clip"
+      }
+     },
+     "step": {
+      "args": [
+       "/var/folders/0k/gdxbtf4n37581nmtdfh6_mhh0000gn/T/live-api-probe-w4vmyi0g/probe-tone.wav"
+      ],
+      "call": "song.tracks[6].clip_slots[0].create_audio_clip"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[6].clip_slots[0].clip.warp_markers",
+      "value": [
+       {
+        "beat_time": 0.0,
+        "sample_time": 0.0,
+        "type": "WarpMarker"
+       },
+       {
+        "beat_time": 0.03125,
+        "sample_time": 0.015625,
+        "type": "WarpMarker"
+       }
+      ]
+     },
+     "step": {
+      "get": "song.tracks[6].clip_slots[0].clip.warp_markers"
+     }
+    },
+    {
+     "error": "AbletonError: No registered converter was able to produce a C++ rvalue of type NApiHelpers::TWarpMarker from this Python object of type dict",
+     "ok": false,
+     "step": {
+      "args": [
+       {
+        "beat_time": 1.0,
+        "sample_time": 22050.0
+       }
+      ],
+      "call": "song.tracks[6].clip_slots[0].clip.add_warp_marker"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[6].clip_slots[0].clip.warp_markers",
+      "value": [
+       {
+        "beat_time": 0.0,
+        "sample_time": 0.0,
+        "type": "WarpMarker"
+       },
+       {
+        "beat_time": 0.03125,
+        "sample_time": 0.015625,
+        "type": "WarpMarker"
+       }
+      ]
+     },
+     "step": {
+      "get": "song.tracks[6].clip_slots[0].clip.warp_markers"
+     }
+    }
+   ],
+   "why": "Read and add warp markers on an audio clip"
+  },
+  {
+   "id": "performance",
+   "steps": [
+    {
+     "ok": true,
+     "result": {
+      "path": "application.average_process_usage",
+      "value": 0.7097343802452087
+     },
+     "step": {
+      "get": "application.average_process_usage"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "application.peak_process_usage",
+      "value": 0.8182617425918579
+     },
+     "step": {
+      "get": "application.peak_process_usage"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.tracks[4].performance_impact",
+      "value": 0.0036655617877840996
+     },
+     "step": {
+      "get": "song.tracks[4].performance_impact"
+     }
+    }
+   ],
+   "why": "CPU load and per-track performance impact"
+  },
+  {
+   "id": "song_time",
+   "steps": [
+    {
+     "ok": true,
+     "result": {
+      "path": "song.get_current_beats_song_time",
+      "result": {
+       "bars": 1,
+       "beats": 1,
+       "sub_division": 1,
+       "ticks": 1,
+       "type": "BeatTime"
+      }
+     },
+     "step": {
+      "call": "song.get_current_beats_song_time"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.get_current_smpte_song_time",
+      "result": {
+       "frames": 0,
+       "hours": 0,
+       "minutes": 0,
+       "seconds": 0,
+       "type": "SmptTime"
+      }
+     },
+     "step": {
+      "args": [
+       0
+      ],
+      "call": "song.get_current_smpte_song_time"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.last_event_time",
+      "value": 24.0
+     },
+     "step": {
+      "get": "song.last_event_time"
+     }
+    }
+   ],
+   "why": "Bars.beats.ticks and SMPTE song position as Live formats them"
+  },
+  {
+   "id": "view_state",
+   "steps": [
+    {
+     "ok": true,
+     "result": {
+      "path": "application.view.focused_document_view",
+      "value": "Session"
+     },
+     "step": {
+      "get": "application.view.focused_document_view"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.view.selected_parameter",
+      "value": null
+     },
+     "step": {
+      "get": "song.view.selected_parameter"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.view.selected_chain",
+      "value": null
+     },
+     "step": {
+      "get": "song.view.selected_chain"
+     }
+    },
+    {
+     "ok": true,
+     "result": {
+      "path": "song.appointed_device",
+      "value": null
+     },
+     "step": {
+      "get": "song.appointed_device"
+     }
+    }
+   ],
+   "why": "Which view has focus and what is selected, for context-aware tools"
+  }
+ ],
+ "setup": [
+  {
+   "ok": true,
+   "result": {
+    "path": "song.root_note",
+    "value": 0
+   },
+   "step": {
+    "get": "song.root_note",
+    "store": "root"
+   }
+  },
+  {
+   "ok": true,
+   "result": {
+    "path": "song.scale_name",
+    "value": "Major"
+   },
+   "step": {
+    "get": "song.scale_name",
+    "store": "scale"
+   }
+  },
+  {
+   "ok": true,
+   "result": {
+    "path": "song.create_midi_track",
+    "result": {
+     "name": "5-MIDI",
+     "type": "Track"
+    }
+   },
+   "step": {
+    "args": [
+     -1
+    ],
+    "call": "song.create_midi_track"
+   }
+  },
+  {
+   "ok": true,
+   "result": {
+    "path": "song.create_midi_track",
+    "result": {
+     "name": "6-MIDI",
+     "type": "Track"
+    }
+   },
+   "step": {
+    "args": [
+     -1
+    ],
+    "call": "song.create_midi_track"
+   }
+  },
+  {
+   "ok": true,
+   "result": {
+    "path": "song.create_audio_track",
+    "result": {
+     "name": "7-Audio",
+     "type": "Track"
+    }
+   },
+   "step": {
+    "args": [
+     -1
+    ],
+    "call": "song.create_audio_track"
+   }
+  },
+  {
+   "ok": true,
+   "result": {
+    "path": "song.tracks[4].clip_slots[0].create_clip",
+    "result": {
+     "name": "",
+     "type": "Clip"
+    }
+   },
+   "step": {
+    "args": [
+     4.0
+    ],
+    "call": "song.tracks[4].clip_slots[0].create_clip"
+   }
+  }
+ ],
+ "teardown": [
+  {
+   "ok": true,
+   "result": {
+    "path": "song.stop_playing",
+    "result": null
+   },
+   "step": {
+    "call": "song.stop_playing"
+   }
+  },
+  {
+   "ok": true,
+   "result": {
+    "path": "song.delete_track",
+    "result": null
+   },
+   "step": {
+    "args": [
+     6
+    ],
+    "call": "song.delete_track"
+   }
+  },
+  {
+   "ok": true,
+   "result": {
+    "path": "song.delete_track",
+    "result": null
+   },
+   "step": {
+    "args": [
+     5
+    ],
+    "call": "song.delete_track"
+   }
+  },
+  {
+   "ok": true,
+   "result": {
+    "path": "song.delete_track",
+    "result": null
+   },
+   "step": {
+    "args": [
+     4
+    ],
+    "call": "song.delete_track"
+   }
+  },
+  {
+   "ok": true,
+   "result": {
+    "path": "song.root_note",
+    "value": 0
+   },
+   "step": {
+    "set": "song.root_note",
+    "value": 0
+   }
+  },
+  {
+   "ok": true,
+   "result": {
+    "path": "song.scale_name",
+    "value": "Major"
+   },
+   "step": {
+    "set": "song.scale_name",
+    "value": "Major"
+   }
+  },
+  {
+   "ok": true,
+   "result": {
+    "path": "song.root_note",
+    "value": 0
+   },
+   "step": {
+    "get": "song.root_note"
+   }
+  },
+  {
+   "ok": true,
+   "result": {
+    "path": "song.scale_name",
+    "value": "Major"
+   },
+   "step": {
+    "get": "song.scale_name"
+   }
+  }
+ ],
+ "track_count_after_teardown": 4
+}

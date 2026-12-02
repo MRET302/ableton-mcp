@@ -129,6 +129,18 @@ checkout's. If so, run `just install-remote` and restart Live. It also flags
 `server.stale` when the server process is older than the source on disk; if so,
 restart the MCP client.
 
+### Auditing the Live API after a Live update
+
+`just api-audit` asks the running Live which classes, properties, methods
+and listeners its Python API has. It saves them to `docs/live-api/` and
+writes a coverage report, `coverage-<version>.md`. The report compares the
+API with what the Remote Script uses, the installed stubs, Ableton's bundled
+control-surface scripts, the Cycling '74 docs and AbletonOSC, and can list
+what changed since an earlier snapshot (`just api-audit --previous
+docs/live-api/live-<old>.json`). `just api-probe` tries the candidates in
+`docs/live-api/probes.json` in the running Live. It changes the open set
+while it runs, so open an empty one first.
+
 ## Usage
 
 ### Starting the Connection

@@ -46,6 +46,21 @@ typecheck:
 test *args:
     uv run pytest {{ args }}
 
+# Audit coverage of the running Live's Python API (Live must be running with
+# this checkout's Remote Script). Writes docs/live-api/. Pass --previous
+# docs/live-api/live-<old>.json to include what changed since that Live.
+api-audit *args:
+    uv run python scripts/live_api_audit.py snapshot
+    uv run python scripts/live_api_audit.py bundled
+    uv run python scripts/live_api_audit.py report {{ args }}
+
+# Probe API candidates in the running Live (docs/live-api/probes.json). This
+# CHANGES THE OPEN SET while it runs: it adds scratch tracks and deletes them
+# afterwards, so open an empty set first. Pass --only <probe-id> to run one.
+api-probe *args:
+    uv run python scripts/live_api_audit.py probe {{ args }}
+    uv run python scripts/live_api_audit.py report
+
 # Everything CI should run
 check: fmt-check lint typecheck test
 

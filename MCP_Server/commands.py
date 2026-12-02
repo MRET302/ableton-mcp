@@ -44,6 +44,8 @@ class CommandName(str, Enum):
     GET_TRANSPORT_STATE = "get_transport_state"
     GET_SCALE = "get_scale"
     GET_SELECTION = "get_selection"
+    INTROSPECT_API = "introspect_api"
+    LOM_GET = "lom_get"
     SEARCH_BROWSER = "search_browser"
 
     # ── State-modifying commands (marshalled onto Live's main thread) ─────
@@ -169,6 +171,7 @@ class CommandName(str, Enum):
     SET_SIMPLER_WARP = "set_simpler_warp"
     REMOVE_NOTES_RANGE = "remove_notes_range"
     TRANSPOSE_CLIP_NOTES = "transpose_clip_notes"
+    LOM_INVOKE = "lom_invoke"
 
     def __str__(self) -> str:
         return self.value
@@ -301,5 +304,6 @@ MODIFYING_COMMANDS: frozenset[CommandName] = frozenset(
         CommandName.SET_SIMPLER_WARP,
         CommandName.REMOVE_NOTES_RANGE,
         CommandName.TRANSPOSE_CLIP_NOTES,
+        CommandName.LOM_INVOKE,
     }
 )
