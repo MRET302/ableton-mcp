@@ -28,7 +28,7 @@ This module is the single place those integers are named.
 from __future__ import annotations
 
 from enum import Enum
-from typing import Any, Self
+from typing import Any, Self, cast
 
 
 class LiveEnum(str, Enum):
@@ -263,3 +263,46 @@ def coerce[E: Enum](enum_cls: type[E], value: Any) -> E:
         raise ValueError(
             f"{value!r} is not a valid {enum_cls.__name__}. Expected one of: {allowed}"
         ) from None
+
+
+# Fields in the Remote Script's replies that carry one of these enums as
+# Live's integer. Reads report the label, the same word the setters take.
+_READ_FIELDS: dict[str, type[LiveEnum]] = {
+    "launch_mode": LaunchMode,
+    "launch_quantization": ClipLaunchQuantization,
+    "warp_mode": WarpMode,
+    "monitoring_state": MonitoringState,
+    "playback_mode": SimplerPlaybackMode,
+    "slicing_style": SlicingStyle,
+    "clip_trigger_quantization": Quantization,
+    "midi_recording_quantization": RecordingQuantization,
+    "session_record_status": SessionRecordStatus,
+}
+
+
+def label_for(enum_cls: type[LiveEnum], live_value: int) -> str | int:
+    """The label of Live's integer, or the integer when no member has it."""
+    for member in enum_cls:
+        if member.live_value == live_value:
+            return member.value
+    return live_value
+
+
+def name_enums(value: Any) -> Any:
+    """Replace Live's enum integers with their labels, at any depth.
+
+    Only the fields in ``_READ_FIELDS`` change, and only when they hold an
+    int (not a bool); everything else is returned as it was.
+    """
+    if isinstance(value, dict):
+        out: dict[Any, Any] = {}
+        for key, item in cast(dict[Any, Any], value).items():
+            enum_cls = _READ_FIELDS.get(key) if isinstance(key, str) else None
+            if enum_cls is not None and isinstance(item, int) and not isinstance(item, bool):
+                out[key] = label_for(enum_cls, item)
+            else:
+                out[key] = name_enums(item)
+        return out
+    if isinstance(value, list):
+        return [name_enums(item) for item in cast(list[Any], value)]
+    return value

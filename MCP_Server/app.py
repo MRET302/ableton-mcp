@@ -8,7 +8,7 @@ because it is part of constructing the app.
 import functools
 from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Any, cast
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -20,6 +20,7 @@ from .connection import (
     reset_connection,
 )
 from .events import reset_events
+from .live_enums import name_enums
 
 
 @asynccontextmanager
@@ -56,19 +57,22 @@ def tool[**P, R](
     refusals (a bad index, a device Intro lacks, a lost connection) are
     expected and their text is what the model needs, so each becomes a
     ``ToolError`` carrying it: the result is flagged ``isError`` with the
-    message. ``options`` go to ``mcp.tool``.
+    message. A dict result has Live's enum integers replaced by their labels
+    (``name_enums``). ``options`` go to ``mcp.tool``.
     """
 
     def register(fn: Callable[P, R]) -> Callable[P, R]:
         @functools.wraps(fn)
         def run(*args: P.args, **kwargs: P.kwargs) -> R:
             try:
-                return fn(*args, **kwargs)
+                result = fn(*args, **kwargs)
             except ToolError:
                 raise
             except Exception as e:
                 logger.info("%s failed: %s", fn.__name__, e)
                 raise ToolError(str(e) or type(e).__name__) from e
+            # Reads report enum settings by the label the setters take.
+            return cast(R, name_enums(result)) if isinstance(result, dict) else result
 
         mcp.tool(**options)(run)
         return run

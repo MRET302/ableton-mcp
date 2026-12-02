@@ -40,3 +40,35 @@ def test_every_tool_is_registered_through_the_wrapper():
     for t in tool_list:
         fn = mcp._tool_manager.get_tool(t.name).fn
         assert hasattr(fn, "__wrapped__"), t.name
+
+
+def test_reads_report_enum_settings_by_label(monkeypatch):
+    from MCP_Server.tools import clips
+
+    monkeypatch.setattr(
+        clips,
+        "send",
+        lambda *a, **k: {
+            "launch_mode": 1,
+            "launch_quantization": 0,
+            "warp_mode": 6,
+            "looping": True,
+            "warp_markers": [{"beat_time": 0.0}],
+        },
+    )
+    result = _call("get_clip_info", {"track_index": 0, "clip_index": 0})
+    assert result.structured_content["launch_mode"] == "gate"
+    assert result.structured_content["launch_quantization"] == "global"
+    assert result.structured_content["warp_mode"] == "complex pro"
+    assert result.structured_content["looping"] is True
+
+
+def test_an_unknown_enum_value_stays_an_integer():
+    from MCP_Server.live_enums import name_enums
+
+    assert name_enums({"tracks": [{"monitoring_state": 7}]}) == {
+        "tracks": [{"monitoring_state": 7}]
+    }
+    assert name_enums({"tracks": [{"monitoring_state": 2}]}) == {
+        "tracks": [{"monitoring_state": "off"}]
+    }
