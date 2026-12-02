@@ -1,5 +1,8 @@
 """Clip lifecycle and properties (not their notes — see :mod:`notes`)."""
 
+import json
+from typing import Any
+
 from mcp.server.mcpserver import Context
 
 from ..app import mcp
@@ -532,3 +535,115 @@ def clear_clip_envelope(
     except Exception as e:
         logger.error(f"Error clearing clip envelope: {e!s}")
         return f"Error clearing clip envelope: {e!s}"
+
+
+@mcp.tool()
+def get_clip_info(ctx: Context, track_index: int, clip_index: int) -> str:
+    """
+    Everything readable about one Session clip: length, loop and markers,
+    launch mode and quantization, muted, color, the clip's scale (Live 12.4.15+;
+    read-only here: writing it changes the Set's scale too, use set_scale), and
+    for audio clips the file, warping, warp mode, gain, pitch and warp markers.
+
+    Parameters:
+    - track_index: The track
+    - clip_index: The clip slot
+    """
+    try:
+        result = send(
+            CommandName.GET_CLIP_INFO, {"track_index": track_index, "clip_index": clip_index}
+        )
+        return json.dumps(result, indent=2)
+    except Exception as e:
+        logger.error(f"Error getting clip info: {e!s}")
+        return f"Error getting clip info: {e!s}"
+
+
+@mcp.tool()
+def get_clip_envelope(
+    ctx: Context, track_index: int, clip_index: int, device_index: int, parameter_index: int
+) -> str:
+    """
+    Read a clip's automation for one device parameter as breakpoints (time in
+    beats, value in the parameter's own range, and its display value). The
+    reading counterpart of set_clip_envelope; two breakpoints at the same time
+    are a jump.
+
+    Parameters:
+    - track_index, clip_index: The clip
+    - device_index: The device on the track (see get_track_info)
+    - parameter_index: The parameter (see get_device_parameters)
+    """
+    try:
+        result = send(
+            CommandName.GET_CLIP_ENVELOPE,
+            {
+                "track_index": track_index,
+                "clip_index": clip_index,
+                "device_index": device_index,
+                "parameter_index": parameter_index,
+            },
+        )
+        return json.dumps(result, indent=2)
+    except Exception as e:
+        logger.error(f"Error reading clip envelope: {e!s}")
+        return f"Error reading clip envelope: {e!s}"
+
+
+@mcp.tool()
+def add_warp_marker(
+    ctx: Context,
+    track_index: int,
+    clip_index: int,
+    beat_time: float,
+    sample_time: float | None = None,
+) -> str:
+    """
+    Add a warp marker to an audio clip (see get_clip_info for existing ones).
+
+    Parameters:
+    - track_index, clip_index: The audio clip
+    - beat_time: Where the marker sits, in beats from the clip start
+    - sample_time: The position in the audio to pin there, in Live's sample
+      time (the unit of the warp markers get_clip_info lists); omit to pin
+      whatever currently plays at beat_time (warped clips only)
+    """
+    try:
+        params: dict[str, Any] = {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "beat_time": beat_time,
+        }
+        if sample_time is not None:
+            params["sample_time"] = sample_time
+        result = send(CommandName.ADD_WARP_MARKER, params)
+        if not result.get("added"):
+            return f"Live did not add a marker at beat {beat_time}. Markers: {result.get('warp_markers')}"
+        return f"Added a warp marker at beat {beat_time}. Markers: {result.get('warp_markers')}"
+    except Exception as e:
+        logger.error(f"Error adding warp marker: {e!s}")
+        return f"Error adding warp marker: {e!s}"
+
+
+@mcp.tool()
+def remove_warp_marker(ctx: Context, track_index: int, clip_index: int, beat_time: float) -> str:
+    """
+    Remove the warp marker at beat_time from an audio clip.
+
+    Parameters:
+    - track_index, clip_index: The audio clip
+    - beat_time: The marker's beat time (see get_clip_info)
+    """
+    try:
+        result = send(
+            CommandName.REMOVE_WARP_MARKER,
+            {"track_index": track_index, "clip_index": clip_index, "beat_time": beat_time},
+        )
+        if not result.get("removed"):
+            return (
+                f"No warp marker removed at beat {beat_time}. Markers: {result.get('warp_markers')}"
+            )
+        return f"Removed the warp marker at beat {beat_time}. Markers: {result.get('warp_markers')}"
+    except Exception as e:
+        logger.error(f"Error removing warp marker: {e!s}")
+        return f"Error removing warp marker: {e!s}"

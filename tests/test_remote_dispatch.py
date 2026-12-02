@@ -253,6 +253,7 @@ class _SongView:
         self.detail_clip = None
         self.follow_song = False
         self.selected_device = None
+        self.selected_parameter = None
 
     def select_device(self, device):
         self.selected_device = device
@@ -337,6 +338,14 @@ class FakeSong:
         self.metronome = False
         self.undo_count = 0
         self.redo_count = 0
+        self.can_undo = True
+        self.can_redo = True
+        self.back_to_arranger = False
+        self.start_time = 0.0
+        self.appointed_device = None
+        self.started_from = None
+        self.moved_devices = []
+        self.data = {}
         self.stopped_all = False
         self.captured = False
         self.view = _SongView()
@@ -405,9 +414,33 @@ class FakeSong:
     # Transport
     def undo(self):
         self.undo_count += 1
+        return "Rename"
 
     def redo(self):
         self.redo_count += 1
+        return "Rename"
+
+    def start_playing(self):
+        self.is_playing = True
+        self.started_from = ("start_marker", self.start_time)
+
+    def continue_playing(self):
+        self.is_playing = True
+        self.started_from = ("playhead", self.current_song_time)
+
+    def move_device(self, device, target, position):
+        self.moved_devices.append((device, target, position))
+        for track in self.tracks:
+            if device in track.devices:
+                track.devices.remove(device)
+        target.devices.insert(position, device)
+        return position
+
+    def set_data(self, key, value):
+        self.data[key] = value
+
+    def get_data(self, key, default):
+        return self.data.get(key, default)
 
     def stop_all_clips(self):
         self.stopped_all = True

@@ -45,6 +45,9 @@ LONG_RUNNING_COMMAND_TIMEOUTS: dict[CommandName, float] = {
     CommandName.CREATE_ARRANGEMENT_AUDIO_CLIP: 65.0,
     CommandName.SEARCH_BROWSER: 35.0,
     CommandName.INTROSPECT_API: 35.0,
+    CommandName.LOAD_SAMPLE_FILE: 35.0,
+    # The longest wait get_events allows (_MAX_EVENT_WAIT), plus margin.
+    CommandName.GET_EVENTS: 35.0,
 }
 
 
@@ -189,9 +192,15 @@ class AbletonConnection:
             raise AbletonTransportError("No data received")
 
     def send_command(
-        self, command_type: CommandName, params: dict[str, Any] | None = None
+        self,
+        command_type: CommandName,
+        params: dict[str, Any] | None = None,
+        timeout: float | None = None,
     ) -> dict[str, Any]:
-        """Send a command to Ableton and return the response"""
+        """Send a command to Ableton and return the response.
+
+        ``timeout`` overrides the command's usual read budget (seconds).
+        """
         if not self.sock and not self.connect():
             raise ConnectionError("Not connected to Ableton")
         assert self.sock is not None  # narrowed by the connect() check above
@@ -209,7 +218,9 @@ class AbletonConnection:
             logger.info("Command sent, waiting for response...")
 
             # Set timeout based on command type
-            if command_type in LONG_RUNNING_COMMAND_TIMEOUTS:
+            if timeout is not None:
+                pass
+            elif command_type in LONG_RUNNING_COMMAND_TIMEOUTS:
                 timeout = LONG_RUNNING_COMMAND_TIMEOUTS[command_type]
             elif command_type in MODIFYING_COMMANDS:
                 timeout = MODIFYING_TIMEOUT

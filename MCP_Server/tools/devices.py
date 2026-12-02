@@ -945,3 +945,130 @@ def delete_variation(
     except Exception as e:
         logger.error(f"Error deleting variation: {e!s}")
         return f"Error deleting variation: {e!s}"
+
+
+@mcp.tool()
+def insert_device(
+    ctx: Context,
+    track_index: int,
+    device_name: str,
+    index: int = -1,
+    track_type: TrackType = "track",
+    chain_path: list[int] | None = None,
+) -> str:
+    """
+    Insert one of Live's built-in devices by name, without the browser:
+    faster and exact. Plug-ins and presets still need load_instrument_or_effect.
+
+    Parameters:
+    - track_index: The track to insert on
+    - device_name: The device's name as Live shows it, e.g. "Reverb", "Drift",
+      "Simpler", "Auto Filter". Devices the Live edition lacks fail with
+      "not available" (see get_capabilities' edition)
+    - index: Position in the device chain; -1 (default) appends
+    - track_type: "track" (default), "return" or "master"
+    - chain_path: Insert inside a rack chain instead: device and chain indices
+      ending on a chain, e.g. [2, 0] is the first chain of the third device
+    """
+    try:
+        params: dict[str, Any] = {
+            "track_index": track_index,
+            "device_name": device_name,
+            "index": index,
+        }
+        if track_type != "track":
+            params["track_type"] = track_type
+        if chain_path:
+            params["chain_path"] = list(chain_path)
+        result = send(CommandName.INSERT_DEVICE, params)
+        names = [d["name"] for d in result.get("devices", [])]
+        return (
+            f"Inserted '{result.get('inserted')}' at index {result.get('device_index')}. "
+            f"Devices: {names}"
+        )
+    except Exception as e:
+        logger.error(f"Error inserting device: {e!s}")
+        return f"Error inserting device: {e!s}"
+
+
+@mcp.tool()
+def duplicate_device(
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
+) -> str:
+    """
+    Duplicate a device, with its settings, right after itself.
+
+    Parameters:
+    - track_index: The track holding the device
+    - device_index: The device to duplicate
+    - track_type: "track" (default), "return" or "master"
+    - device_path: Optional nested device path; overrides device_index
+    """
+    try:
+        result = send(
+            CommandName.DUPLICATE_DEVICE,
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                **device_address(track_type, device_path),
+            },
+        )
+        names = [d["name"] for d in result.get("devices", [])]
+        return (
+            f"Duplicated '{result.get('duplicated')}' to index "
+            f"{result.get('new_device_index')}. Devices: {names}"
+        )
+    except Exception as e:
+        logger.error(f"Error duplicating device: {e!s}")
+        return f"Error duplicating device: {e!s}"
+
+
+@mcp.tool()
+def move_device(
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    target_track_index: int,
+    target_position: int = -1,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
+    target_track_type: TrackType = "track",
+    target_chain_path: list[int] | None = None,
+) -> str:
+    """
+    Move a device to another position, track or rack chain, keeping its
+    settings.
+
+    Parameters:
+    - track_index, device_index, track_type, device_path: The device to move
+    - target_track_index: The track to move it to (can be the same track)
+    - target_position: Index in the target's devices; -1 (default) appends
+    - target_track_type: "track" (default), "return" or "master"
+    - target_chain_path: Move into a rack chain: device and chain indices
+      ending on a chain, e.g. [2, 0]
+    """
+    try:
+        params: dict[str, Any] = {
+            "track_index": track_index,
+            "device_index": device_index,
+            "target_track_index": target_track_index,
+            "target_position": target_position,
+            **device_address(track_type, device_path),
+        }
+        if target_track_type != "track":
+            params["target_track_type"] = target_track_type
+        if target_chain_path:
+            params["target_chain_path"] = list(target_chain_path)
+        result = send(CommandName.MOVE_DEVICE, params)
+        names = [d["name"] for d in result.get("devices", [])]
+        return (
+            f"Moved '{result.get('moved')}' to index {result.get('device_index')}. "
+            f"Devices there: {names}"
+        )
+    except Exception as e:
+        logger.error(f"Error moving device: {e!s}")
+        return f"Error moving device: {e!s}"

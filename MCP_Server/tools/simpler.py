@@ -413,3 +413,43 @@ def load_drum_kit(ctx: Context, track_index: int, rack_uri: str, kit_path: str) 
     except Exception as e:
         logger.error(f"Error loading drum kit: {e!s}")
         return f"Error loading drum kit: {e!s}"
+
+
+@mcp.tool()
+def load_sample_file(
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    file_path: str,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
+) -> str:
+    """
+    Load an audio file from disk into a Simpler, replacing its sample. Unlike
+    load_sample_to_device it needs no browser item: any WAV/AIFF/FLAC/MP3 path
+    works, including a capture this server just recorded. Needs Live 12.4+.
+
+    Parameters:
+    - track_index: The track holding the Simpler
+    - device_index: The Simpler's index (insert one with insert_device "Simpler")
+    - file_path: Absolute path to the audio file
+    - track_type: "track" (default), "return" or "master"
+    - device_path: Optional nested device path; overrides device_index
+    """
+    try:
+        result = send(
+            CommandName.LOAD_SAMPLE_FILE,
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                "file_path": file_path,
+                **device_address(track_type, device_path),
+            },
+        )
+        return (
+            f"Loaded {result.get('file_path')} into '{result.get('device')}' "
+            f"({result.get('length')} samples at {result.get('sample_rate')} Hz)"
+        )
+    except Exception as e:
+        logger.error(f"Error loading sample file: {e!s}")
+        return f"Error loading sample file: {e!s}"

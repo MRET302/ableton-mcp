@@ -17,6 +17,7 @@ from .connection import (
     logger,
     reset_connection,
 )
+from .events import reset_events
 
 
 @asynccontextmanager
@@ -35,6 +36,7 @@ async def server_lifespan(server: MCPServer) -> AsyncIterator[dict[str, Any]]:
 
         yield {}
     finally:
+        reset_events()
         reset_connection()
         logger.info("AbletonMCP server shut down")
 

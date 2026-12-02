@@ -8,7 +8,7 @@ The pieces live in focused modules; this one wires them together and runs:
 - :mod:`.commands`, :mod:`.live_enums`, :mod:`.schemas` — the typed protocol
 - :mod:`.audio` — capture and measurement
 
-Importing :mod:`.tools` is what registers all 142 tools: ``@mcp.tool()`` runs at
+Importing :mod:`.tools` is what registers all 163 tools: ``@mcp.tool()`` runs at
 import time, so the package import is load-bearing rather than decorative.
 
 The names re-exported below are kept for existing importers (tests and the audio
@@ -16,7 +16,7 @@ package) that predate the split.
 """
 
 # Importing `tools` is load-bearing, not decorative: @mcp.tool() runs at import
-# time, so this is what registers all 142 tools on the MCPServer instance.
+# time, so this is what registers all 163 tools on the MCPServer instance.
 from . import (
     audio,
     tools,  # noqa: F401  # pyright: ignore[reportUnusedImport]

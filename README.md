@@ -33,7 +33,7 @@ The system consists of two processes:
    | `commands.py` | `CommandName` — the command vocabulary, and which commands modify state |
    | `live_enums.py` | Musical names for Live's integer enums (grids, warp modes, …) |
    | `schemas.py` | Typed shapes for the wire protocol and result payloads |
-   | `tools/` | The 149 tools, split by area of Live (clips, tracks, devices, …) |
+   | `tools/` | The 163 tools, split by area of Live (clips, tracks, devices, …) |
    | `audio/` | Capture (`sources.py`) and measurement (`analysis.py`) |
 
 Because the two processes can't share code, the command vocabulary is a hand-maintained contract on both sides; `tests/test_command_parity.py` asserts they agree in both directions, and `tests/test_live_enums.py` checks every enum value against the Ableton API stubs.
@@ -155,20 +155,21 @@ Once the config file has been set on Claude, and the remote script is running in
 
 ## Capabilities
 
-Over 120 tools spanning:
+Over 160 tools spanning:
 
 - **Session & tracks**: get session/track info; create MIDI/audio/return tracks; delete and duplicate tracks; rename, recolor, route I/O, set monitoring, and fold groups
 - **Mixer**: track volume, pan, sends, mute, solo, arm; master volume/pan; return volume/pan
-- **Device control (knobs)**: list a device's parameters and set any by index or name; delete devices
+- **Device control (knobs)**: list a device's parameters and set any by index or name; insert built-in devices by name (no browser), duplicate, move between tracks and rack chains, delete
 - **Racks & drum racks**: list/mute/solo/rename/recolor and mix chains; mute/solo drum pads; randomize macros; store/recall macro variations
-- **Clips**: create/delete/duplicate clips; add (basic and probabilistic), read, and clear MIDI notes; loop, quantize, crop, transpose, warp, color, gain, launch settings; write/clear clip automation envelopes
+- **Clips**: create/delete/duplicate clips; add (basic and probabilistic), read, and clear MIDI notes; loop, quantize, crop, transpose, warp, color, gain, launch settings; write, read and clear clip automation envelopes; full clip info (scale, warp mode, launch settings); add/remove warp markers
 - **Arrangement**: build full arrangements; create clips directly on the timeline; move the playhead; duplicate Session clips to the timeline
 - **Scenes**: list, create, delete, rename, retempo, and fire scenes
-- **Transport / recording**: play/stop, stop-all-clips, undo/redo, metronome, loop, capture MIDI, tempo, time signature, cue points, groove/swing, global scale/key; session record, overdub, punch, and quantization
+- **Transport / recording**: play from the playhead or start marker, back to arrangement (un-latch tracks after a Session launch), stop, stop-all-clips, undo/redo, metronome, loop, capture MIDI, tempo, time signature, cue points, groove/swing, global scale/key; session record, overdub, punch, and quantization
 - **Selection / navigation**: select tracks/scenes/clips/devices, show/hide views, follow the playhead; read the current selection
-- **Sampler (Simpler)**: inspect, set playback mode and sample start/end range, warp, slice a sample (transient/beat/region/manual), add/remove/clear slices, set sample gain
+- **Sampler (Simpler)**: load any audio file from disk (Live 12.4+), inspect, set playback mode and sample start/end range, warp, slice a sample (transient/beat/region/manual), add/remove/clear slices, set sample gain
 - **Note editing**: read notes, add (basic and probabilistic), remove all or by pitch/time range, and transpose a subset
-- **Observability**: per-track/master meters, transport state, `get_capabilities` (version handshake), and a server-side `analyze_audio` (peak/RMS/dBFS/silence of a WAV)
+- **Observability**: per-track/master meters, CPU load, transport state, `get_changes` (what changed in Live, from its own listeners; can wait for a change instead of polling), `get_capabilities` (version handshake, Live version and edition), and a server-side `analyze_audio` (peak/RMS/dBFS/silence of a WAV)
+- **Stored data**: keep JSON (analysis, section maps) inside the Live Set with `store_data` / `get_stored_data`
 - **Browser**: search by name (`search_browser`) or list a path with a size limit; load instruments/effects/drum kits/sounds; load a sample into an existing device (hotswap); preview items
 
 ## Example Commands
@@ -202,6 +203,25 @@ The system uses a simple JSON-based protocol over TCP sockets:
 
 - Commands are sent as JSON objects with a `type` and optional `params`
 - Responses are JSON objects with a `status` and `result` or `message`
+- Every command runs on Live's main thread, except `get_events`: it reads the
+  Remote Script's listener journal on the socket thread and may wait up to 30 s
+  for a change, so the server sends it on a second connection of its own
+
+### Events: listeners rather than polling
+
+The Remote Script registers Live's listeners on the song (transport, tempo,
+loop, scale, track/scene/cue lists, the Session latch), its view (selected
+track, scene, parameter, detail clip) and every track (name, mute, solo, arm,
+playing and fired slots, devices, arrangement clips, monitoring, volume, pan),
+and rebinds the track listeners when tracks are added or removed. Each change
+lands in a journal that keeps the latest value per property. `get_changes`
+reads it: what the user changed since the last call, or, with `wait_seconds`,
+the next change (playback stopping, a clip starting) instead of a sleep.
+
+MCP can also push notifications (`notifications/resources/updated` on the
+2025 protocols, `subscriptions/listen` on 2026-07-28), but a notification
+only tells a client to re-read a resource; whether the model ever sees it is
+up to the client. A tool works in every client, so events are exposed as one.
 
 ### Limitations & Security Considerations
 

@@ -20,15 +20,17 @@ except ImportError:
     import queue  # Python 3
 
 # A single command handler: the callable that runs it (taking the params dict),
-# whether it changes the Live set (and so gets its own undo step), and how long
-# to wait for it. Every command runs on Live's main thread; the Live API is not
-# safe to touch from the socket thread, even for reads.
-_Command = namedtuple("_Command", ["func", "mutates", "timeout"])
+# whether it changes the Live set (and so gets its own undo step), how long to
+# wait for it, and whether it runs on Live's main thread. Every command that
+# touches the Live API must: the API is not safe to touch from the socket
+# thread, even for reads. Only get_events, which reads the event journal and
+# may wait for it, runs on the socket thread.
+_Command = namedtuple("_Command", ["func", "mutates", "timeout", "main_thread"])
 
 # Bumped whenever the command set changes. Exposed via get_capabilities so a
 # client can detect when the installed Remote Script is older than the MCP
 # server's tool list (reinstall the Remote Script after updating).
-REMOTE_SCRIPT_VERSION = "2.12.0"
+REMOTE_SCRIPT_VERSION = "2.13.0"
 
 # Constants for socket communication
 DEFAULT_PORT = 9877
@@ -88,6 +90,142 @@ class _Deferred(object):
 
 # Returned by a _Deferred step that is still waiting for Live.
 _WAIT = object()
+
+# Longest get_events may wait for a change, in seconds.
+_MAX_EVENT_WAIT = 30.0
+
+# Prefix for keys this script stores in the Live Set with set_data, so they
+# can't collide with another script's.
+_DATA_KEY_PREFIX = "ableton_mcp:"
+
+# What the event journal follows. Song and view properties are listened to
+# once; track properties (and the track list itself, "song.tracks") are
+# rebound whenever the track list changes.
+# current_song_time and the meters are left out: they change on every tick.
+_SONG_EVENTS = (
+    "is_playing",
+    "tempo",
+    "signature_numerator",
+    "signature_denominator",
+    "loop",
+    "loop_start",
+    "loop_length",
+    "record_mode",
+    "session_record",
+    "arrangement_overdub",
+    "metronome",
+    "back_to_arranger",
+    "root_note",
+    "scale_name",
+    "clip_trigger_quantization",
+    "swing_amount",
+    "groove_amount",
+    "return_tracks",
+    "scenes",
+    "cue_points",
+    "appointed_device",
+)
+_VIEW_EVENTS = ("selected_track", "selected_scene", "detail_clip", "selected_parameter")
+_TRACK_EVENTS = (
+    "name",
+    "mute",
+    "solo",
+    "arm",
+    "playing_slot_index",
+    "fired_slot_index",
+    "back_to_arranger",
+    "devices",
+    "arrangement_clips",
+    "current_monitoring_state",
+)
+_MIXER_EVENTS = ("volume", "panning")
+
+
+def _event_value(value):
+    """A listener's new value as JSON: plain values as they are, Live objects
+    by name, Live lists by length."""
+    if value is None or isinstance(value, (bool, str, float)):
+        return value
+    if isinstance(value, int):
+        return int(value)  # Live enums are int subclasses
+    name = getattr(value, "name", None)
+    if isinstance(name, str):
+        return name
+    try:
+        return len(value)
+    except TypeError:
+        return str(value)
+
+
+class _EventJournal(object):
+    """Changes Live reported through listeners, for ``get_events``.
+
+    Listener callbacks run on Live's main thread and only record here;
+    ``get_events`` reads from a socket thread and may wait, so every access
+    goes through one condition. A change to something already in the journal
+    replaces the older entry: a fader drag is one event, not hundreds. The
+    journal keeps the newest ``limit`` keys; a reader whose cursor is older
+    than the oldest dropped entry is told it missed some.
+    """
+
+    def __init__(self, limit=512):
+        self.epoch = "%x" % int(time.time() * 1000)
+        self._limit = limit
+        self._cond = threading.Condition()
+        self._seq = 0
+        self._dropped_through = 0
+        self._latest = {}  # key -> event, in seq order (re-inserted on change)
+
+    def record(self, key, event):
+        with self._cond:
+            self._seq += 1
+            self._latest.pop(key, None)
+            event = dict(event)
+            event["key"] = key
+            event["seq"] = self._seq
+            event["time"] = time.time()
+            self._latest[key] = event
+            while len(self._latest) > self._limit:
+                oldest = next(iter(self._latest))
+                self._dropped_through = self._latest.pop(oldest)["seq"]
+            self._cond.notify_all()
+
+    def since(self, cursor=None, kinds=None, timeout=0.0, epoch=None):
+        """Events after ``cursor``, waiting up to ``timeout`` seconds for one.
+
+        A ``cursor`` of None starts watching: no events, just the current
+        cursor. ``kinds`` keeps only events whose kind starts with one of
+        the given prefixes ("song.", "track.mute"). A cursor from another
+        ``epoch`` (the script restarted since) counts from the start, and
+        ``reset`` says so.
+        """
+        reset = epoch is not None and epoch != self.epoch
+        if reset and cursor is not None:
+            cursor = 0
+        timeout = max(0.0, min(float(timeout or 0.0), _MAX_EVENT_WAIT))
+        prefixes = tuple(kinds) if kinds else None
+        deadline = time.time() + timeout
+        with self._cond:
+            while True:
+                if cursor is None:
+                    events = []
+                    break
+                events = [
+                    e
+                    for e in self._latest.values()
+                    if e["seq"] > cursor and (prefixes is None or e["kind"].startswith(prefixes))
+                ]
+                remaining = deadline - time.time()
+                if events or remaining <= 0:
+                    break
+                self._cond.wait(remaining)
+            return {
+                "epoch": self.epoch,
+                "cursor": self._seq,
+                "events": events,
+                "missed_some": cursor is not None and cursor < self._dropped_through,
+                "reset": reset,
+            }
 
 
 def _parse_request(buffer):
@@ -349,6 +487,16 @@ class AbletonMCP(ControlSurface):
         # Cache the song reference for easier access
         self._song = self.song()
 
+        # Changes Live reports through listeners, read by get_events.
+        self._events = _EventJournal()
+        self._song_listeners = []
+        self._track_listeners = []
+        self._track_rebind_pending = False
+        try:
+            self._start_event_listeners()
+        except Exception as e:
+            self.log_message("Event listeners not started: " + str(e))
+
         # Start the socket server
         self.start_server()
 
@@ -361,6 +509,8 @@ class AbletonMCP(ControlSurface):
         """Called when Ableton closes or the control surface is removed"""
         self.log_message("AbletonMCP disconnecting...")
         self.running = False
+        self._remove_listeners(self._track_listeners)
+        self._remove_listeners(self._song_listeners)
 
         # Stop the server
         if self.server:
@@ -494,8 +644,8 @@ class AbletonMCP(ControlSurface):
         if handlers is not None:
             return handlers
 
-        def cmd(func, mutates=False, timeout=10.0):
-            return _Command(func, mutates, timeout)
+        def cmd(func, mutates=False, timeout=10.0, main_thread=True):
+            return _Command(func, mutates, timeout, main_thread)
 
         handlers = {
             # ── Read-only queries ─────────────────────────────────────────────
@@ -559,7 +709,12 @@ class AbletonMCP(ControlSurface):
                 lambda p: self._stop_clip(p.get("track_index", 0), p.get("clip_index", 0)),
                 mutates=True,
             ),
-            "start_playback": cmd(lambda p: self._start_playback(), mutates=True),
+            "start_playback": cmd(
+                lambda p: self._start_playback(
+                    p.get("position"), p.get("from_start_marker", False)
+                ),
+                mutates=True,
+            ),
             "stop_playback": cmd(lambda p: self._stop_playback(), mutates=True),
             "load_browser_item": cmd(
                 lambda p: self._load_browser_item(
@@ -1280,6 +1435,101 @@ class AbletonMCP(ControlSurface):
                 ),
                 mutates=True,
             ),
+            # ── Live API additions (docs/live-api/findings-12.4.16.md) ────────
+            "back_to_arrangement": cmd(lambda p: self._back_to_arrangement(), mutates=True),
+            "insert_device": cmd(
+                lambda p: self._insert_device(
+                    p.get("track_index", 0),
+                    p.get("device_name", ""),
+                    p.get("index", -1),
+                    track_type=p.get("track_type", "track"),
+                    chain_path=p.get("chain_path"),
+                ),
+                mutates=True,
+            ),
+            "duplicate_device": cmd(
+                lambda p: self._duplicate_device(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
+                ),
+                mutates=True,
+            ),
+            "move_device": cmd(
+                lambda p: self._move_device(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("target_track_index", 0),
+                    p.get("target_position", -1),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
+                    target_track_type=p.get("target_track_type", "track"),
+                    target_chain_path=p.get("target_chain_path"),
+                ),
+                mutates=True,
+            ),
+            "load_sample_file": cmd(
+                lambda p: self._load_sample_file(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("file_path", ""),
+                    track_type=p.get("track_type", "track"),
+                    device_path=p.get("device_path"),
+                ),
+                mutates=True,
+                timeout=30.0,
+            ),
+            "set_stored_data": cmd(
+                lambda p: self._set_stored_data(
+                    p.get("key", ""),
+                    p.get("value"),
+                    p.get("scope", "song"),
+                    p.get("track_index", 0),
+                ),
+                mutates=True,
+            ),
+            "get_stored_data": cmd(
+                lambda p: self._get_stored_data(
+                    p.get("key", ""), p.get("scope", "song"), p.get("track_index", 0)
+                )
+            ),
+            "get_performance": cmd(lambda p: self._get_performance()),
+            "get_clip_info": cmd(
+                lambda p: self._get_clip_info(p.get("track_index", 0), p.get("clip_index", 0))
+            ),
+            "get_clip_envelope": cmd(
+                lambda p: self._get_clip_envelope(
+                    p.get("track_index", 0),
+                    p.get("clip_index", 0),
+                    p.get("device_index", 0),
+                    p.get("parameter_index", 0),
+                )
+            ),
+            "add_warp_marker": cmd(
+                lambda p: self._add_warp_marker(
+                    p.get("track_index", 0),
+                    p.get("clip_index", 0),
+                    p.get("beat_time", 0.0),
+                    p.get("sample_time"),
+                ),
+                mutates=True,
+            ),
+            "remove_warp_marker": cmd(
+                lambda p: self._remove_warp_marker(
+                    p.get("track_index", 0), p.get("clip_index", 0), p.get("beat_time", 0.0)
+                ),
+                mutates=True,
+            ),
+            # Reads only the event journal, so it runs on the socket thread and
+            # can wait without holding up Live.
+            "get_events": cmd(
+                lambda p: self._events.since(
+                    p.get("since"), p.get("kinds"), p.get("timeout", 0.0), p.get("epoch")
+                ),
+                timeout=_MAX_EVENT_WAIT,
+                main_thread=False,
+            ),
         }
         self._command_handlers = handlers
         return handlers
@@ -1408,6 +1658,12 @@ class AbletonMCP(ControlSurface):
         handler = self._get_command_handlers().get(command_type)
         if handler is None:
             return {"status": "error", "message": "Unknown command: " + command_type}
+
+        if not handler.main_thread:
+            try:
+                return {"status": "success", "result": handler.func(params)}
+            except Exception as e:
+                return {"status": "error", "message": str(e)}
 
         try:
             return self._run_on_main_thread(
@@ -1730,16 +1986,35 @@ class AbletonMCP(ControlSurface):
             self.log_message("Error stopping clip: " + str(e))
             raise
 
-    def _start_playback(self):
-        """Start playing the session"""
-        try:
-            self._song.start_playing()
+    def _start_playback(self, position=None, from_start_marker=False):
+        """Start the transport from the playhead (or ``position``).
 
-            result = {"playing": self._song.is_playing}
-            return result
-        except Exception as e:
-            self.log_message("Error starting playback: " + str(e))
-            raise
+        Live's ``start_playing`` starts from the start marker, which is where
+        playback last started, not where the playhead was moved since; that is
+        why playback used to resume from a stale position. ``continue_playing``
+        starts from the playhead. Waits until Live reports it is playing.
+        """
+        song = self._song
+        if position is not None:
+            song.current_song_time = _finite_number(position, "position", 0.0, 1e7)
+        if from_start_marker:
+            song.start_playing()
+        else:
+            song.continue_playing()
+
+        def started():
+            if not song.is_playing:
+                return _WAIT
+            return {
+                "playing": True,
+                "from": "start_marker" if from_start_marker else "playhead",
+                "current_song_time": song.current_song_time,
+                # Arrangement clips stay silent while this is set; see
+                # back_to_arrangement.
+                "back_to_arranger": bool(song.back_to_arranger),
+            }
+
+        return _Deferred(started)
 
     def _stop_playback(self):
         """Stop playing the session"""
@@ -2252,12 +2527,28 @@ class AbletonMCP(ControlSurface):
     # ── Transport / global implementations ────────────────────────────────────
 
     def _undo(self):
-        self._song.undo()
-        return {"undone": True}
+        song = self._song
+        if not song.can_undo:
+            return {"undone": False, "reason": "Nothing to undo", "can_redo": bool(song.can_redo)}
+        action = song.undo()
+        return {
+            "undone": True,
+            "action": action or None,
+            "can_undo": bool(song.can_undo),
+            "can_redo": bool(song.can_redo),
+        }
 
     def _redo(self):
-        self._song.redo()
-        return {"redone": True}
+        song = self._song
+        if not song.can_redo:
+            return {"redone": False, "reason": "Nothing to redo", "can_undo": bool(song.can_undo)}
+        action = song.redo()
+        return {
+            "redone": True,
+            "action": action or None,
+            "can_undo": bool(song.can_undo),
+            "can_redo": bool(song.can_redo),
+        }
 
     def _set_metronome(self, on):
         # Echo the intended value; Live applies boolean writes on the next tick.
@@ -3171,10 +3462,23 @@ class AbletonMCP(ControlSurface):
 
     def _get_capabilities(self):
         """Report the command set this installed Remote Script actually handles."""
-        return {
+        result = {
             "version": REMOTE_SCRIPT_VERSION,
             "commands": sorted(self._get_command_handlers().keys()),
         }
+        try:
+            app = self.application()
+            result["live_version"] = "%d.%d.%d" % (
+                app.get_major_version(),
+                app.get_minor_version(),
+                app.get_bugfix_version(),
+            )
+            # "Intro", "Standard", "Suite", ...: Intro lacks devices such as
+            # EQ Eight and Glue Compressor.
+            result["edition"] = app.get_variant()
+        except Exception as e:
+            self.log_message("Live version not readable: " + str(e))
+        return result
 
     def _introspect_api(self):
         """Dump the Live API this build exposes, for the coverage audit.
@@ -3603,12 +3907,24 @@ class AbletonMCP(ControlSurface):
                         track, "playing_slot_index", -1
                     ),
                     "fired_slot_index": self._safe_song_property_of(track, "fired_slot_index", -1),
+                    "back_to_arranger": bool(
+                        self._safe_song_property_of(track, "back_to_arranger", False)
+                    ),
                 }
             )
         return {
             "is_playing": self._safe_song_property("is_playing", bool, False),
             "current_song_time": self._safe_song_property("current_song_time", float, 0.0),
+            # bars.beats.sixteenths.ticks as Live shows it, and where
+            # start_playback(from_start_marker=True) would start.
+            "position": self._beats_song_time(),
+            "start_marker": self._safe_song_property("start_time", float, 0.0),
             "song_length": self._safe_song_property("song_length", float, 0.0),
+            # True after a Session clip was launched: Arrangement clips stay
+            # silent until back_to_arrangement.
+            "back_to_arranger": self._safe_song_property("back_to_arranger", bool, False),
+            "can_undo": self._safe_song_property("can_undo", bool, False),
+            "can_redo": self._safe_song_property("can_redo", bool, False),
             "tempo": song.tempo,
             "signature_numerator": song.signature_numerator,
             "signature_denominator": song.signature_denominator,
@@ -3647,11 +3963,479 @@ class AbletonMCP(ControlSurface):
             if scene == view.selected_scene:
                 scene_index = i
                 break
+        selected_device = None
+        try:
+            device = view.selected_track.view.selected_device
+            selected_device = device.name if device is not None else None
+        except (AttributeError, RuntimeError):
+            pass
+        parameter = view.selected_parameter
+        selected_parameter = None
+        if parameter is not None:
+            owner = getattr(parameter, "canonical_parent", None)
+            selected_parameter = {
+                "name": parameter.name,
+                "value": parameter.value,
+                "display_value": parameter.str_for_value(parameter.value),
+                "device": getattr(owner, "name", None),
+            }
+        appointed = self._song.appointed_device
+        detail_clip = view.detail_clip
         return {
             "selected_track_index": track_index,
             "selected_track_name": getattr(view.selected_track, "name", None),
             "selected_scene_index": scene_index,
+            "selected_device": selected_device,
+            "selected_parameter": selected_parameter,
+            "appointed_device": appointed.name if appointed is not None else None,
+            "detail_clip": detail_clip.name if detail_clip is not None else None,
+            "focused_view": self._safe_song_property_of(
+                self.application().view, "focused_document_view", None
+            ),
         }
+
+    # ── Live API additions (docs/live-api/findings-12.4.16.md) ────────────────
+
+    def _beats_song_time(self):
+        """The playhead as Live writes it: "bars.beats.sixteenths.ticks"."""
+        try:
+            t = self._song.get_current_beats_song_time()
+            return "%d.%d.%d.%d" % (t.bars, t.beats, t.sub_division, t.ticks)
+        except (AttributeError, RuntimeError):
+            return None
+
+    def _back_to_arrangement(self):
+        """Press "Back to Arrangement".
+
+        Launching a Session clip latches each track it plays on to the Session;
+        while latched, that track's Arrangement clips stay silent, and stopping
+        clips or the transport does not unlatch it. Waits until Live applies it.
+        """
+        song = self._song
+        was_latched = bool(song.back_to_arranger)
+        song.back_to_arranger = False
+
+        def settled():
+            if song.back_to_arranger:
+                return _WAIT
+            still = [
+                i
+                for i, track in enumerate(song.tracks)
+                if self._safe_song_property_of(track, "back_to_arranger", False)
+            ]
+            return {
+                "back_to_arranger": False,
+                "was_latched": was_latched,
+                "tracks_still_latched": still,
+            }
+
+        return _Deferred(settled)
+
+    def _chain_container(self, track_index, track_type="track", chain_path=None):
+        """A track, or a rack chain inside it, that can hold devices.
+
+        ``chain_path`` alternates device and chain indices and ends on a chain:
+        ``[2, 0]`` is the first chain of the track's third device. Empty or
+        None is the track itself.
+        """
+        container = self._get_any_track(track_index, track_type)
+        path = list(chain_path or [])
+        if len(path) % 2:
+            raise ValueError(
+                "chain_path must alternate device and chain indices and end on a "
+                "chain, e.g. [2, 0]; got %r" % (chain_path,)
+            )
+        for depth in range(0, len(path), 2):
+            device_index, chain_index = path[depth], path[depth + 1]
+            for step in (device_index, chain_index):
+                if isinstance(step, bool) or not isinstance(step, int):
+                    raise TypeError("chain_path entries must be integers, got %r" % (step,))
+            devices = container.devices
+            if device_index < 0 or device_index >= len(devices):
+                raise IndexError(
+                    "Device index %d out of range (%d devices)" % (device_index, len(devices))
+                )
+            device = devices[device_index]
+            if not getattr(device, "can_have_chains", False):
+                raise ValueError("Device '%s' is not a rack; it has no chains" % device.name)
+            chains = getattr(device, "chains")
+            if chain_index < 0 or chain_index >= len(chains):
+                raise IndexError(
+                    "Chain index %d out of range on '%s' (%d chains)"
+                    % (chain_index, device.name, len(chains))
+                )
+            container = chains[chain_index]
+        return container
+
+    def _insert_device(
+        self, track_index, device_name, index=-1, track_type="track", chain_path=None
+    ):
+        """Insert one of Live's built-in devices by name, without the browser."""
+        name = str(device_name or "").strip()
+        if not name:
+            raise ValueError("device_name is required, e.g. 'Reverb' or 'Drift'")
+        container = self._chain_container(track_index, track_type, chain_path)
+        count = len(container.devices)
+        index = int(index)
+        if index != -1 and not 0 <= index <= count:
+            raise IndexError("index must be -1 (the end) or 0..%d, got %d" % (count, index))
+        try:
+            container.insert_device(name, index)
+        except RuntimeError as e:
+            edition = None
+            try:
+                edition = self.application().get_variant()
+            except Exception:
+                pass
+            raise RuntimeError(
+                "%s Use the name Live shows for a built-in device (plug-ins and "
+                "presets go through load_instrument_or_effect)%s."
+                % (str(e), "; this Live is %s" % edition if edition else "")
+            )
+        new_index = count if index == -1 else index
+        devices = container.devices
+        return {
+            "inserted": devices[new_index].name,
+            "device_index": new_index,
+            "devices": self._summarize_devices(devices),
+        }
+
+    def _duplicate_device(self, track_index, device_index, track_type="track", device_path=None):
+        container, index, device = self._device_container(
+            track_index, device_index, track_type, device_path
+        )
+        container.duplicate_device(index)
+        return {
+            "duplicated": device.name,
+            "new_device_index": index + 1,
+            "devices": self._summarize_devices(container.devices),
+        }
+
+    def _move_device(
+        self,
+        track_index,
+        device_index,
+        target_track_index,
+        target_position=-1,
+        track_type="track",
+        device_path=None,
+        target_track_type="track",
+        target_chain_path=None,
+    ):
+        """Move a device within its track, or to another track or rack chain."""
+        _, _, device = self._device_container(track_index, device_index, track_type, device_path)
+        target = self._chain_container(target_track_index, target_track_type, target_chain_path)
+        count = len(target.devices)
+        position = count if target_position in (None, -1) else int(target_position)
+        if not 0 <= position <= count:
+            raise IndexError(
+                "target_position must be -1 (the end) or 0..%d, got %d" % (count, position)
+            )
+        name = device.name
+        new_index = self._song.move_device(device, target, position)
+        return {
+            "moved": name,
+            "device_index": new_index,
+            "devices": self._summarize_devices(target.devices),
+        }
+
+    def _load_sample_file(
+        self, track_index, device_index, file_path, track_type="track", device_path=None
+    ):
+        """Load an audio file from disk into a Simpler (Live 12.4+)."""
+        simpler = self._get_simpler(
+            track_index, device_index, track_type=track_type, device_path=device_path
+        )
+        path = os.path.abspath(os.path.expanduser(str(file_path or "")))
+        if not os.path.isfile(path):
+            raise ValueError("No file at %s" % path)
+        replace = getattr(simpler, "replace_sample", None)
+        if replace is None:
+            raise RuntimeError(
+                "This Live has no Simpler.replace_sample; it needs Live 12.4 or later"
+            )
+        replace(path)
+        name = os.path.basename(path)
+
+        def loaded():
+            sample = getattr(simpler, "sample", None)
+            loaded_path = getattr(sample, "file_path", "") if sample is not None else ""
+            if not loaded_path or os.path.basename(loaded_path) != name:
+                return _WAIT
+            return {
+                "device": simpler.name,
+                "file_path": loaded_path,
+                "length": getattr(sample, "length", None),
+                "sample_rate": getattr(sample, "sample_rate", None),
+            }
+
+        return _Deferred(loaded, max_ticks=100)
+
+    def _data_owner(self, scope, track_index):
+        scope = (scope or "song").lower()
+        if scope == "song":
+            return self._song
+        return self._get_any_track(track_index, scope)
+
+    def _set_stored_data(self, key, value, scope="song", track_index=0):
+        """Store a JSON value in the Live Set; it is saved with the set."""
+        if not key or not isinstance(key, str):
+            raise ValueError("key must be a non-empty string")
+        text = json.dumps(value)
+        if len(text) > 1000000:
+            raise ValueError("Value is %d bytes as JSON; the limit is 1,000,000" % len(text))
+        self._data_owner(scope, track_index).set_data(_DATA_KEY_PREFIX + key, text)
+        return {"key": key, "scope": scope, "bytes": len(text)}
+
+    def _get_stored_data(self, key, scope="song", track_index=0):
+        if not key or not isinstance(key, str):
+            raise ValueError("key must be a non-empty string")
+        text = self._data_owner(scope, track_index).get_data(_DATA_KEY_PREFIX + key, None)
+        if text is None:
+            return {"key": key, "scope": scope, "found": False, "value": None}
+        return {"key": key, "scope": scope, "found": True, "value": json.loads(text)}
+
+    def _get_performance(self):
+        app = self.application()
+        tracks = []
+        for i, track in enumerate(self._song.tracks):
+            tracks.append(
+                {
+                    "index": i,
+                    "name": track.name,
+                    "performance_impact": self._safe_song_property_of(
+                        track, "performance_impact", None
+                    ),
+                }
+            )
+        return {
+            "average_process_usage": self._safe_song_property_of(
+                app, "average_process_usage", None
+            ),
+            "peak_process_usage": self._safe_song_property_of(app, "peak_process_usage", None),
+            "tracks": tracks,
+        }
+
+    def _get_clip_info(self, track_index, clip_index):
+        """Everything readable about one Session clip."""
+        clip = self._get_clip(track_index, clip_index)
+
+        def read(attr, default=None):
+            value = self._safe_song_property_of(clip, attr, default)
+            return int(value) if isinstance(value, int) and not isinstance(value, bool) else value
+
+        info = {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "name": clip.name,
+            "is_midi_clip": bool(clip.is_midi_clip),
+            "is_audio_clip": bool(clip.is_audio_clip),
+            "length": clip.length,
+            "looping": read("looping"),
+            "loop_start": read("loop_start"),
+            "loop_end": read("loop_end"),
+            "start_marker": read("start_marker"),
+            "end_marker": read("end_marker"),
+            "signature_numerator": read("signature_numerator"),
+            "signature_denominator": read("signature_denominator"),
+            "is_playing": read("is_playing"),
+            "muted": read("muted"),
+            "color_index": read("color_index"),
+            "launch_mode": read("launch_mode"),
+            "launch_quantization": read("launch_quantization"),
+            "legato": read("legato"),
+            "velocity_amount": read("velocity_amount"),
+            "has_envelopes": read("has_envelopes"),
+            # Live 12.4.15+. Read-only here on purpose: writing a clip's scale
+            # also changes the Set's scale (use set_scale).
+            "root_note": read("root_note"),
+            "scale_name": read("scale_name"),
+            "scale_mode": read("scale_mode"),
+        }
+        if clip.is_audio_clip:
+            info.update(
+                {
+                    "file_path": read("file_path"),
+                    "warping": read("warping"),
+                    "warp_mode": read("warp_mode"),
+                    "gain": read("gain"),
+                    "gain_display": read("gain_display_string"),
+                    "pitch_coarse": read("pitch_coarse"),
+                    "pitch_fine": read("pitch_fine"),
+                    "sample_length": read("sample_length"),
+                    "sample_rate": read("sample_rate"),
+                    "warp_markers": self._warp_markers(clip),
+                }
+            )
+        return info
+
+    def _get_clip_envelope(self, track_index, clip_index, device_index, parameter_index):
+        """A clip's automation for one device parameter, as breakpoints.
+
+        ``events_in_range`` reports some parameters in their internal unit
+        (Track Volume as linear gain: 0.5 on the knob, -14 dB, reads 0.1995),
+        so each breakpoint's value is read back with ``value_at_time``, which
+        uses the parameter's own scale, the one set_clip_envelope writes.
+        Two events at the same time are a jump: the first is the value just
+        before it.
+        """
+        clip = self._get_clip(track_index, clip_index)
+        device = self._get_device(track_index, device_index)
+        if parameter_index < 0 or parameter_index >= len(device.parameters):
+            raise IndexError("Parameter index out of range")
+        param = device.parameters[parameter_index]
+        result = {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "device": device.name,
+            "parameter": param.name,
+            "min": param.min,
+            "max": param.max,
+        }
+        envelope = clip.automation_envelope(param)
+        if envelope is None:
+            result.update({"has_envelope": False, "events": []})
+            return result
+        end = max(clip.length, self._safe_song_property_of(clip, "loop_end", 0.0) or 0.0)
+        raw = list(envelope.events_in_range(0.0, end))
+        events = []
+        for i, event in enumerate(raw):
+            t = event.time
+            if i + 1 < len(raw) and raw[i + 1].time == t:
+                value = envelope.value_at_time(max(0.0, t - 1e-4))
+            else:
+                value = envelope.value_at_time(t)
+            events.append({"time": t, "value": value, "display_value": param.str_for_value(value)})
+        result.update({"has_envelope": True, "events": events})
+        return result
+
+    def _get_audio_clip(self, track_index, clip_index):
+        clip = self._get_clip(track_index, clip_index)
+        if not clip.is_audio_clip:
+            raise ValueError("Clip '%s' is not an audio clip" % clip.name)
+        return clip
+
+    def _warp_markers(self, clip):
+        return [{"beat_time": m.beat_time, "sample_time": m.sample_time} for m in clip.warp_markers]
+
+    def _add_warp_marker(self, track_index, clip_index, beat_time, sample_time=None):
+        """Add a warp marker. Without ``sample_time``, it pins the sample
+        position that currently plays at ``beat_time`` (warped clips only)."""
+        import Live
+
+        clip = self._get_audio_clip(track_index, clip_index)
+        beat_time = _finite_number(beat_time, "beat_time", -1e7, 1e7)
+        if sample_time is None:
+            if not clip.warping:
+                raise ValueError("Clip is not warped; give sample_time")
+            sample_time = clip.beat_to_sample_time(beat_time)
+        marker = Live.Clip.WarpMarker(
+            sample_time=_finite_number(sample_time, "sample_time", 0.0, 1e12),
+            beat_time=beat_time,
+        )
+        before = len(clip.warp_markers)
+        clip.add_warp_marker(marker)
+        markers = self._warp_markers(clip)
+        return {"added": len(markers) > before, "warp_markers": markers}
+
+    def _remove_warp_marker(self, track_index, clip_index, beat_time):
+        clip = self._get_audio_clip(track_index, clip_index)
+        before = len(clip.warp_markers)
+        clip.remove_warp_marker(_finite_number(beat_time, "beat_time", -1e7, 1e7))
+        markers = self._warp_markers(clip)
+        return {"removed": len(markers) < before, "warp_markers": markers}
+
+    # ── Event journal: Live's listeners ───────────────────────────────────────
+
+    def _start_event_listeners(self):
+        """Listen to the song, its view, and every track (main thread only)."""
+        song = self._song
+        for prop in _SONG_EVENTS:
+            self._listen(self._song_listeners, song, prop, "song." + prop)
+        for prop in _VIEW_EVENTS:
+            self._listen(self._song_listeners, song.view, prop, "view." + prop)
+        self._bind_track_listeners()
+
+    def _listen(self, bucket, subject, prop, kind, key=None, extra=None, after=None):
+        """Record ``subject.prop``'s new value under ``kind`` when Live reports it."""
+        add = getattr(subject, "add_%s_listener" % prop, None)
+        if add is None:
+            return
+        key = key or kind
+        extra = extra or {}
+
+        def changed():
+            try:
+                value = _event_value(getattr(subject, prop))
+            except Exception:
+                value = None  # e.g. "arm" on a group track raises
+            event = {"kind": kind, "value": value}
+            event.update(extra)
+            self._events.record(key, event)
+            if after is not None:
+                after()
+
+        try:
+            add(changed)
+            bucket.append((subject, prop, changed))
+        except Exception as e:
+            self.log_message("Could not listen to %s: %s" % (key, e))
+
+    def _bind_track_listeners(self):
+        self._track_rebind_pending = False
+        self._remove_listeners(self._track_listeners)
+        for i, track in enumerate(self._song.tracks):
+            extra = {"track_index": i, "track_name": track.name}
+            for prop in _TRACK_EVENTS:
+                if prop == "arm" and not getattr(track, "can_be_armed", False):
+                    continue
+                self._listen(
+                    self._track_listeners,
+                    track,
+                    prop,
+                    "track." + prop,
+                    key="track[%d].%s" % (i, prop),
+                    extra=extra,
+                )
+            mixer = track.mixer_device
+            for prop in _MIXER_EVENTS:
+                param = getattr(mixer, prop, None)
+                if param is not None:
+                    self._listen(
+                        self._track_listeners,
+                        param,
+                        "value",
+                        "track." + prop,
+                        key="track[%d].%s" % (i, prop),
+                        extra=extra,
+                    )
+        # Track indices in the events above are only right until the track
+        # list changes, so rebind then (on the next tick: listeners shouldn't
+        # be changed from inside a notification).
+        self._listen(
+            self._track_listeners,
+            self._song,
+            "tracks",
+            "song.tracks",
+            after=self._schedule_track_rebind,
+        )
+
+    def _schedule_track_rebind(self):
+        if self._track_rebind_pending:
+            return
+        self._track_rebind_pending = True
+        self.schedule_message(1, self._bind_track_listeners)
+
+    def _remove_listeners(self, bucket):
+        while bucket:
+            subject, prop, callback = bucket.pop()
+            try:
+                remove = getattr(subject, "remove_%s_listener" % prop)
+                has = getattr(subject, "%s_has_listener" % prop)
+                if has(callback):
+                    remove(callback)
+            except Exception:
+                pass  # the subject (a deleted track) is gone already
 
     def _safe_song_property_of(self, obj, attr, default):
         """Like _safe_song_property but for an arbitrary object (track, etc.)."""

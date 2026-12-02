@@ -201,10 +201,21 @@ def test_values_render_live_objects_by_name_and_value_types_by_field():
     assert remote._lom_value([[1, 2], 3]) == [{"type": "list", "length": 2}, 3]
 
 
-def test_audit_plumbing_does_not_count_as_coverage():
-    """The walker and probes mention canonical_parent; the real handlers don't."""
-    names = audit.referenced_names(pathlib.Path(remote.__file__))
+def test_audit_plumbing_does_not_count_as_coverage(tmp_path):
+    """Names only the walker and probe helpers use are not coverage."""
+    source = tmp_path / "script.py"
+    source.write_text(
+        "class S:\n"
+        "    def _introspect_api(self):\n"
+        "        return Live.Application.get_application().get_major_version()\n"
+        "    def _lom_get(self, obj):\n"
+        "        return obj.canonical_parent\n"
+        "    def _get_tempo(self):\n"
+        "        return self._song.tempo\n"
+    )
+    names = audit.referenced_names(source)
 
+    assert "tempo" in names
     assert "canonical_parent" not in names
     assert "get_major_version" not in names
 

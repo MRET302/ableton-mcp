@@ -94,7 +94,13 @@ def select_device(
 
 @mcp.tool()
 def get_selection(ctx: Context) -> str:
-    """Get the currently selected track and scene (indices and track name)."""
+    """
+    Get what is selected in Live: track and scene (indices and track name),
+    the selected device on that track, the selected parameter (with its
+    device and display value), the device the control surfaces follow
+    (appointed_device), the clip in Detail View, and which main view has
+    focus ("Session" or "Arranger").
+    """
     try:
         result = send(CommandName.GET_SELECTION)
         return json.dumps(result, indent=2)

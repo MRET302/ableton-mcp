@@ -45,6 +45,12 @@ class CommandName(str, Enum):
     GET_SCALE = "get_scale"
     GET_SELECTION = "get_selection"
     INTROSPECT_API = "introspect_api"
+    GET_STORED_DATA = "get_stored_data"
+    GET_PERFORMANCE = "get_performance"
+    GET_CLIP_INFO = "get_clip_info"
+    GET_CLIP_ENVELOPE = "get_clip_envelope"
+    # Runs on the Remote Script's socket thread and may wait for a change.
+    GET_EVENTS = "get_events"
     LOM_GET = "lom_get"
     SEARCH_BROWSER = "search_browser"
 
@@ -172,6 +178,14 @@ class CommandName(str, Enum):
     REMOVE_NOTES_RANGE = "remove_notes_range"
     TRANSPOSE_CLIP_NOTES = "transpose_clip_notes"
     LOM_INVOKE = "lom_invoke"
+    BACK_TO_ARRANGEMENT = "back_to_arrangement"
+    INSERT_DEVICE = "insert_device"
+    DUPLICATE_DEVICE = "duplicate_device"
+    MOVE_DEVICE = "move_device"
+    LOAD_SAMPLE_FILE = "load_sample_file"
+    SET_STORED_DATA = "set_stored_data"
+    ADD_WARP_MARKER = "add_warp_marker"
+    REMOVE_WARP_MARKER = "remove_warp_marker"
 
     def __str__(self) -> str:
         return self.value
@@ -305,5 +319,13 @@ MODIFYING_COMMANDS: frozenset[CommandName] = frozenset(
         CommandName.REMOVE_NOTES_RANGE,
         CommandName.TRANSPOSE_CLIP_NOTES,
         CommandName.LOM_INVOKE,
+        CommandName.BACK_TO_ARRANGEMENT,
+        CommandName.INSERT_DEVICE,
+        CommandName.DUPLICATE_DEVICE,
+        CommandName.MOVE_DEVICE,
+        CommandName.LOAD_SAMPLE_FILE,
+        CommandName.SET_STORED_DATA,
+        CommandName.ADD_WARP_MARKER,
+        CommandName.REMOVE_WARP_MARKER,
     }
 )

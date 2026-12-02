@@ -1,6 +1,7 @@
 """Song-level state: transport, tempo, metronome, loop, scale, meters."""
 
 import json
+from typing import Any, Literal
 
 from mcp.server.mcpserver import Context
 
@@ -54,12 +55,26 @@ def set_time_signature(ctx: Context, numerator: int = 4, denominator: int = 4) -
         return f"Error setting time signature: {e!s}"
 
 
+def _undo_message(result: dict[str, Any], verb: str) -> str:
+    done = result.get("undone", result.get("redone"))
+    if not done:
+        return result.get("reason", f"Nothing to {verb}")
+    action = result.get("action")
+    what = f" '{action}'" if action else ""
+    return (
+        f"{verb.capitalize()} done{what} (can undo: {result.get('can_undo')}, "
+        f"can redo: {result.get('can_redo')})"
+    )
+
+
 @mcp.tool()
 def undo(ctx: Context) -> str:
-    """Undo the last action in Live."""
+    """Undo the last action in Live. Says so when there is nothing to undo.
+
+    Every modifying AbletonMCP command is one undo step.
+    """
     try:
-        send(CommandName.UNDO)
-        return "Undid last action"
+        return _undo_message(send(CommandName.UNDO), "undo")
     except Exception as e:
         logger.error(f"Error undoing: {e!s}")
         return f"Error undoing: {e!s}"
@@ -67,10 +82,9 @@ def undo(ctx: Context) -> str:
 
 @mcp.tool()
 def redo(ctx: Context) -> str:
-    """Redo the last undone action in Live."""
+    """Redo the last undone action in Live. Says so when there is nothing to redo."""
     try:
-        send(CommandName.REDO)
-        return "Redid last action"
+        return _undo_message(send(CommandName.REDO), "redo")
     except Exception as e:
         logger.error(f"Error redoing: {e!s}")
         return f"Error redoing: {e!s}"
@@ -141,14 +155,133 @@ def capture_midi(ctx: Context) -> str:
 
 
 @mcp.tool()
-def start_playback(ctx: Context) -> str:
-    """Start playing the Ableton session."""
+def start_playback(
+    ctx: Context, position: float | None = None, from_start_marker: bool = False
+) -> str:
+    """
+    Start the transport from the playhead.
+
+    Parameters:
+    - position: Optional beat to start from (moves the playhead first)
+    - from_start_marker: Start from the start marker instead (Live's Play
+      button: where playback last started), ignoring the playhead
+
+    If the reply says back_to_arranger is on, Arrangement clips on latched
+    tracks stay silent: call back_to_arrangement.
+    """
     try:
-        send(CommandName.START_PLAYBACK)
-        return "Started playback"
+        params: dict[str, Any] = {"from_start_marker": from_start_marker}
+        if position is not None:
+            params["position"] = position
+        result = send(CommandName.START_PLAYBACK, params)
+        message = f"Playing from beat {result.get('current_song_time', 0.0):g}"
+        if result.get("back_to_arranger"):
+            message += (
+                ". back_to_arranger is on: a Session clip was launched, so Arrangement "
+                "clips on those tracks stay silent until back_to_arrangement"
+            )
+        return message
     except Exception as e:
         logger.error(f"Error starting playback: {e!s}")
         return f"Error starting playback: {e!s}"
+
+
+@mcp.tool()
+def back_to_arrangement(ctx: Context) -> str:
+    """
+    Make the Arrangement play again (Live's "Back to Arrangement" button).
+
+    Launching a Session clip latches the tracks it plays on to the Session.
+    While latched, a track's Arrangement clips stay silent, and stopping the
+    clips or the transport does not unlatch it. get_transport_state shows the
+    latch as back_to_arranger. This stops the Session clips on those tracks.
+    """
+    try:
+        result = send(CommandName.BACK_TO_ARRANGEMENT)
+        if not result.get("was_latched"):
+            message = "The Arrangement was already in control"
+        else:
+            message = "Back to the Arrangement: Session clips released"
+        still = result.get("tracks_still_latched") or []
+        if still:
+            message += f". Tracks still latched: {still}"
+        return message
+    except Exception as e:
+        logger.error(f"Error going back to the arrangement: {e!s}")
+        return f"Error going back to the arrangement: {e!s}"
+
+
+@mcp.tool()
+def get_performance(ctx: Context) -> str:
+    """
+    Live's CPU load (average and peak, as its CPU meter reports them) and
+    each track's performance impact.
+    """
+    try:
+        return json.dumps(send(CommandName.GET_PERFORMANCE), indent=2)
+    except Exception as e:
+        logger.error(f"Error getting performance: {e!s}")
+        return f"Error getting performance: {e!s}"
+
+
+@mcp.tool()
+def store_data(
+    ctx: Context,
+    key: str,
+    value: Any,
+    scope: Literal["song", "track", "return", "master"] = "song",
+    track_index: int = 0,
+) -> str:
+    """
+    Store a JSON value inside the Live Set. It is saved with the set and comes
+    back when the set is reopened: keep analysis results, section maps or
+    notes about how the set was built next to it.
+
+    Parameters:
+    - key: Name to store it under
+    - value: Any JSON value (object, list, string, number)
+    - scope: "song" for the whole set, or the track it belongs to
+    - track_index: Which track, return or master track when scope is not "song"
+    """
+    try:
+        result = send(
+            CommandName.SET_STORED_DATA,
+            {"key": key, "value": value, "scope": scope, "track_index": track_index},
+        )
+        return (
+            f"Stored '{key}' ({result.get('bytes')} bytes) on the {scope}; save the set to keep it"
+        )
+    except Exception as e:
+        logger.error(f"Error storing data: {e!s}")
+        return f"Error storing data: {e!s}"
+
+
+@mcp.tool()
+def get_stored_data(
+    ctx: Context,
+    key: str,
+    scope: Literal["song", "track", "return", "master"] = "song",
+    track_index: int = 0,
+) -> str:
+    """
+    Read a value stored with store_data.
+
+    Parameters:
+    - key: The name it was stored under
+    - scope: "song", or the kind of track it was stored on
+    - track_index: Which track, when scope is not "song"
+    """
+    try:
+        result = send(
+            CommandName.GET_STORED_DATA,
+            {"key": key, "scope": scope, "track_index": track_index},
+        )
+        if not result.get("found"):
+            return f"Nothing stored under '{key}' on the {scope}"
+        return json.dumps(result.get("value"), indent=2)
+    except Exception as e:
+        logger.error(f"Error reading stored data: {e!s}")
+        return f"Error reading stored data: {e!s}"
 
 
 @mcp.tool()
@@ -165,8 +298,11 @@ def stop_playback(ctx: Context) -> str:
 @mcp.tool()
 def get_transport_state(ctx: Context) -> str:
     """
-    Get transport state: song position, tempo, signature, loop, record/session
-    state, quantization, and each track's playing/fired slot index.
+    Get transport state: song position (beats, and bars.beats.sixteenths.ticks),
+    start marker, tempo, signature, loop, record/session state, quantization,
+    undo/redo availability, back_to_arranger (Arrangement clips silenced by a
+    Session launch; see back_to_arrangement), and each track's playing/fired
+    slot index and latch.
     """
     try:
         result = send(CommandName.GET_TRANSPORT_STATE)
@@ -194,6 +330,9 @@ def get_capabilities(ctx: Context) -> str:
 
     `remote_script.stale: true` means the Remote Script Live loaded has a
     different version from the one in this checkout: reinstall and restart Live.
+
+    `live_version` and `edition` ("Intro", "Standard", "Suite") describe Live
+    itself: Intro lacks devices such as EQ Eight and Glue Compressor.
     """
     try:
         result = send(CommandName.GET_CAPABILITIES)
