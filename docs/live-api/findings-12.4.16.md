@@ -17,10 +17,55 @@ written by hand from that evidence.
 - Live exposes 839 members of its own, not counting inherited members,
   listener methods, or the `Licensing` module. Our Remote Script references
   299 of them.
-- Live has 362 observable properties. We register no listeners, so every tool
-  polls.
+- Live has 362 observable properties. Before 2.13 we registered no
+  listeners, so every tool polled.
 - 14 probes ran on an empty set. Every candidate below that says "probed"
   worked, except where noted.
+
+## What was built (Remote Script 2.13)
+
+| # | Tool(s) |
+|---|---|
+| 1 | `back_to_arrangement`; `back_to_arranger` in `get_transport_state` and in `start_playback`'s reply |
+| 2 | `get_clip_envelope` (values read with `value_at_time`, so they match `set_clip_envelope`) |
+| 3 | `insert_device` (also into rack chains via `chain_path`) |
+| 4 | `edition` and `live_version` in `get_capabilities` |
+| 5 | `duplicate_device`, `move_device` |
+| 6 | `load_sample_file` |
+| 7 | `store_data`, `get_stored_data` (JSON, keys prefixed `ableton_mcp:`) |
+| 8 | Listener journal and `get_changes` (see the README's "Events" section) |
+| 9, 13 | `get_clip_info` (scale read-only, warp mode, launch settings, warp markers) |
+| 10 | `undo`/`redo` name the action and say when there was nothing to do |
+| 11 | `position` (bars.beats) and `start_marker` in `get_transport_state` |
+| 12 | `get_performance` |
+| 14 | `add_warp_marker` (builds a `Live.Clip.WarpMarker`), `remove_warp_marker` |
+| 16 | Selected device, parameter, detail clip and focused view in `get_selection` |
+
+Verified in Live 12.4.16 Intro on an empty set (2.13.1, 30 checks); the EQ
+Eight insert fails as expected with a clear error. Take lanes (#15) were left
+out.
+
+Behaviour found while building these, which the tools now handle:
+
+- **Playhead while stopped:** setting `current_song_time` while the transport
+  is stopped moves the start marker (`song.start_time`). `start_playing` (the
+  Play button) starts there; `continue_playing` resumes where the transport
+  last stopped, ignoring the new value. That was the "resumes from a stale
+  position" bug. `start_playback` now starts the transport, then moves the
+  playhead once Live is rolling (asked 16, 8: played from 16.2, 8.2).
+- **Envelope values:** `events_in_range` reports a step as two events at the
+  same time, in another unit than the parameter (Track Volume as linear
+  gain). `value_at_time` uses the parameter's scale but, at a jump, returns
+  the value before it. `get_clip_envelope` reads the first event of a jump
+  just before it and the second just after. Live keeps the parameter's
+  previous value as an event at time 0; it is left out.
+- **Warp markers:** `Live.Clip.WarpMarker(sample_time=..., beat_time=...)`
+  takes `sample_time` in seconds of audio, while `Clip.beat_to_sample_time`
+  returns sample frames: divide by `clip.sample_rate`. Frames are refused as
+  "sample time is out of range".
+- **Instrument placement:** `Track.insert_device` puts an instrument before
+  the audio effects whatever index is asked, so `insert_device` finds the new
+  device in the list instead of trusting the index.
 
 ## Ranked candidates
 
@@ -51,7 +96,6 @@ written by hand from that evidence.
 - **Drum Racks:** `DrumChain.in_note`, `out_note` and `choke_group`; and `RackDevice.insert_chain`.
 - **Grooves:** `Song.groove_pool` and each `Groove`'s timing, random, velocity and quantization amounts.
 - **Plug-ins:** `PluginDevice.presets`, `selected_preset_index` and `is_editor_open` (new in 12.4.3).
-- **Transport:** `Song.continue_playing`. Our `start_playback` calls `start_playing`, which may explain the open "resumes from a stale position" bug.
 
 ## Where the references disagree with this Live
 

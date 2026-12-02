@@ -164,7 +164,8 @@ def start_playback(
     Parameters:
     - position: Optional beat to start from (moves the playhead first)
     - from_start_marker: Start from the start marker instead (Live's Play
-      button: where playback last started), ignoring the playhead
+      button), ignoring the playhead. Moving the playhead while stopped
+      (set_current_song_time) also moves the start marker
 
     If the reply says back_to_arranger is on, Arrangement clips on latched
     tracks stay silent: call back_to_arrangement.

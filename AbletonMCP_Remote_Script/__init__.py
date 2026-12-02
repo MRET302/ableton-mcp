@@ -30,7 +30,7 @@ _Command = namedtuple("_Command", ["func", "mutates", "timeout", "main_thread"])
 # Bumped whenever the command set changes. Exposed via get_capabilities so a
 # client can detect when the installed Remote Script is older than the MCP
 # server's tool list (reinstall the Remote Script after updating).
-REMOTE_SCRIPT_VERSION = "2.13.0"
+REMOTE_SCRIPT_VERSION = "2.13.2"
 
 # Constants for socket communication
 DEFAULT_PORT = 9877
@@ -1987,16 +1987,24 @@ class AbletonMCP(ControlSurface):
             raise
 
     def _start_playback(self, position=None, from_start_marker=False):
-        """Start the transport from the playhead (or ``position``).
+        """Start the transport at the playhead (or ``position``).
 
-        Live's ``start_playing`` starts from the start marker, which is where
-        playback last started, not where the playhead was moved since; that is
-        why playback used to resume from a stale position. ``continue_playing``
-        starts from the playhead. Waits until Live reports it is playing.
+        Setting ``current_song_time`` while stopped moves the start marker
+        (``song.start_time``) in Live 12.4, not the point ``continue_playing``
+        resumes from: that is where the transport last stopped (probed: set
+        to 16, playback began at 8). That was the "resumes from a stale
+        position" bug. Moving it while playing does stick, so this starts the
+        transport, then moves the playhead once Live is rolling.
+        ``from_start_marker`` is Live's Play button (``start_playing``): it
+        starts at the start marker, with no move.
         """
         song = self._song
-        if position is not None:
-            song.current_song_time = _finite_number(position, "position", 0.0, 1e7)
+        if position is None:
+            target = song.current_song_time
+        else:
+            target = _finite_number(position, "position", 0.0, 1e7)
+        # Already rolling with no position given: nothing to move.
+        state = {"moved": from_start_marker or (position is None and song.is_playing)}
         if from_start_marker:
             song.start_playing()
         else:
@@ -2005,6 +2013,10 @@ class AbletonMCP(ControlSurface):
         def started():
             if not song.is_playing:
                 return _WAIT
+            if not state["moved"]:
+                song.current_song_time = target
+                state["moved"] = True
+                return _WAIT  # report the position once Live applied it
             return {
                 "playing": True,
                 "from": "start_marker" if from_start_marker else "playhead",
@@ -4079,9 +4091,12 @@ class AbletonMCP(ControlSurface):
         index = int(index)
         if index != -1 and not 0 <= index <= count:
             raise IndexError("index must be -1 (the end) or 0..%d, got %d" % (count, index))
+        before = list(container.devices)
         try:
-            container.insert_device(name, index)
-        except RuntimeError as e:
+            inserted = container.insert_device(name, index)
+        except Exception as e:
+            if "not available" not in str(e):
+                raise
             edition = None
             try:
                 edition = self.application().get_variant()
@@ -4092,10 +4107,20 @@ class AbletonMCP(ControlSurface):
                 "presets go through load_instrument_or_effect)%s."
                 % (str(e), "; this Live is %s" % edition if edition else "")
             )
-        new_index = count if index == -1 else index
-        devices = container.devices
+        # Live may not put it where asked: an instrument goes before the
+        # effects whatever the index. Find it rather than assume.
+        devices = list(container.devices)
+        new_index = None
+        for i, device in enumerate(devices):
+            if device == inserted:
+                new_index = i
+                break
+        if new_index is None:
+            new_index = next(
+                (i for i, d in enumerate(devices) if not any(d == b for b in before)), None
+            )
         return {
-            "inserted": devices[new_index].name,
+            "inserted": devices[new_index].name if new_index is not None else name,
             "device_index": new_index,
             "devices": self._summarize_devices(devices),
         }
@@ -4277,7 +4302,8 @@ class AbletonMCP(ControlSurface):
         so each breakpoint's value is read back with ``value_at_time``, which
         uses the parameter's own scale, the one set_clip_envelope writes.
         Two events at the same time are a jump: the first is the value just
-        before it.
+        before it, the second the value from it on. A jump at time 0 reports
+        only the value from it on.
         """
         clip = self._get_clip(track_index, clip_index)
         device = self._get_device(track_index, device_index)
@@ -4301,8 +4327,16 @@ class AbletonMCP(ControlSurface):
         events = []
         for i, event in enumerate(raw):
             t = event.time
+            # value_at_time at a jump returns the value before it, so read
+            # the second event of a jump just after it.
             if i + 1 < len(raw) and raw[i + 1].time == t:
-                value = envelope.value_at_time(max(0.0, t - 1e-4))
+                if t <= 0.0:
+                    # Live keeps the parameter's previous value as an event
+                    # at 0; nothing plays before the clip start, so skip it.
+                    continue
+                value = envelope.value_at_time(t - 1e-4)
+            elif i > 0 and raw[i - 1].time == t:
+                value = envelope.value_at_time(t + 1e-4)
             else:
                 value = envelope.value_at_time(t)
             events.append({"time": t, "value": value, "display_value": param.str_for_value(value)})
@@ -4319,8 +4353,10 @@ class AbletonMCP(ControlSurface):
         return [{"beat_time": m.beat_time, "sample_time": m.sample_time} for m in clip.warp_markers]
 
     def _add_warp_marker(self, track_index, clip_index, beat_time, sample_time=None):
-        """Add a warp marker. Without ``sample_time``, it pins the sample
-        position that currently plays at ``beat_time`` (warped clips only)."""
+        """Add a warp marker. ``sample_time`` is in seconds of audio, like the
+        markers Live lists (a 4 s file's end marker is at 4.0). Without it,
+        the marker pins the audio that currently plays at ``beat_time``
+        (warped clips only)."""
         import Live
 
         clip = self._get_audio_clip(track_index, clip_index)
@@ -4328,7 +4364,8 @@ class AbletonMCP(ControlSurface):
         if sample_time is None:
             if not clip.warping:
                 raise ValueError("Clip is not warped; give sample_time")
-            sample_time = clip.beat_to_sample_time(beat_time)
+            # beat_to_sample_time answers in sample frames, not seconds.
+            sample_time = clip.beat_to_sample_time(beat_time) / clip.sample_rate
         marker = Live.Clip.WarpMarker(
             sample_time=_finite_number(sample_time, "sample_time", 0.0, 1e12),
             beat_time=beat_time,

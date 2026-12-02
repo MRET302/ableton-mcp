@@ -604,8 +604,8 @@ def add_warp_marker(
     Parameters:
     - track_index, clip_index: The audio clip
     - beat_time: Where the marker sits, in beats from the clip start
-    - sample_time: The position in the audio to pin there, in Live's sample
-      time (the unit of the warp markers get_clip_info lists); omit to pin
+    - sample_time: The position in the audio file to pin there, in seconds
+      (the unit of the warp markers get_clip_info lists); omit to pin
       whatever currently plays at beat_time (warped clips only)
     """
     try:

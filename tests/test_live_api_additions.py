@@ -53,26 +53,47 @@ def _give_device_methods(obj):
 # ── Transport ────────────────────────────────────────────────────────────────
 
 
-def test_start_playback_continues_from_the_playhead(surface):  # noqa: F811
+class _StickyTransportSong:
+    """Live 12.4: a playhead moved while stopped doesn't stick; playback
+    starts at wherever the transport last was."""
+
+    def __init__(self, song, resume_at):
+        self.song = song
+        self.resume_at = resume_at
+
+    def continue_playing(self):
+        self.song.is_playing = True
+        self.song.current_song_time = self.resume_at
+
+
+def test_start_playback_starts_at_the_playhead(surface):  # noqa: F811
     song = surface._song
-    song.start_time = 1348.0  # where playback last started
-    song.current_song_time = 0.0
+    song.current_song_time = 16.0  # moved while stopped
+    song.continue_playing = _StickyTransportSong(song, resume_at=8.0).continue_playing
 
     result = _ok(surface, "start_playback")
 
-    assert song.started_from == ("playhead", 0.0)
+    assert song.current_song_time == 16.0
+    assert result["current_song_time"] == 16.0
     assert result["from"] == "playhead"
 
 
-def test_start_playback_can_move_the_playhead_or_use_the_start_marker(surface):  # noqa: F811
+def test_start_playback_at_a_position(surface):  # noqa: F811
+    song = surface._song
+    song.continue_playing = _StickyTransportSong(song, resume_at=8.0).continue_playing
+
+    assert _ok(surface, "start_playback", position=32.0)["current_song_time"] == 32.0
+
+
+def test_start_playback_from_the_start_marker_does_not_move(surface):  # noqa: F811
     song = surface._song
     song.start_time = 8.0
-
-    _ok(surface, "start_playback", position=32.0)
-    assert song.started_from == ("playhead", 32.0)
+    song.current_song_time = 40.0
 
     _ok(surface, "start_playback", from_start_marker=True)
+
     assert song.started_from == ("start_marker", 8.0)
+    assert song.current_song_time == 40.0  # the fake doesn't move it; we didn't either
 
 
 def test_start_playback_reports_the_session_latch(surface):  # noqa: F811
@@ -131,6 +152,37 @@ def test_insert_device_by_name(surface):  # noqa: F811
     assert [d.name for d in track.devices] == ["Drift", "Reverb"]
     assert result["device_index"] == 1
     assert result["inserted"] == "Reverb"
+
+
+def test_insert_device_reports_where_live_put_it(surface):  # noqa: F811
+    """Live puts an instrument before the effects, whatever index was asked."""
+    track = surface._song.tracks[0]
+    track.devices = [_Device("Reverb")]
+
+    def insert(name, index):
+        device = _Device(name)
+        track.devices.insert(0, device)
+        return device
+
+    track.insert_device = insert
+
+    result = _ok(surface, "insert_device", track_index=0, device_name="Instrument Rack")
+
+    assert result["inserted"] == "Instrument Rack"
+    assert result["device_index"] == 0
+
+
+def test_insert_device_passes_other_errors_through(surface):  # noqa: F811
+    track = surface._song.tracks[0]
+
+    def insert(name, index):
+        raise RuntimeError("Device chains cannot have more than one instrument each.")
+
+    track.insert_device = insert
+
+    resp = _cmd(surface, "insert_device", track_index=0, device_name="Simpler")
+
+    assert resp["message"] == "Device chains cannot have more than one instrument each."
 
 
 def test_insert_device_into_a_rack_chain(surface):  # noqa: F811
@@ -211,6 +263,67 @@ def test_move_device_checks_the_target_position(surface):  # noqa: F811
 
 
 # ── Stored data ──────────────────────────────────────────────────────────────
+
+
+class _Event:
+    def __init__(self, time, value):
+        self.time = time
+        self.value = value
+
+
+class _StepEnvelope:
+    """Live's envelope after set_clip_envelope 0.2 at 0, 0.8 at 2: events_in_range
+    has a step at each point and value_at_time at a jump returns the earlier value."""
+
+    steps = ((0.0, 0.26), (0.0, 0.2), (2.0, 0.2), (2.0, 0.8))
+
+    def events_in_range(self, start, end):
+        return [_Event(t, v * 0.4) for t, v in self.steps]  # another unit
+
+    def value_at_time(self, t):
+        if t <= 0.0:
+            return 0.26
+        return 0.2 if t <= 2.0 else 0.8
+
+
+class _EnvelopeClip:
+    length = 4.0
+    loop_end = 4.0
+
+    def automation_envelope(self, param):
+        return _StepEnvelope()
+
+
+class _Param:
+    name = "Predelay"
+    min = 0.0
+    max = 1.0
+
+    def str_for_value(self, value):
+        return f"{value:.2f}"
+
+
+def test_clip_envelope_reads_both_sides_of_a_jump(surface, monkeypatch):  # noqa: F811
+    device = _Device("Reverb")
+    device.parameters = [_Param()]
+    monkeypatch.setattr(surface, "_get_clip", lambda t, c: _EnvelopeClip())
+    monkeypatch.setattr(surface, "_get_device", lambda t, d: device)
+
+    result = _ok(
+        surface,
+        "get_clip_envelope",
+        track_index=0,
+        clip_index=0,
+        device_index=0,
+        parameter_index=0,
+    )
+
+    # The jump at 0 has no "before" inside the clip, so only its new value shows.
+    assert [(e["time"], e["value"]) for e in result["events"]] == [
+        (0.0, 0.2),
+        (2.0, 0.2),
+        (2.0, 0.8),
+    ]
 
 
 def test_stored_data_round_trips_as_json(surface):  # noqa: F811
