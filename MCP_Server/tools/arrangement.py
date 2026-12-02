@@ -1,26 +1,22 @@
 """The Arrangement timeline and its cue points."""
 
-import json
+from typing import Any
 
 from mcp.server.mcpserver import Context
 
-from ..app import mcp
+from ..app import tool
 from ..commands import CommandName
-from ..connection import logger, send
+from ..connection import send
 
 
-@mcp.tool()
+@tool()
 def switch_to_arrangement_view(ctx: Context) -> str:
     """Switch Ableton's main window to the Arrangement view."""
-    try:
-        send(CommandName.SWITCH_TO_ARRANGEMENT_VIEW)
-        return "Switched to Arrangement view"
-    except Exception as e:
-        logger.error(f"Error switching to arrangement view: {e!s}")
-        return f"Error switching to arrangement view: {e!s}"
+    send(CommandName.SWITCH_TO_ARRANGEMENT_VIEW)
+    return "Switched to Arrangement view"
 
 
-@mcp.tool()
+@tool()
 def set_arrangement_time(ctx: Context, time: float) -> str:
     """
     Move the arrangement playhead to a specific position.
@@ -28,16 +24,12 @@ def set_arrangement_time(ctx: Context, time: float) -> str:
     Parameters:
     - time: Position in beats from the start of the arrangement (e.g. 8.0 = bar 3 in 4/4)
     """
-    try:
-        result = send(CommandName.SET_CURRENT_SONG_TIME, {"time": time})
-        return f"Playhead moved to beat {result.get('current_song_time', time)}"
-    except Exception as e:
-        logger.error(f"Error setting arrangement time: {e!s}")
-        return f"Error setting arrangement time: {e!s}"
+    result = send(CommandName.SET_CURRENT_SONG_TIME, {"time": time})
+    return f"Playhead moved to beat {result.get('current_song_time', time)}"
 
 
-@mcp.tool()
-def get_arrangement_clips(ctx: Context, track_index: int) -> str:
+@tool()
+def get_arrangement_clips(ctx: Context, track_index: int) -> dict[str, Any]:
     """
     List all clips placed in the Arrangement timeline for a track.
 
@@ -46,15 +38,11 @@ def get_arrangement_clips(ctx: Context, track_index: int) -> str:
     Parameters:
     - track_index: The index of the track to inspect
     """
-    try:
-        result = send(CommandName.GET_ARRANGEMENT_CLIPS, {"track_index": track_index})
-        return json.dumps(result, indent=2)
-    except Exception as e:
-        logger.error(f"Error getting arrangement clips: {e!s}")
-        return f"Error getting arrangement clips: {e!s}"
+    result = send(CommandName.GET_ARRANGEMENT_CLIPS, {"track_index": track_index})
+    return result
 
 
-@mcp.tool()
+@tool()
 def duplicate_to_arrangement(
     ctx: Context, track_index: int, clip_index: int, destination_time: float
 ) -> str:
@@ -76,27 +64,23 @@ def duplicate_to_arrangement(
     - destination_time:  Beat position in the arrangement to place the clip
                          (e.g. 0.0 = start, 8.0 = bar 3 in 4/4)
     """
-    try:
-        result = send(
-            CommandName.DUPLICATE_SESSION_CLIP_TO_ARRANGEMENT,
-            {
-                "track_index": track_index,
-                "clip_index": clip_index,
-                "destination_time": destination_time,
-            },
-        )
-        clip_name = result.get("clip_name", "clip")
-        track_name = result.get("track_name", f"track {track_index}")
-        return (
-            f"Duplicated '{clip_name}' from Session slot {clip_index} "
-            f"on '{track_name}' to arrangement at beat {destination_time}"
-        )
-    except Exception as e:
-        logger.error(f"Error duplicating clip to arrangement: {e!s}")
-        return f"Error duplicating clip to arrangement: {e!s}"
+    result = send(
+        CommandName.DUPLICATE_SESSION_CLIP_TO_ARRANGEMENT,
+        {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "destination_time": destination_time,
+        },
+    )
+    clip_name = result.get("clip_name", "clip")
+    track_name = result.get("track_name", f"track {track_index}")
+    return (
+        f"Duplicated '{clip_name}' from Session slot {clip_index} "
+        f"on '{track_name}' to arrangement at beat {destination_time}"
+    )
 
 
-@mcp.tool()
+@tool()
 def create_arrangement_midi_clip(
     ctx: Context, track_index: int, start_time: float, length: float = 4.0
 ) -> str:
@@ -108,18 +92,14 @@ def create_arrangement_midi_clip(
     - start_time: Start position in beats from the arrangement start
     - length: Clip length in beats
     """
-    try:
-        result = send(
-            CommandName.CREATE_ARRANGEMENT_MIDI_CLIP,
-            {"track_index": track_index, "start_time": start_time, "length": length},
-        )
-        return f"Created arrangement MIDI clip '{result.get('name', '')}' at beat {start_time}"
-    except Exception as e:
-        logger.error(f"Error creating arrangement MIDI clip: {e!s}")
-        return f"Error creating arrangement MIDI clip: {e!s}"
+    result = send(
+        CommandName.CREATE_ARRANGEMENT_MIDI_CLIP,
+        {"track_index": track_index, "start_time": start_time, "length": length},
+    )
+    return f"Created arrangement MIDI clip '{result.get('name', '')}' at beat {start_time}"
 
 
-@mcp.tool()
+@tool()
 def create_arrangement_audio_clip(
     ctx: Context, track_index: int, path: str, position: float
 ) -> str:
@@ -131,18 +111,14 @@ def create_arrangement_audio_clip(
     - path: Absolute path to an audio file
     - position: Start position in beats from the arrangement start
     """
-    try:
-        result = send(
-            CommandName.CREATE_ARRANGEMENT_AUDIO_CLIP,
-            {"track_index": track_index, "path": path, "position": position},
-        )
-        return f"Placed audio clip '{result.get('name', '')}' at beat {position}"
-    except Exception as e:
-        logger.error(f"Error creating arrangement audio clip: {e!s}")
-        return f"Error creating arrangement audio clip: {e!s}"
+    result = send(
+        CommandName.CREATE_ARRANGEMENT_AUDIO_CLIP,
+        {"track_index": track_index, "path": path, "position": position},
+    )
+    return f"Placed audio clip '{result.get('name', '')}' at beat {position}"
 
 
-@mcp.tool()
+@tool()
 def delete_arrangement_range(
     ctx: Context, track_index: int, start_time: float, end_time: float
 ) -> str:
@@ -162,54 +138,38 @@ def delete_arrangement_range(
     - start_time: Range start in beats from the arrangement start
     - end_time: Range end in beats
     """
-    try:
-        result = send(
-            CommandName.DELETE_ARRANGEMENT_RANGE,
-            {"track_index": track_index, "start_time": start_time, "end_time": end_time},
-        )
-        return (
-            f"Deleted {result.get('deleted_count', 0)} arrangement clip(s) from "
-            f"track {track_index} between beats {start_time} and {end_time}"
-        )
-    except Exception as e:
-        logger.error(f"Error deleting arrangement range: {e!s}")
-        return f"Error deleting arrangement range: {e!s}"
+    result = send(
+        CommandName.DELETE_ARRANGEMENT_RANGE,
+        {"track_index": track_index, "start_time": start_time, "end_time": end_time},
+    )
+    return (
+        f"Deleted {result.get('deleted_count', 0)} arrangement clip(s) from "
+        f"track {track_index} between beats {start_time} and {end_time}"
+    )
 
 
-@mcp.tool()
-def get_cue_points(ctx: Context) -> str:
+@tool()
+def get_cue_points(ctx: Context) -> dict[str, Any]:
     """List the arrangement's cue points (locators) with their name and beat time."""
-    try:
-        result = send(CommandName.GET_CUE_POINTS)
-        return json.dumps(result, indent=2)
-    except Exception as e:
-        logger.error(f"Error getting cue points: {e!s}")
-        return f"Error getting cue points: {e!s}"
+    result = send(CommandName.GET_CUE_POINTS)
+    return result
 
 
-@mcp.tool()
+@tool()
 def jump_to_next_cue(ctx: Context) -> str:
     """Move the playhead to the next cue point (locator)."""
-    try:
-        send(CommandName.JUMP_TO_NEXT_CUE)
-        return "Jumped to next cue point"
-    except Exception as e:
-        logger.error(f"Error jumping to next cue: {e!s}")
-        return f"Error jumping to next cue: {e!s}"
+    send(CommandName.JUMP_TO_NEXT_CUE)
+    return "Jumped to next cue point"
 
 
-@mcp.tool()
+@tool()
 def jump_to_prev_cue(ctx: Context) -> str:
     """Move the playhead to the previous cue point (locator)."""
-    try:
-        send(CommandName.JUMP_TO_PREV_CUE)
-        return "Jumped to previous cue point"
-    except Exception as e:
-        logger.error(f"Error jumping to previous cue: {e!s}")
-        return f"Error jumping to previous cue: {e!s}"
+    send(CommandName.JUMP_TO_PREV_CUE)
+    return "Jumped to previous cue point"
 
 
-@mcp.tool()
+@tool()
 def set_or_delete_cue(ctx: Context) -> str:
     """Toggle a cue point at the current playhead: add one, or delete the one there.
 
@@ -218,15 +178,11 @@ def set_or_delete_cue(ctx: Context) -> str:
     can still act at the old playhead position, marking the wrong spot or
     deleting a locator that was there.
     """
-    try:
-        result = send(CommandName.SET_OR_DELETE_CUE)
-        return f"Toggled cue; now {result.get('cue_count', '?')} cue points"
-    except Exception as e:
-        logger.error(f"Error setting/deleting cue: {e!s}")
-        return f"Error setting/deleting cue: {e!s}"
+    result = send(CommandName.SET_OR_DELETE_CUE)
+    return f"Toggled cue; now {result.get('cue_count', '?')} cue points"
 
 
-@mcp.tool()
+@tool()
 def create_locator(ctx: Context, time: float, name: str | None = None) -> str:
     """
     Place a named locator (Arrangement cue point) at a beat, safely.
@@ -241,19 +197,15 @@ def create_locator(ctx: Context, time: float, name: str | None = None) -> str:
     - time: Position in beats from the start of the Arrangement (0 = bar 1).
     - name: Locator name; omit to keep Live's default.
     """
-    try:
-        params: dict[str, object] = {"time": time}
-        if name is not None:
-            params["name"] = name
-        result = send(CommandName.CREATE_LOCATOR, params)
-        verb = "Created" if result.get("created") else "Renamed existing"
-        return f"{verb} locator {result.get('name')!r} at beat {result.get('time')}"
-    except Exception as e:
-        logger.error(f"Error creating locator: {e!s}")
-        return f"Error creating locator: {e!s}"
+    params: dict[str, object] = {"time": time}
+    if name is not None:
+        params["name"] = name
+    result = send(CommandName.CREATE_LOCATOR, params)
+    verb = "Created" if result.get("created") else "Renamed existing"
+    return f"{verb} locator {result.get('name')!r} at beat {result.get('time')}"
 
 
-@mcp.tool()
+@tool()
 def set_arrangement_clip_name(ctx: Context, track_index: int, clip_index: int, name: str) -> str:
     """
     Rename a clip in the Arrangement.
@@ -264,15 +216,11 @@ def set_arrangement_clip_name(ctx: Context, track_index: int, clip_index: int, n
       as Live reports it; re-read after adding or deleting Arrangement clips)
     - name: The new name
     """
-    try:
-        result = send(
-            CommandName.SET_ARRANGEMENT_CLIP_NAME,
-            {"track_index": track_index, "clip_index": clip_index, "name": name},
-        )
-        return (
-            f"Renamed Arrangement clip {clip_index} on track {track_index} "
-            f"(at beat {result.get('start_time')}) to {result.get('name')!r}"
-        )
-    except Exception as e:
-        logger.error(f"Error renaming arrangement clip: {e!s}")
-        return f"Error renaming arrangement clip: {e!s}"
+    result = send(
+        CommandName.SET_ARRANGEMENT_CLIP_NAME,
+        {"track_index": track_index, "clip_index": clip_index, "name": name},
+    )
+    return (
+        f"Renamed Arrangement clip {clip_index} on track {track_index} "
+        f"(at beat {result.get('start_time')}) to {result.get('name')!r}"
+    )

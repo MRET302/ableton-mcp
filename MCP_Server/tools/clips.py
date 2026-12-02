@@ -1,18 +1,18 @@
 """Clip lifecycle and properties (not their notes — see :mod:`notes`)."""
 
-import json
 from typing import Any
 
 from mcp.server.mcpserver import Context
+from mcp.server.mcpserver.exceptions import ToolError
 
-from ..app import mcp
+from ..app import tool
 from ..commands import CommandName
-from ..connection import logger, send
+from ..connection import send
 from ..live_enums import ClipLaunchQuantization, GridQuantization, LaunchMode, coerce
 from ..schemas import EnvelopePoint
 
 
-@mcp.tool()
+@tool()
 def create_clip(ctx: Context, track_index: int, clip_index: int, length: float = 4.0) -> str:
     """
     Create a new MIDI clip in the specified track and clip slot.
@@ -22,20 +22,14 @@ def create_clip(ctx: Context, track_index: int, clip_index: int, length: float =
     - clip_index: The index of the clip slot to create the clip in
     - length: The length of the clip in beats (default: 4.0)
     """
-    try:
-        send(
-            CommandName.CREATE_CLIP,
-            {"track_index": track_index, "clip_index": clip_index, "length": length},
-        )
-        return (
-            f"Created new clip at track {track_index}, slot {clip_index} with length {length} beats"
-        )
-    except Exception as e:
-        logger.error(f"Error creating clip: {e!s}")
-        return f"Error creating clip: {e!s}"
+    send(
+        CommandName.CREATE_CLIP,
+        {"track_index": track_index, "clip_index": clip_index, "length": length},
+    )
+    return f"Created new clip at track {track_index}, slot {clip_index} with length {length} beats"
 
 
-@mcp.tool()
+@tool()
 def create_audio_clip(ctx: Context, track_index: int, clip_index: int, path: str) -> str:
     """
     Create a new audio clip in an audio track's clip slot by importing a file.
@@ -50,18 +44,14 @@ def create_audio_clip(ctx: Context, track_index: int, clip_index: int, path: str
     - path: Absolute path to a supported audio file (e.g. a .wav). The target
       track must be an audio track and the clip slot must be empty.
     """
-    try:
-        result = send(
-            CommandName.CREATE_AUDIO_CLIP,
-            {"track_index": track_index, "clip_index": clip_index, "path": path},
-        )
-        return f"Created audio clip '{result.get('name', 'clip')}' at track {track_index}, slot {clip_index} (length {result.get('length', '?')} beats)"
-    except Exception as e:
-        logger.error(f"Error creating audio clip: {e!s}")
-        return f"Error creating audio clip: {e!s}"
+    result = send(
+        CommandName.CREATE_AUDIO_CLIP,
+        {"track_index": track_index, "clip_index": clip_index, "path": path},
+    )
+    return f"Created audio clip '{result.get('name', 'clip')}' at track {track_index}, slot {clip_index} (length {result.get('length', '?')} beats)"
 
 
-@mcp.tool()
+@tool()
 def set_clip_name(ctx: Context, track_index: int, clip_index: int, name: str) -> str:
     """
     Set the name of a clip.
@@ -71,18 +61,14 @@ def set_clip_name(ctx: Context, track_index: int, clip_index: int, name: str) ->
     - clip_index: The index of the clip slot containing the clip
     - name: The new name for the clip
     """
-    try:
-        send(
-            CommandName.SET_CLIP_NAME,
-            {"track_index": track_index, "clip_index": clip_index, "name": name},
-        )
-        return f"Renamed clip at track {track_index}, slot {clip_index} to '{name}'"
-    except Exception as e:
-        logger.error(f"Error setting clip name: {e!s}")
-        return f"Error setting clip name: {e!s}"
+    send(
+        CommandName.SET_CLIP_NAME,
+        {"track_index": track_index, "clip_index": clip_index, "name": name},
+    )
+    return f"Renamed clip at track {track_index}, slot {clip_index} to '{name}'"
 
 
-@mcp.tool()
+@tool()
 def fire_clip(ctx: Context, track_index: int, clip_index: int) -> str:
     """
     Start playing a clip.
@@ -91,15 +77,11 @@ def fire_clip(ctx: Context, track_index: int, clip_index: int) -> str:
     - track_index: The index of the track containing the clip
     - clip_index: The index of the clip slot containing the clip
     """
-    try:
-        send(CommandName.FIRE_CLIP, {"track_index": track_index, "clip_index": clip_index})
-        return f"Started playing clip at track {track_index}, slot {clip_index}"
-    except Exception as e:
-        logger.error(f"Error firing clip: {e!s}")
-        return f"Error firing clip: {e!s}"
+    send(CommandName.FIRE_CLIP, {"track_index": track_index, "clip_index": clip_index})
+    return f"Started playing clip at track {track_index}, slot {clip_index}"
 
 
-@mcp.tool()
+@tool()
 def stop_clip(ctx: Context, track_index: int, clip_index: int) -> str:
     """
     Stop playing a clip.
@@ -108,15 +90,11 @@ def stop_clip(ctx: Context, track_index: int, clip_index: int) -> str:
     - track_index: The index of the track containing the clip
     - clip_index: The index of the clip slot containing the clip
     """
-    try:
-        send(CommandName.STOP_CLIP, {"track_index": track_index, "clip_index": clip_index})
-        return f"Stopped clip at track {track_index}, slot {clip_index}"
-    except Exception as e:
-        logger.error(f"Error stopping clip: {e!s}")
-        return f"Error stopping clip: {e!s}"
+    send(CommandName.STOP_CLIP, {"track_index": track_index, "clip_index": clip_index})
+    return f"Stopped clip at track {track_index}, slot {clip_index}"
 
 
-@mcp.tool()
+@tool()
 def set_clip_loop(
     ctx: Context,
     track_index: int,
@@ -135,27 +113,23 @@ def set_clip_loop(
     - loop_end: Loop end in beats
     - looping: Whether the clip loops
     """
-    try:
-        result = send(
-            CommandName.SET_CLIP_LOOP,
-            {
-                "track_index": track_index,
-                "clip_index": clip_index,
-                "loop_start": loop_start,
-                "loop_end": loop_end,
-                "looping": looping,
-            },
-        )
-        return (
-            f"Clip loop: {result.get('loop_start')}..{result.get('loop_end')} beats, "
-            f"looping={result.get('looping')}"
-        )
-    except Exception as e:
-        logger.error(f"Error setting clip loop: {e!s}")
-        return f"Error setting clip loop: {e!s}"
+    result = send(
+        CommandName.SET_CLIP_LOOP,
+        {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "loop_start": loop_start,
+            "loop_end": loop_end,
+            "looping": looping,
+        },
+    )
+    return (
+        f"Clip loop: {result.get('loop_start')}..{result.get('loop_end')} beats, "
+        f"looping={result.get('looping')}"
+    )
 
 
-@mcp.tool()
+@tool()
 def duplicate_clip(ctx: Context, track_index: int, clip_index: int, target_clip_index: int) -> str:
     """
     Duplicate a Session clip into another clip slot on the same track.
@@ -165,22 +139,18 @@ def duplicate_clip(ctx: Context, track_index: int, clip_index: int, target_clip_
     - clip_index: The source clip slot index
     - target_clip_index: The destination clip slot index (will be overwritten)
     """
-    try:
-        send(
-            CommandName.DUPLICATE_CLIP,
-            {
-                "track_index": track_index,
-                "clip_index": clip_index,
-                "target_clip_index": target_clip_index,
-            },
-        )
-        return f"Duplicated clip {clip_index} -> {target_clip_index} on track {track_index}"
-    except Exception as e:
-        logger.error(f"Error duplicating clip: {e!s}")
-        return f"Error duplicating clip: {e!s}"
+    send(
+        CommandName.DUPLICATE_CLIP,
+        {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "target_clip_index": target_clip_index,
+        },
+    )
+    return f"Duplicated clip {clip_index} -> {target_clip_index} on track {track_index}"
 
 
-@mcp.tool()
+@tool()
 def delete_clip(ctx: Context, track_index: int, clip_index: int) -> str:
     """
     Delete the clip in a clip slot.
@@ -189,15 +159,11 @@ def delete_clip(ctx: Context, track_index: int, clip_index: int) -> str:
     - track_index: The index of the track containing the clip
     - clip_index: The index of the clip slot
     """
-    try:
-        send(CommandName.DELETE_CLIP, {"track_index": track_index, "clip_index": clip_index})
-        return f"Deleted clip at track {track_index}, slot {clip_index}"
-    except Exception as e:
-        logger.error(f"Error deleting clip: {e!s}")
-        return f"Error deleting clip: {e!s}"
+    send(CommandName.DELETE_CLIP, {"track_index": track_index, "clip_index": clip_index})
+    return f"Deleted clip at track {track_index}, slot {clip_index}"
 
 
-@mcp.tool()
+@tool()
 def quantize_clip(
     ctx: Context,
     track_index: int,
@@ -215,23 +181,19 @@ def quantize_clip(
       Live's note grid has none)
     - amount: Quantize strength 0.0-1.0 (1.0 = full snap)
     """
-    try:
-        send(
-            CommandName.QUANTIZE_CLIP,
-            {
-                "track_index": track_index,
-                "clip_index": clip_index,
-                "quantization": coerce(GridQuantization, quantization).live_value,
-                "amount": amount,
-            },
-        )
-        return f"Quantized clip at track {track_index}, slot {clip_index} to {quantization}"
-    except Exception as e:
-        logger.error(f"Error quantizing clip: {e!s}")
-        return f"Error quantizing clip: {e!s}"
+    send(
+        CommandName.QUANTIZE_CLIP,
+        {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "quantization": coerce(GridQuantization, quantization).live_value,
+            "amount": amount,
+        },
+    )
+    return f"Quantized clip at track {track_index}, slot {clip_index} to {quantization}"
 
 
-@mcp.tool()
+@tool()
 def set_clip_gain(ctx: Context, track_index: int, clip_index: int, gain: float) -> str:
     """
     Set an audio clip's gain.
@@ -241,18 +203,14 @@ def set_clip_gain(ctx: Context, track_index: int, clip_index: int, gain: float) 
     - clip_index: The index of the clip slot
     - gain: Normalized gain 0.0-1.0
     """
-    try:
-        result = send(
-            CommandName.SET_CLIP_GAIN,
-            {"track_index": track_index, "clip_index": clip_index, "gain": gain},
-        )
-        return f"Set clip gain to {result.get('gain', gain):.3f}"
-    except Exception as e:
-        logger.error(f"Error setting clip gain: {e!s}")
-        return f"Error setting clip gain: {e!s}"
+    result = send(
+        CommandName.SET_CLIP_GAIN,
+        {"track_index": track_index, "clip_index": clip_index, "gain": gain},
+    )
+    return f"Set clip gain to {result.get('gain', gain):.3f}"
 
 
-@mcp.tool()
+@tool()
 def set_clip_pitch(
     ctx: Context, track_index: int, clip_index: int, coarse: int = 0, fine: float = 0.0
 ) -> str:
@@ -265,18 +223,14 @@ def set_clip_pitch(
     - coarse: Semitones (e.g. -12 to +12)
     - fine: Cents fine-tune (-50.0 to 50.0)
     """
-    try:
-        send(
-            CommandName.SET_CLIP_PITCH,
-            {"track_index": track_index, "clip_index": clip_index, "coarse": coarse, "fine": fine},
-        )
-        return f"Set clip pitch to {coarse:+d} st, {fine:+.0f} cents"
-    except Exception as e:
-        logger.error(f"Error setting clip pitch: {e!s}")
-        return f"Error setting clip pitch: {e!s}"
+    send(
+        CommandName.SET_CLIP_PITCH,
+        {"track_index": track_index, "clip_index": clip_index, "coarse": coarse, "fine": fine},
+    )
+    return f"Set clip pitch to {coarse:+d} st, {fine:+.0f} cents"
 
 
-@mcp.tool()
+@tool()
 def set_clip_warping(ctx: Context, track_index: int, clip_index: int, warping: bool = True) -> str:
     """
     Enable/disable warping on an audio clip.
@@ -286,18 +240,14 @@ def set_clip_warping(ctx: Context, track_index: int, clip_index: int, warping: b
     - clip_index: The index of the clip slot
     - warping: True to warp, False for un-warped playback
     """
-    try:
-        send(
-            CommandName.SET_CLIP_WARPING,
-            {"track_index": track_index, "clip_index": clip_index, "warping": warping},
-        )
-        return f"Set clip warping to {warping}"
-    except Exception as e:
-        logger.error(f"Error setting clip warping: {e!s}")
-        return f"Error setting clip warping: {e!s}"
+    send(
+        CommandName.SET_CLIP_WARPING,
+        {"track_index": track_index, "clip_index": clip_index, "warping": warping},
+    )
+    return f"Set clip warping to {warping}"
 
 
-@mcp.tool()
+@tool()
 def crop_clip(ctx: Context, track_index: int, clip_index: int) -> str:
     """
     Crop a clip to its loop/region (destructive on audio; trims MIDI).
@@ -306,15 +256,11 @@ def crop_clip(ctx: Context, track_index: int, clip_index: int) -> str:
     - track_index: The index of the track containing the clip
     - clip_index: The index of the clip slot
     """
-    try:
-        send(CommandName.CROP_CLIP, {"track_index": track_index, "clip_index": clip_index})
-        return f"Cropped clip at track {track_index}, slot {clip_index}"
-    except Exception as e:
-        logger.error(f"Error cropping clip: {e!s}")
-        return f"Error cropping clip: {e!s}"
+    send(CommandName.CROP_CLIP, {"track_index": track_index, "clip_index": clip_index})
+    return f"Cropped clip at track {track_index}, slot {clip_index}"
 
 
-@mcp.tool()
+@tool()
 def duplicate_clip_loop(ctx: Context, track_index: int, clip_index: int) -> str:
     """
     Double a clip's loop length, copying its content (Live's "Duplicate Loop").
@@ -323,17 +269,13 @@ def duplicate_clip_loop(ctx: Context, track_index: int, clip_index: int) -> str:
     - track_index: The index of the track containing the clip
     - clip_index: The index of the clip slot
     """
-    try:
-        result = send(
-            CommandName.DUPLICATE_CLIP_LOOP, {"track_index": track_index, "clip_index": clip_index}
-        )
-        return f"Duplicated loop; new length {result.get('length', '?')} beats"
-    except Exception as e:
-        logger.error(f"Error duplicating clip loop: {e!s}")
-        return f"Error duplicating clip loop: {e!s}"
+    result = send(
+        CommandName.DUPLICATE_CLIP_LOOP, {"track_index": track_index, "clip_index": clip_index}
+    )
+    return f"Duplicated loop; new length {result.get('length', '?')} beats"
 
 
-@mcp.tool()
+@tool()
 def set_clip_color(ctx: Context, track_index: int, clip_index: int, color: int) -> str:
     """
     Set a clip's color.
@@ -343,18 +285,14 @@ def set_clip_color(ctx: Context, track_index: int, clip_index: int, color: int) 
     - clip_index: The index of the clip slot
     - color: Color as a packed 0xRRGGBB integer
     """
-    try:
-        send(
-            CommandName.SET_CLIP_COLOR,
-            {"track_index": track_index, "clip_index": clip_index, "color": color},
-        )
-        return f"Set clip color to #{color & 0xFFFFFF:06X}"
-    except Exception as e:
-        logger.error(f"Error setting clip color: {e!s}")
-        return f"Error setting clip color: {e!s}"
+    send(
+        CommandName.SET_CLIP_COLOR,
+        {"track_index": track_index, "clip_index": clip_index, "color": color},
+    )
+    return f"Set clip color to #{color & 0xFFFFFF:06X}"
 
 
-@mcp.tool()
+@tool()
 def set_clip_launch_quantization(
     ctx: Context,
     track_index: int,
@@ -371,22 +309,18 @@ def set_clip_launch_quantization(
       Note this scale is NOT interchangeable with set_clip_trigger_quantization's
       — use the names and the difference is handled for you.
     """
-    try:
-        send(
-            CommandName.SET_CLIP_LAUNCH_QUANTIZATION,
-            {
-                "track_index": track_index,
-                "clip_index": clip_index,
-                "value": coerce(ClipLaunchQuantization, value).live_value,
-            },
-        )
-        return f"Set clip launch quantization to {value}"
-    except Exception as e:
-        logger.error(f"Error setting clip launch quantization: {e!s}")
-        return f"Error setting clip launch quantization: {e!s}"
+    send(
+        CommandName.SET_CLIP_LAUNCH_QUANTIZATION,
+        {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "value": coerce(ClipLaunchQuantization, value).live_value,
+        },
+    )
+    return f"Set clip launch quantization to {value}"
 
 
-@mcp.tool()
+@tool()
 def set_clip_launch_mode(ctx: Context, track_index: int, clip_index: int, value: LaunchMode) -> str:
     """
     Set how a clip responds to being launched.
@@ -397,22 +331,18 @@ def set_clip_launch_mode(ctx: Context, track_index: int, clip_index: int, value:
     - value: 'trigger' (play on press), 'gate' (play while held),
       'toggle' (press to start/stop), or 'repeat' (retrigger while held)
     """
-    try:
-        send(
-            CommandName.SET_CLIP_LAUNCH_MODE,
-            {
-                "track_index": track_index,
-                "clip_index": clip_index,
-                "value": coerce(LaunchMode, value).live_value,
-            },
-        )
-        return f"Set clip launch mode to {value}"
-    except Exception as e:
-        logger.error(f"Error setting clip launch mode: {e!s}")
-        return f"Error setting clip launch mode: {e!s}"
+    send(
+        CommandName.SET_CLIP_LAUNCH_MODE,
+        {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "value": coerce(LaunchMode, value).live_value,
+        },
+    )
+    return f"Set clip launch mode to {value}"
 
 
-@mcp.tool()
+@tool()
 def set_clip_legato(ctx: Context, track_index: int, clip_index: int, on: bool = True) -> str:
     """
     Enable/disable legato launch for a clip.
@@ -422,18 +352,14 @@ def set_clip_legato(ctx: Context, track_index: int, clip_index: int, on: bool = 
     - clip_index: The index of the clip slot
     - on: True to enable legato
     """
-    try:
-        send(
-            CommandName.SET_CLIP_LEGATO,
-            {"track_index": track_index, "clip_index": clip_index, "on": on},
-        )
-        return f"Set clip legato to {on}"
-    except Exception as e:
-        logger.error(f"Error setting clip legato: {e!s}")
-        return f"Error setting clip legato: {e!s}"
+    send(
+        CommandName.SET_CLIP_LEGATO,
+        {"track_index": track_index, "clip_index": clip_index, "on": on},
+    )
+    return f"Set clip legato to {on}"
 
 
-@mcp.tool()
+@tool()
 def set_clip_envelope(
     ctx: Context,
     track_index: int,
@@ -455,24 +381,20 @@ def set_clip_envelope(
     - parameter_index: The parameter to automate (see get_device_parameters)
     - points: List of {time (beats), value} breakpoints
     """
-    try:
-        result = send(
-            CommandName.SET_CLIP_ENVELOPE,
-            {
-                "track_index": track_index,
-                "clip_index": clip_index,
-                "device_index": device_index,
-                "parameter_index": parameter_index,
-                "points": points,
-            },
-        )
-        return f"Wrote {result.get('point_count', len(points))}-point envelope for '{result.get('parameter', '')}'"
-    except Exception as e:
-        logger.error(f"Error setting clip envelope: {e!s}")
-        return f"Error setting clip envelope: {e!s}"
+    result = send(
+        CommandName.SET_CLIP_ENVELOPE,
+        {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "device_index": device_index,
+            "parameter_index": parameter_index,
+            "points": points,
+        },
+    )
+    return f"Wrote {result.get('point_count', len(points))}-point envelope for '{result.get('parameter', '')}'"
 
 
-@mcp.tool()
+@tool()
 def set_clip_tempo_envelope(
     ctx: Context, track_index: int, clip_index: int, points: list[EnvelopePoint]
 ) -> str:
@@ -493,22 +415,18 @@ def set_clip_tempo_envelope(
     - clip_index: The clip slot index
     - points: [{"time": beats_from_clip_start, "value": bpm}, ...]
     """
-    try:
-        result = send(
-            CommandName.SET_CLIP_TEMPO_ENVELOPE,
-            {"track_index": track_index, "clip_index": clip_index, "points": points},
-        )
-        return (
-            f"Wrote {result.get('point_count', 0)} tempo points to clip "
-            f"{clip_index} on track {track_index} "
-            f"(range {result.get('min')}-{result.get('max')} BPM)"
-        )
-    except Exception as e:
-        logger.error(f"Error setting clip tempo envelope: {e!s}")
-        return f"Error setting clip tempo envelope: {e!s}"
+    result = send(
+        CommandName.SET_CLIP_TEMPO_ENVELOPE,
+        {"track_index": track_index, "clip_index": clip_index, "points": points},
+    )
+    return (
+        f"Wrote {result.get('point_count', 0)} tempo points to clip "
+        f"{clip_index} on track {track_index} "
+        f"(range {result.get('min')}-{result.get('max')} BPM)"
+    )
 
 
-@mcp.tool()
+@tool()
 def clear_clip_envelope(
     ctx: Context, track_index: int, clip_index: int, device_index: int, parameter_index: int
 ) -> str:
@@ -521,24 +439,20 @@ def clear_clip_envelope(
     - device_index: The index of the device
     - parameter_index: The parameter whose envelope to clear
     """
-    try:
-        send(
-            CommandName.CLEAR_CLIP_ENVELOPE,
-            {
-                "track_index": track_index,
-                "clip_index": clip_index,
-                "device_index": device_index,
-                "parameter_index": parameter_index,
-            },
-        )
-        return "Cleared clip envelope"
-    except Exception as e:
-        logger.error(f"Error clearing clip envelope: {e!s}")
-        return f"Error clearing clip envelope: {e!s}"
+    send(
+        CommandName.CLEAR_CLIP_ENVELOPE,
+        {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "device_index": device_index,
+            "parameter_index": parameter_index,
+        },
+    )
+    return "Cleared clip envelope"
 
 
-@mcp.tool()
-def get_clip_info(ctx: Context, track_index: int, clip_index: int) -> str:
+@tool()
+def get_clip_info(ctx: Context, track_index: int, clip_index: int) -> dict[str, Any]:
     """
     Everything readable about one Session clip: length, loop and markers,
     launch mode and quantization, muted, color, the clip's scale (Live 12.4.15+;
@@ -549,20 +463,14 @@ def get_clip_info(ctx: Context, track_index: int, clip_index: int) -> str:
     - track_index: The track
     - clip_index: The clip slot
     """
-    try:
-        result = send(
-            CommandName.GET_CLIP_INFO, {"track_index": track_index, "clip_index": clip_index}
-        )
-        return json.dumps(result, indent=2)
-    except Exception as e:
-        logger.error(f"Error getting clip info: {e!s}")
-        return f"Error getting clip info: {e!s}"
+    result = send(CommandName.GET_CLIP_INFO, {"track_index": track_index, "clip_index": clip_index})
+    return result
 
 
-@mcp.tool()
+@tool()
 def get_clip_envelope(
     ctx: Context, track_index: int, clip_index: int, device_index: int, parameter_index: int
-) -> str:
+) -> dict[str, Any]:
     """
     Read a clip's automation for one device parameter as breakpoints (time in
     beats, value in the parameter's own range, and its display value). The
@@ -574,23 +482,19 @@ def get_clip_envelope(
     - device_index: The device on the track (see get_track_info)
     - parameter_index: The parameter (see get_device_parameters)
     """
-    try:
-        result = send(
-            CommandName.GET_CLIP_ENVELOPE,
-            {
-                "track_index": track_index,
-                "clip_index": clip_index,
-                "device_index": device_index,
-                "parameter_index": parameter_index,
-            },
-        )
-        return json.dumps(result, indent=2)
-    except Exception as e:
-        logger.error(f"Error reading clip envelope: {e!s}")
-        return f"Error reading clip envelope: {e!s}"
+    result = send(
+        CommandName.GET_CLIP_ENVELOPE,
+        {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "device_index": device_index,
+            "parameter_index": parameter_index,
+        },
+    )
+    return result
 
 
-@mcp.tool()
+@tool()
 def add_warp_marker(
     ctx: Context,
     track_index: int,
@@ -608,24 +512,22 @@ def add_warp_marker(
       (the unit of the warp markers get_clip_info lists); omit to pin
       whatever currently plays at beat_time (warped clips only)
     """
-    try:
-        params: dict[str, Any] = {
-            "track_index": track_index,
-            "clip_index": clip_index,
-            "beat_time": beat_time,
-        }
-        if sample_time is not None:
-            params["sample_time"] = sample_time
-        result = send(CommandName.ADD_WARP_MARKER, params)
-        if not result.get("added"):
-            return f"Live did not add a marker at beat {beat_time}. Markers: {result.get('warp_markers')}"
-        return f"Added a warp marker at beat {beat_time}. Markers: {result.get('warp_markers')}"
-    except Exception as e:
-        logger.error(f"Error adding warp marker: {e!s}")
-        return f"Error adding warp marker: {e!s}"
+    params: dict[str, Any] = {
+        "track_index": track_index,
+        "clip_index": clip_index,
+        "beat_time": beat_time,
+    }
+    if sample_time is not None:
+        params["sample_time"] = sample_time
+    result = send(CommandName.ADD_WARP_MARKER, params)
+    if not result.get("added"):
+        raise ToolError(
+            f"Live did not add a marker at beat {beat_time}. Markers: {result.get('warp_markers')}"
+        )
+    return f"Added a warp marker at beat {beat_time}. Markers: {result.get('warp_markers')}"
 
 
-@mcp.tool()
+@tool()
 def remove_warp_marker(ctx: Context, track_index: int, clip_index: int, beat_time: float) -> str:
     """
     Remove the warp marker at beat_time from an audio clip.
@@ -634,16 +536,12 @@ def remove_warp_marker(ctx: Context, track_index: int, clip_index: int, beat_tim
     - track_index, clip_index: The audio clip
     - beat_time: The marker's beat time (see get_clip_info)
     """
-    try:
-        result = send(
-            CommandName.REMOVE_WARP_MARKER,
-            {"track_index": track_index, "clip_index": clip_index, "beat_time": beat_time},
+    result = send(
+        CommandName.REMOVE_WARP_MARKER,
+        {"track_index": track_index, "clip_index": clip_index, "beat_time": beat_time},
+    )
+    if not result.get("removed"):
+        raise ToolError(
+            f"No warp marker removed at beat {beat_time}. Markers: {result.get('warp_markers')}"
         )
-        if not result.get("removed"):
-            return (
-                f"No warp marker removed at beat {beat_time}. Markers: {result.get('warp_markers')}"
-            )
-        return f"Removed the warp marker at beat {beat_time}. Markers: {result.get('warp_markers')}"
-    except Exception as e:
-        logger.error(f"Error removing warp marker: {e!s}")
-        return f"Error removing warp marker: {e!s}"
+    return f"Removed the warp marker at beat {beat_time}. Markers: {result.get('warp_markers')}"

@@ -230,7 +230,7 @@ def sent(monkeypatch):
 
     def fake_send(command_type, params=None):
         calls.append((command_type, params or {}))
-        return {"parameters": [{"name": "Gain", "min": 0.0, "max": 1.0}]}
+        return {"loaded": True, "parameters": [{"name": "Gain", "min": 0.0, "max": 1.0}]}
 
     for info in pkgutil.iter_modules(tools.__path__):
         module = getattr(tools, info.name)

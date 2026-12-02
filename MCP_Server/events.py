@@ -55,7 +55,7 @@ def read_changes(
         _epoch = result.get("epoch")
         _cursor = result.get("cursor")
     now = time.time()
-    events = []
+    events: list[dict[str, Any]] = []
     for event in result.get("events", []):
         event = dict(event)
         stamp = event.pop("time", None)

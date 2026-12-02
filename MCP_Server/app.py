@@ -6,7 +6,7 @@ because it is part of constructing the app.
 """
 
 import functools
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -23,7 +23,7 @@ from .events import reset_events
 
 
 @asynccontextmanager
-async def server_lifespan(server: MCPServer) -> AsyncIterator[dict[str, Any]]:
+async def server_lifespan(server: MCPServer) -> AsyncGenerator[dict[str, Any]]:
     """Manage server startup and shutdown lifecycle"""
     try:
         logger.info("AbletonMCP server starting up")

@@ -1,17 +1,18 @@
 """Closing the loop: capture Live's output and measure it."""
 
-import json
 import os
+from typing import Any
 
 from mcp.server.mcpserver import Context, Image
+from mcp.server.mcpserver.exceptions import ToolError
 
 from .. import audio
-from ..app import mcp
+from ..app import tool
 from ..commands import CommandName
 from ..connection import logger, send
 
 
-@mcp.tool()
+@tool()
 def analyze_audio(
     ctx: Context,
     path: str,
@@ -20,7 +21,7 @@ def analyze_audio(
     max_seconds: float | None = None,
     bpm: float | None = None,
     beat_offset_seconds: float = 0.0,
-) -> str:
+) -> dict[str, Any]:
     """
     Measure an audio file on disk. Runs in the MCP server (no Ableton needed);
     useful for checking a sample before loading it or a bounce after recording.
@@ -58,28 +59,21 @@ def analyze_audio(
     - beat_offset_seconds: Time of a downbeat, in seconds from the start of
       the measured window (from offset_seconds). 0 if the window starts on a bar.
     """
-    try:
-        if not os.path.isabs(path):
-            return f"Error: path must be absolute (got: {path})"
-        if not os.path.exists(path):
-            return f"Error: file not found: {path}"
-        return json.dumps(
-            audio.analyze(
-                path,
-                rich=rich,
-                max_seconds=max_seconds,
-                offset_seconds=offset_seconds,
-                bpm=bpm,
-                beat_offset_seconds=beat_offset_seconds,
-            ),
-            indent=2,
-        )
-    except Exception as e:
-        logger.error(f"Error analyzing audio: {e!s}")
-        return f"Error analyzing audio: {e!s}"
+    if not os.path.isabs(path):
+        raise ToolError(f"path must be absolute (got: {path})")
+    if not os.path.exists(path):
+        raise ToolError(f"file not found: {path}")
+    return audio.analyze(
+        path,
+        rich=rich,
+        max_seconds=max_seconds,
+        offset_seconds=offset_seconds,
+        bpm=bpm,
+        beat_offset_seconds=beat_offset_seconds,
+    )
 
 
-@mcp.tool()
+@tool()
 def compare_audio(
     ctx: Context,
     path_a: str,
@@ -90,7 +84,7 @@ def compare_audio(
     offset_a: float = 0.0,
     offset_b: float = 0.0,
     max_seconds: float | None = None,
-) -> str:
+) -> dict[str, Any]:
     """
     A/B two WAV files and report what actually changed. Runs in the MCP server.
 
@@ -123,29 +117,24 @@ def compare_audio(
       same musical section in two files that don't start at the same place
     - max_seconds: Compare only this long from each offset
     """
-    try:
-        for name, path in (("path_a", path_a), ("path_b", path_b)):
-            if not os.path.isabs(path):
-                return f"Error: {name} must be absolute (got: {path})"
-            if not os.path.exists(path):
-                return f"Error: file not found: {path}"
-        result = audio.compare(
-            path_a,
-            path_b,
-            rich=rich,
-            label_a=label_a,
-            label_b=label_b,
-            offset_a=offset_a,
-            offset_b=offset_b,
-            max_seconds=max_seconds,
-        )
-        return json.dumps(result, indent=2)
-    except Exception as e:
-        logger.error(f"Error comparing audio: {e!s}")
-        return f"Error comparing audio: {e!s}"
+    for name, path in (("path_a", path_a), ("path_b", path_b)):
+        if not os.path.isabs(path):
+            raise ToolError(f"{name} must be absolute (got: {path})")
+        if not os.path.exists(path):
+            raise ToolError(f"file not found: {path}")
+    return audio.compare(
+        path_a,
+        path_b,
+        rich=rich,
+        label_a=label_a,
+        label_b=label_b,
+        offset_a=offset_a,
+        offset_b=offset_b,
+        max_seconds=max_seconds,
+    )
 
 
-@mcp.tool()
+@tool()
 def capture_and_analyze(
     ctx: Context,
     track_index: int,
@@ -155,7 +144,7 @@ def capture_and_analyze(
     rich: bool = True,
     quantize_start: bool = True,
     start_quantum_bars: int = 1,
-) -> str:
+) -> dict[str, Any]:
     """
     Close the loop: record Live's own output and analyze what it sounds like.
 
@@ -193,46 +182,42 @@ def capture_and_analyze(
     - start_quantum_bars: Grid quantum for the start, in bars (snapped to the
       nearest of 1, 2, 4, 8). Set to your loop length for accurate short A/Bs.
     """
-    try:
-        source = audio.ResamplingSource(send)
-        path = source.capture(
-            duration_beats=duration_beats,
-            track_index=track_index,
-            clip_index=clip_index,
-            start_playback=start_playback,
-            quantize_start=quantize_start,
-            start_quantum_bars=start_quantum_bars,
+    source = audio.ResamplingSource(send)
+    path = source.capture(
+        duration_beats=duration_beats,
+        track_index=track_index,
+        clip_index=clip_index,
+        start_playback=start_playback,
+        quantize_start=quantize_start,
+        start_quantum_bars=start_quantum_bars,
+    )
+    # Trim analysis to exactly the requested window — a realtime capture runs
+    # slightly long, and that variable tail otherwise adds noise between
+    # otherwise-identical captures (a 6 dB fader move can hide under it).
+    # A beat-locked capture starts on a bar line, so its tempo gives the
+    # analyzer a grid with the downbeat at 0 s (groove, chords per bar).
+    result = audio.analyze(
+        str(path),
+        rich=rich,
+        max_seconds=source.last_duration_s,
+        bpm=source.last_grid_bpm,
+    )
+    # Surface track-state restoration so a silent routing failure (e.g. an
+    # "Ext. In" input that Live won't let us re-select) is visible to the
+    # agent, which can then warn the user to fix the routing by hand.
+    stop = source.last_stop or {}
+    if stop.get("routing_restored") is False:
+        intended = stop.get("input_routing_intended") or "its original value"
+        result["warning"] = (
+            f"Track {track_index} input routing was left on 'Resampling'; could "
+            f"not restore it to '{intended}' (Live does not offer it as a "
+            "selectable input). Restore it manually in Live if needed."
         )
-        # Trim analysis to exactly the requested window — a realtime capture runs
-        # slightly long, and that variable tail otherwise adds noise between
-        # otherwise-identical captures (a 6 dB fader move can hide under it).
-        # A beat-locked capture starts on a bar line, so its tempo gives the
-        # analyzer a grid with the downbeat at 0 s (groove, chords per bar).
-        result = audio.analyze(
-            str(path),
-            rich=rich,
-            max_seconds=source.last_duration_s,
-            bpm=source.last_grid_bpm,
-        )
-        # Surface track-state restoration so a silent routing failure (e.g. an
-        # "Ext. In" input that Live won't let us re-select) is visible to the
-        # agent, which can then warn the user to fix the routing by hand.
-        stop = source.last_stop or {}
-        if stop.get("routing_restored") is False:
-            intended = stop.get("input_routing_intended") or "its original value"
-            result["warning"] = (
-                f"Track {track_index} input routing was left on 'Resampling'; could "
-                f"not restore it to '{intended}' (Live does not offer it as a "
-                "selectable input). Restore it manually in Live if needed."
-            )
-            result["routing_restored"] = False
-        return json.dumps(result, indent=2)
-    except Exception as e:
-        logger.error(f"Error in capture_and_analyze: {e!s}")
-        return f"Error in capture_and_analyze: {e!s}"
+        result["routing_restored"] = False
+    return result
 
 
-@mcp.tool()
+@tool()
 def capture_track_and_analyze(
     ctx: Context,
     track_index: int,
@@ -241,7 +226,7 @@ def capture_track_and_analyze(
     duration_beats: float = 8.0,
     rich: bool = True,
     start_quantum_bars: int = 1,
-) -> str:
+) -> dict[str, Any]:
     """
     Capture and measure ONE track in isolation, by soloing it around the capture.
 
@@ -274,7 +259,7 @@ def capture_track_and_analyze(
             send(CommandName.SET_TRACK_SOLO, {"track_index": index, "solo": False})
         send(CommandName.SET_TRACK_SOLO, {"track_index": track_index, "solo": True})
 
-        result = capture_and_analyze(
+        return capture_and_analyze(
             ctx,
             track_index=capture_track_index,
             clip_index=clip_index,
@@ -282,10 +267,6 @@ def capture_track_and_analyze(
             rich=rich,
             start_quantum_bars=start_quantum_bars,
         )
-        return result
-    except Exception as e:
-        logger.error(f"Error capturing track {track_index}: {e!s}")
-        return f"Error capturing track {track_index}: {e!s}"
     finally:
         # Restore solo state even if the capture blew up, so a failed
         # measurement can't leave the session soloed.
@@ -297,8 +278,8 @@ def capture_track_and_analyze(
             logger.warning(f"Could not restore solo state: {restore_error}")
 
 
-@mcp.tool()
-def get_clip_file_path(ctx: Context, track_index: int, clip_index: int) -> str:
+@tool()
+def get_clip_file_path(ctx: Context, track_index: int, clip_index: int) -> dict[str, Any]:
     """
     Get the on-disk sample path of an audio clip (e.g. a recorded/resampled clip).
 
@@ -311,17 +292,12 @@ def get_clip_file_path(ctx: Context, track_index: int, clip_index: int) -> str:
     - track_index: The index of the track containing the clip
     - clip_index: The index of the clip slot containing the clip
     """
-    try:
-        result = send(
-            CommandName.GET_CLIP_FILE_PATH, {"track_index": track_index, "clip_index": clip_index}
-        )
-        return json.dumps(result, indent=2)
-    except Exception as e:
-        logger.error(f"Error getting clip file path: {e!s}")
-        return f"Error getting clip file path: {e!s}"
+    return send(
+        CommandName.GET_CLIP_FILE_PATH, {"track_index": track_index, "clip_index": clip_index}
+    )
 
 
-@mcp.tool()
+@tool()
 def get_spectrogram(ctx: Context, path: str, mel: bool = True) -> Image:
     """
     Render a spectrogram of a WAV file as an image the model can view.

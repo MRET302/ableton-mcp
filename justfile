@@ -61,6 +61,12 @@ api-probe *args:
     uv run python scripts/live_api_audit.py probe {{ args }}
     uv run python scripts/live_api_audit.py report
 
+# End-to-end check against the running Live (scripts/live_check.py). Live must
+# run this checkout's Remote Script (install-remote, then restart Live). It
+# CHANGES THE OPEN SET while it runs: open an empty set first.
+live-check:
+    uv run python scripts/live_check.py
+
 # Everything CI should run
 check: fmt-check lint typecheck test
 

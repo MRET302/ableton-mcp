@@ -1,21 +1,20 @@
 """What changed in Live: the Remote Script's listener journal."""
 
-import json
+from typing import Any
 
 from mcp.server.mcpserver import Context
 
-from ..app import mcp
-from ..connection import logger
+from ..app import tool
 from ..events import MAX_WAIT_SECONDS, read_changes
 
 
-@mcp.tool()
+@tool()
 def get_changes(
     ctx: Context,
     wait_seconds: float = 0.0,
     kinds: list[str] | None = None,
     since: int | None = None,
-) -> str:
+) -> dict[str, Any]:
     """
     What changed in Live since the last call, as Live's own listeners reported
     it, including changes the user made by hand. Each event has a kind (e.g.
@@ -39,9 +38,5 @@ def get_changes(
       or ["track."]
     - since: Start after this cursor instead of after the previous call
     """
-    try:
-        result = read_changes(since, min(wait_seconds, MAX_WAIT_SECONDS), kinds)
-        return json.dumps(result, indent=2)
-    except Exception as e:
-        logger.error(f"Error reading changes: {e!s}")
-        return f"Error reading changes: {e!s}"
+    result = read_changes(since, min(wait_seconds, MAX_WAIT_SECONDS), kinds)
+    return result

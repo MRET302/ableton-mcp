@@ -1,17 +1,60 @@
 """Live's browser: navigating, searching and previewing content."""
 
-import json
 from typing import Any
 
 from mcp.server.mcpserver import Context
+from mcp.server.mcpserver.exceptions import ToolError
 
-from ..app import mcp
+from ..app import tool
 from ..commands import CommandName
-from ..connection import logger, send
+from ..connection import send
 from ..live_enums import BrowserCategory, coerce
 
 
-@mcp.tool()
+def _browser_failure(e: Exception) -> ToolError:
+    """Turn Live's browser failures into a ToolError that says what to do next."""
+    msg = str(e)
+    if "Browser is not available" in msg:
+        return ToolError(
+            "The Ableton browser is not available. "
+            "Make sure Ableton Live is fully loaded and try again."
+        )
+    if "Could not access Live application" in msg:
+        return ToolError(
+            "Could not access the Ableton Live application. "
+            "Make sure Ableton Live is running and the Remote Script is loaded."
+        )
+    if "Unknown or unavailable category" in msg:
+        return ToolError(f"{msg}. Please check the available categories using get_browser_tree.")
+    if "Path part" in msg and "not found" in msg:
+        return ToolError(f"{msg}. Please check the path and try again.")
+    return ToolError(msg or type(e).__name__)
+
+
+def _format_tree(item: dict[str, Any], indent: int = 0) -> str:
+    output = ""
+    if item:
+        prefix = "  " * indent
+        name = item.get("name", "Unknown")
+        path = item.get("path", "")
+        has_more = item.get("has_more", False)
+
+        # Add this item
+        output += f"{prefix}• {name}"
+        if path:
+            output += f" (path: {path})"
+        if has_more:
+            output += " [...]"
+        output += "\n"
+
+        # Add children
+        children: list[dict[str, Any]] = item.get("children", [])
+        for child in children:
+            output += _format_tree(child, indent + 1)
+    return output
+
+
+@tool()
 def get_browser_tree(ctx: Context, category_type: BrowserCategory = BrowserCategory.ALL) -> str:
     """
     Get a hierarchical tree of browser categories from Ableton.
@@ -24,63 +67,29 @@ def get_browser_tree(ctx: Context, category_type: BrowserCategory = BrowserCateg
             CommandName.GET_BROWSER_TREE,
             {"category_type": coerce(BrowserCategory, category_type).value},
         )
+    except Exception as e:
+        raise _browser_failure(e) from e
 
-        # Check if we got any categories
-        if "available_categories" in result and len(result.get("categories", [])) == 0:
-            available_cats = result.get("available_categories", [])
-            return (
-                f"No categories found for '{category_type}'. "
-                f"Available browser categories: {', '.join(available_cats)}"
-            )
-
-        # Format the tree in a more readable way
-        total_folders = result.get("total_folders", 0)
-        formatted_output = (
-            f"Browser tree for '{category_type}' (showing {total_folders} folders):\n\n"
+    categories: list[dict[str, Any]] = result.get("categories", [])
+    # Check if we got any categories
+    if "available_categories" in result and not categories:
+        available_cats: list[str] = result.get("available_categories", [])
+        raise ToolError(
+            f"No categories found for '{category_type}'. "
+            f"Available browser categories: {', '.join(available_cats)}"
         )
 
-        def format_tree(item: dict[str, Any], indent: int = 0) -> str:
-            output = ""
-            if item:
-                prefix = "  " * indent
-                name = item.get("name", "Unknown")
-                path = item.get("path", "")
-                has_more = item.get("has_more", False)
-
-                # Add this item
-                output += f"{prefix}• {name}"
-                if path:
-                    output += f" (path: {path})"
-                if has_more:
-                    output += " [...]"
-                output += "\n"
-
-                # Add children
-                for child in item.get("children", []):
-                    output += format_tree(child, indent + 1)
-            return output
-
-        # Format each category
-        for category in result.get("categories", []):
-            formatted_output += format_tree(category)
-            formatted_output += "\n"
-
-        return formatted_output
-    except Exception as e:
-        error_msg = str(e)
-        if "Browser is not available" in error_msg:
-            logger.error(f"Browser is not available in Ableton: {error_msg}")
-            return "Error: The Ableton browser is not available. Make sure Ableton Live is fully loaded and try again."
-        elif "Could not access Live application" in error_msg:
-            logger.error(f"Could not access Live application: {error_msg}")
-            return "Error: Could not access the Ableton Live application. Make sure Ableton Live is running and the Remote Script is loaded."
-        else:
-            logger.error(f"Error getting browser tree: {error_msg}")
-            return f"Error getting browser tree: {error_msg}"
+    # Format the tree in a more readable way
+    total_folders = result.get("total_folders", 0)
+    formatted_output = f"Browser tree for '{category_type}' (showing {total_folders} folders):\n\n"
+    for category in categories:
+        formatted_output += _format_tree(category)
+        formatted_output += "\n"
+    return formatted_output
 
 
-@mcp.tool()
-def get_browser_items_at_path(ctx: Context, path: str, limit: int | None = None) -> str:
+@tool()
+def get_browser_items_at_path(ctx: Context, path: str, limit: int | None = None) -> dict[str, Any]:
     """
     Get browser items at a specific path in Ableton's browser.
 
@@ -94,42 +103,25 @@ def get_browser_items_at_path(ctx: Context, path: str, limit: int | None = None)
     """
     try:
         result = send(CommandName.GET_BROWSER_ITEMS_AT_PATH, {"path": path, "limit": limit})
-
-        # Check if there was an error with available categories
-        if "error" in result and "available_categories" in result:
-            error = result.get("error", "")
-            available_cats = result.get("available_categories", [])
-            return f"Error: {error}\nAvailable browser categories: {', '.join(available_cats)}"
-
-        return json.dumps(result, indent=2)
     except Exception as e:
-        error_msg = str(e)
-        if "Browser is not available" in error_msg:
-            logger.error(f"Browser is not available in Ableton: {error_msg}")
-            return "Error: The Ableton browser is not available. Make sure Ableton Live is fully loaded and try again."
-        elif "Could not access Live application" in error_msg:
-            logger.error(f"Could not access Live application: {error_msg}")
-            return "Error: Could not access the Ableton Live application. Make sure Ableton Live is running and the Remote Script is loaded."
-        elif "Unknown or unavailable category" in error_msg:
-            logger.error(f"Invalid browser category: {error_msg}")
-            return (
-                f"Error: {error_msg}. Please check the available categories using get_browser_tree."
-            )
-        elif "Path part" in error_msg and "not found" in error_msg:
-            logger.error(f"Path not found: {error_msg}")
-            return f"Error: {error_msg}. Please check the path and try again."
-        else:
-            logger.error(f"Error getting browser items at path: {error_msg}")
-            return f"Error getting browser items at path: {error_msg}"
+        raise _browser_failure(e) from e
+
+    # Check if there was an error with available categories
+    if "error" in result and "available_categories" in result:
+        error = result.get("error", "")
+        available_cats: list[str] = result.get("available_categories", [])
+        raise ToolError(f"{error}\nAvailable browser categories: {', '.join(available_cats)}")
+
+    return result
 
 
-@mcp.tool()
+@tool()
 def search_browser(
     ctx: Context,
     query: str,
     category: BrowserCategory = BrowserCategory.ALL,
     limit: int = 50,
-) -> str:
+) -> dict[str, Any]:
     """
     Search the browser for loadable items by name — returns only matches + URIs
     (avoids the huge dumps from listing a whole category).
@@ -139,18 +131,14 @@ def search_browser(
     - category: Browser section to search ('all' searches every section)
     - limit: Maximum number of results
     """
-    try:
-        result = send(
-            CommandName.SEARCH_BROWSER,
-            {"query": query, "category": coerce(BrowserCategory, category).value, "limit": limit},
-        )
-        return json.dumps(result, indent=2)
-    except Exception as e:
-        logger.error(f"Error searching browser: {e!s}")
-        return f"Error searching browser: {e!s}"
+    result = send(
+        CommandName.SEARCH_BROWSER,
+        {"query": query, "category": coerce(BrowserCategory, category).value, "limit": limit},
+    )
+    return result
 
 
-@mcp.tool()
+@tool()
 def preview_browser_item(ctx: Context, uri: str) -> str:
     """
     Audition (preview) a browser item, e.g. a sample, without loading it.
@@ -158,20 +146,12 @@ def preview_browser_item(ctx: Context, uri: str) -> str:
     Parameters:
     - uri: The browser URI of the item to preview
     """
-    try:
-        result = send(CommandName.PREVIEW_BROWSER_ITEM, {"uri": uri})
-        return f"Previewing '{result.get('previewing', uri)}'"
-    except Exception as e:
-        logger.error(f"Error previewing browser item: {e!s}")
-        return f"Error previewing browser item: {e!s}"
+    result = send(CommandName.PREVIEW_BROWSER_ITEM, {"uri": uri})
+    return f"Previewing '{result.get('previewing', uri)}'"
 
 
-@mcp.tool()
+@tool()
 def stop_preview(ctx: Context) -> str:
     """Stop the browser preview started by preview_browser_item."""
-    try:
-        send(CommandName.STOP_PREVIEW)
-        return "Stopped preview"
-    except Exception as e:
-        logger.error(f"Error stopping preview: {e!s}")
-        return f"Error stopping preview: {e!s}"
+    send(CommandName.STOP_PREVIEW)
+    return "Stopped preview"

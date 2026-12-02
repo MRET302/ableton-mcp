@@ -126,9 +126,9 @@ def test_string_enums_send_their_exact_live_name(sent):
 
 
 def test_unhideable_view_is_rejected_before_reaching_ableton(sent):
-    result = view.hide_view(None, live_enums.ViewName.SESSION)
+    with pytest.raises(ToolError, match="cannot be hidden"):
+        view.hide_view(None, live_enums.ViewName.SESSION)
 
-    assert "cannot be hidden" in result
     assert not sent, "no command should have been sent"
 
 

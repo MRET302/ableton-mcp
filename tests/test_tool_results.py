@@ -1,0 +1,42 @@
+"""What the client sees: failures flagged as errors with Live's message,
+reads as structured content."""
+
+import asyncio
+from typing import Any
+
+import pytest
+from mcp.server.mcpserver.exceptions import ToolError
+
+from MCP_Server import tools  # noqa: F401  (registers the tools)
+from MCP_Server.app import mcp
+from MCP_Server.connection import AbletonError
+from MCP_Server.tools import tracks
+
+
+def _call(name: str, arguments: dict[str, Any]) -> Any:
+    return asyncio.run(mcp.call_tool(name, arguments))
+
+
+def test_a_refusal_from_live_reaches_the_model_with_its_message(monkeypatch):
+    def refuse(*args, **kwargs):
+        raise AbletonError("Track index out of range")
+
+    monkeypatch.setattr(tracks, "send", refuse)
+    with pytest.raises(ToolError, match="Track index out of range"):
+        _call("get_track_info", {"track_index": 99})
+
+
+def test_a_read_returns_structured_content(monkeypatch):
+    monkeypatch.setattr(tracks, "send", lambda *a, **k: {"index": 0, "name": "Bass"})
+    result = _call("get_track_info", {"track_index": 0})
+    assert result.structured_content == {"index": 0, "name": "Bass"}
+    assert '"Bass"' in result.content[0].text
+
+
+def test_every_tool_is_registered_through_the_wrapper():
+    """A tool registered with @mcp.tool() directly would show the model only
+    "Error executing tool X" on failure; all of them go through tool()."""
+    tool_list = asyncio.run(mcp.list_tools())
+    for t in tool_list:
+        fn = mcp._tool_manager.get_tool(t.name).fn
+        assert hasattr(fn, "__wrapped__"), t.name

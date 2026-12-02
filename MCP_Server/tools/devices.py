@@ -1,26 +1,26 @@
 """Devices, their parameters, and rack/drum-rack chains."""
 
-import json
 import re
 from typing import Any
 
 from mcp.server.mcpserver import Context
+from mcp.server.mcpserver.exceptions import ToolError
 
 from ..addressing import TrackType, device_address
-from ..app import mcp
+from ..app import tool
 from ..commands import CommandName
 from ..connection import confirm_toggle as _confirm
-from ..connection import logger, send
+from ..connection import send
 
 
-@mcp.tool()
+@tool()
 def get_device_parameters(
     ctx: Context,
     track_index: int,
     device_index: int,
     track_type: TrackType = "track",
     device_path: list[int] | None = None,
-) -> str:
+) -> dict[str, Any]:
     """
     List all automatable parameters (knobs) of a device, with current/min/max values.
 
@@ -33,22 +33,18 @@ def get_device_parameters(
     - track_type: "track" (default), "return" or "master"; see get_rack_chains
     - device_path: Optional nested device path; overrides device_index
     """
-    try:
-        result = send(
-            CommandName.GET_DEVICE_PARAMETERS,
-            {
-                "track_index": track_index,
-                "device_index": device_index,
-                **device_address(track_type, device_path),
-            },
-        )
-        return json.dumps(result, indent=2)
-    except Exception as e:
-        logger.error(f"Error getting device parameters: {e!s}")
-        return f"Error getting device parameters: {e!s}"
+    result = send(
+        CommandName.GET_DEVICE_PARAMETERS,
+        {
+            "track_index": track_index,
+            "device_index": device_index,
+            **device_address(track_type, device_path),
+        },
+    )
+    return result
 
 
-@mcp.tool()
+@tool()
 def set_device_parameter(
     ctx: Context,
     track_index: int,
@@ -73,24 +69,20 @@ def set_device_parameter(
     - parameter_index: The index of the parameter (see get_device_parameters)
     - value: The new value, within the parameter's min..max range
     """
-    try:
-        result = send(
-            CommandName.SET_DEVICE_PARAMETER,
-            {
-                "track_index": track_index,
-                "device_index": device_index,
-                "parameter_index": parameter_index,
-                "value": value,
-                **device_address(track_type, device_path),
-            },
-        )
-        return (
-            f"Set '{result.get('name', 'parameter')}' to {result.get('value', value)} "
-            f"({result.get('display_value', '')})"
-        )
-    except Exception as e:
-        logger.error(f"Error setting device parameter: {e!s}")
-        return f"Error setting device parameter: {e!s}"
+    result = send(
+        CommandName.SET_DEVICE_PARAMETER,
+        {
+            "track_index": track_index,
+            "device_index": device_index,
+            "parameter_index": parameter_index,
+            "value": value,
+            **device_address(track_type, device_path),
+        },
+    )
+    return (
+        f"Set '{result.get('name', 'parameter')}' to {result.get('value', value)} "
+        f"({result.get('display_value', '')})"
+    )
 
 
 def _device_parameters(
@@ -170,7 +162,7 @@ def _display_number(display: str) -> float | None:
     return value * _UNIT_SCALE.get(unit, 1.0)
 
 
-@mcp.tool()
+@tool()
 def set_device_parameter_by_name(
     ctx: Context,
     track_index: int,
@@ -196,30 +188,26 @@ def set_device_parameter_by_name(
       EQ Three, 0.85 is 0 dB, not 0.5). If you want to set a real-world value,
       use set_device_parameter_display instead.
     """
-    try:
-        parameter_name = _resolve_parameter_name(
-            track_index, device_index, parameter_name, track_type, device_path
-        )
-        result = send(
-            CommandName.SET_DEVICE_PARAMETER_BY_NAME,
-            {
-                "track_index": track_index,
-                "device_index": device_index,
-                "parameter_name": parameter_name,
-                "value": value,
-                **device_address(track_type, device_path),
-            },
-        )
-        return (
-            f"Set '{result.get('name', parameter_name)}' to {result.get('value', value)} "
-            f"({result.get('display_value', '')})"
-        )
-    except Exception as e:
-        logger.error(f"Error setting device parameter by name: {e!s}")
-        return f"Error setting device parameter by name: {e!s}"
+    parameter_name = _resolve_parameter_name(
+        track_index, device_index, parameter_name, track_type, device_path
+    )
+    result = send(
+        CommandName.SET_DEVICE_PARAMETER_BY_NAME,
+        {
+            "track_index": track_index,
+            "device_index": device_index,
+            "parameter_name": parameter_name,
+            "value": value,
+            **device_address(track_type, device_path),
+        },
+    )
+    return (
+        f"Set '{result.get('name', parameter_name)}' to {result.get('value', value)} "
+        f"({result.get('display_value', '')})"
+    )
 
 
-@mcp.tool()
+@tool()
 def set_device_parameter_display(
     ctx: Context,
     track_index: int,
@@ -253,82 +241,77 @@ def set_device_parameter_display(
     - target: Desired value in the parameter's own displayed unit
     - tolerance: Accept once within this much of target (same unit)
     """
-    try:
-        name = _resolve_parameter_name(
-            track_index, device_index, parameter_name, track_type, device_path
+    name = _resolve_parameter_name(
+        track_index, device_index, parameter_name, track_type, device_path
+    )
+    params = _device_parameters(track_index, device_index, track_type, device_path)
+    match = next((p for p in params if p.get("name") == name), None)
+    if match is None:
+        raise ToolError(f"Parameter '{parameter_name}' not found on that device")
+
+    lo, hi = float(match.get("min", 0.0)), float(match.get("max", 1.0))
+
+    def probe(raw: float) -> tuple[float | None, str]:
+        send(
+            CommandName.SET_DEVICE_PARAMETER_BY_NAME,
+            {
+                "track_index": track_index,
+                "device_index": device_index,
+                "parameter_name": name,
+                "value": raw,
+                **device_address(track_type, device_path),
+            },
         )
-        params = _device_parameters(track_index, device_index, track_type, device_path)
-        match = next((p for p in params if p.get("name") == name), None)
-        if match is None:
-            return f"Error: parameter '{parameter_name}' not found on that device"
+        current = next(
+            (
+                p
+                for p in _device_parameters(track_index, device_index, track_type, device_path)
+                if p.get("name") == name
+            ),
+            dict[str, Any](),
+        )
+        display = current.get("display_value", "")
+        return _display_number(display), display
 
-        lo, hi = float(match.get("min", 0.0)), float(match.get("max", 1.0))
+    lo_val, _ = probe(lo)
+    hi_val, _ = probe(hi)
+    if lo_val is None or hi_val is None:
+        raise ToolError(
+            f"'{name}' has a non-numeric display value, so it cannot be "
+            "searched by unit. Use set_device_parameter_by_name with a raw value."
+        )
+    # The mapping is monotonic but may run either way (a frequency knob can
+    # be inverted); orient the search off the measured endpoints.
+    ascending = hi_val >= lo_val
+    if not (min(lo_val, hi_val) - tolerance <= target <= max(lo_val, hi_val) + tolerance):
+        raise ToolError(
+            f"{target} is outside '{name}' range {min(lo_val, hi_val)}..{max(lo_val, hi_val)}"
+        )
 
-        def probe(raw: float) -> tuple[float | None, str]:
-            send(
-                CommandName.SET_DEVICE_PARAMETER_BY_NAME,
-                {
-                    "track_index": track_index,
-                    "device_index": device_index,
-                    "parameter_name": name,
-                    "value": raw,
-                    **device_address(track_type, device_path),
-                },
-            )
-            current = next(
-                (
-                    p
-                    for p in _device_parameters(track_index, device_index, track_type, device_path)
-                    if p.get("name") == name
-                ),
-                {},
-            )
-            display = current.get("display_value", "")
-            return _display_number(display), display
+    best_raw, best_val, best_display = hi, hi_val, ""
+    # ~14 halvings resolves the 0..1 range to well under a display step.
+    for _ in range(14):
+        mid = (lo + hi) / 2.0
+        value, display = probe(mid)
+        if value is None:
+            break
+        if abs(value - target) < abs(best_val - target):
+            best_raw, best_val, best_display = mid, value, display
+        if abs(value - target) <= tolerance:
+            best_raw, best_val, best_display = mid, value, display
+            break
+        if (value < target) == ascending:
+            lo = mid
+        else:
+            hi = mid
 
-        lo_val, _ = probe(lo)
-        hi_val, _ = probe(hi)
-        if lo_val is None or hi_val is None:
-            return (
-                f"Error: '{name}' has a non-numeric display value, so it cannot be "
-                "searched by unit. Use set_device_parameter_by_name with a raw value."
-            )
-        # The mapping is monotonic but may run either way (a frequency knob can
-        # be inverted); orient the search off the measured endpoints.
-        ascending = hi_val >= lo_val
-        if not (min(lo_val, hi_val) - tolerance <= target <= max(lo_val, hi_val) + tolerance):
-            return (
-                f"Error: {target} is outside '{name}' range "
-                f"{min(lo_val, hi_val)}..{max(lo_val, hi_val)}"
-            )
-
-        best_raw, best_val, best_display = hi, hi_val, ""
-        # ~14 halvings resolves the 0..1 range to well under a display step.
-        for _ in range(14):
-            mid = (lo + hi) / 2.0
-            value, display = probe(mid)
-            if value is None:
-                break
-            if abs(value - target) < abs(best_val - target):
-                best_raw, best_val, best_display = mid, value, display
-            if abs(value - target) <= tolerance:
-                best_raw, best_val, best_display = mid, value, display
-                break
-            if (value < target) == ascending:
-                lo = mid
-            else:
-                hi = mid
-
-        final_value, final_display = probe(best_raw)
-        hit = abs((final_value if final_value is not None else best_val) - target) <= tolerance
-        verdict = "" if hit else f" (closest reachable; wanted {target})"
-        return f"Set '{name}' to {final_display or best_display} [raw {best_raw:.4f}]{verdict}"
-    except Exception as e:
-        logger.error(f"Error setting device parameter by display value: {e!s}")
-        return f"Error setting device parameter by display value: {e!s}"
+    final_value, final_display = probe(best_raw)
+    hit = abs((final_value if final_value is not None else best_val) - target) <= tolerance
+    verdict = "" if hit else f" (closest reachable; wanted {target})"
+    return f"Set '{name}' to {final_display or best_display} [raw {best_raw:.4f}]{verdict}"
 
 
-@mcp.tool()
+@tool()
 def delete_device(
     ctx: Context,
     track_index: int,
@@ -345,22 +328,18 @@ def delete_device(
     - track_type: "track" (default), "return" or "master"; see get_rack_chains
     - device_path: Optional nested device path; overrides device_index
     """
-    try:
-        result = send(
-            CommandName.DELETE_DEVICE,
-            {
-                "track_index": track_index,
-                "device_index": device_index,
-                **device_address(track_type, device_path),
-            },
-        )
-        return f"Deleted device '{result.get('deleted_device', '')}' from track {track_index}"
-    except Exception as e:
-        logger.error(f"Error deleting device: {e!s}")
-        return f"Error deleting device: {e!s}"
+    result = send(
+        CommandName.DELETE_DEVICE,
+        {
+            "track_index": track_index,
+            "device_index": device_index,
+            **device_address(track_type, device_path),
+        },
+    )
+    return f"Deleted device '{result.get('deleted_device', '')}' from track {track_index}"
 
 
-@mcp.tool()
+@tool()
 def load_instrument_or_effect(
     ctx: Context, track_index: int, uri: str, track_type: TrackType = "track"
 ) -> str:
@@ -373,37 +352,33 @@ def load_instrument_or_effect(
     - track_type: "track" (default), "return" (track_index counts return
       tracks) or "master" (track_index ignored), e.g. a Limiter on the master
     """
-    try:
-        result = send(
-            CommandName.LOAD_BROWSER_ITEM,
-            {"track_index": track_index, "item_uri": uri, **device_address(track_type)},
-        )
+    result = send(
+        CommandName.LOAD_BROWSER_ITEM,
+        {"track_index": track_index, "item_uri": uri, **device_address(track_type)},
+    )
 
-        target = {"master": "the master track", "return": f"return track {track_index}"}.get(
-            track_type, f"track {track_index}"
-        )
-        if result.get("loaded", False):
-            new_devices = result.get("new_devices", [])
-            if new_devices:
-                return f"Loaded instrument with URI '{uri}' on {target}. New devices: {', '.join(new_devices)}"
-            else:
-                devices = result.get("devices_after", [])
-                return f"Loaded instrument with URI '{uri}' on {target}. Devices on the track: {', '.join(devices)}"
+    target = {"master": "the master track", "return": f"return track {track_index}"}.get(
+        track_type, f"track {track_index}"
+    )
+    if result.get("loaded", False):
+        new_devices = result.get("new_devices", [])
+        if new_devices:
+            return f"Loaded instrument with URI '{uri}' on {target}. New devices: {', '.join(new_devices)}"
         else:
-            return f"Failed to load instrument with URI '{uri}'"
-    except Exception as e:
-        logger.error(f"Error loading instrument by URI: {e!s}")
-        return f"Error loading instrument by URI: {e!s}"
+            devices = result.get("devices_after", [])
+            return f"Loaded instrument with URI '{uri}' on {target}. Devices on the track: {', '.join(devices)}"
+    else:
+        raise ToolError(f"Failed to load instrument with URI '{uri}'")
 
 
-@mcp.tool()
+@tool()
 def get_rack_chains(
     ctx: Context,
     track_index: int,
     device_index: int,
     track_type: TrackType = "track",
     device_path: list[int] | None = None,
-) -> str:
+) -> dict[str, Any]:
     """
     List the chains of an Instrument/Audio/Drum Rack, with each chain's devices.
 
@@ -428,29 +403,25 @@ def get_rack_chains(
     - track_type: "track" (default), "return" or "master"
     - device_path: Optional path to a nested rack; overrides device_index
     """
-    try:
-        result = send(
-            CommandName.GET_RACK_CHAINS,
-            {
-                "track_index": track_index,
-                "device_index": device_index,
-                **device_address(track_type, device_path),
-            },
-        )
-        return json.dumps(result, indent=2)
-    except Exception as e:
-        logger.error(f"Error getting rack chains: {e!s}")
-        return f"Error getting rack chains: {e!s}"
+    result = send(
+        CommandName.GET_RACK_CHAINS,
+        {
+            "track_index": track_index,
+            "device_index": device_index,
+            **device_address(track_type, device_path),
+        },
+    )
+    return result
 
 
-@mcp.tool()
+@tool()
 def get_drum_pads(
     ctx: Context,
     track_index: int,
     device_index: int,
     track_type: TrackType = "track",
     device_path: list[int] | None = None,
-) -> str:
+) -> dict[str, Any]:
     """
     List the active pads of a Drum Rack (MIDI note, name, mute, solo).
 
@@ -460,22 +431,18 @@ def get_drum_pads(
     - track_type: "track" (default), "return" or "master"; see get_rack_chains
     - device_path: Optional nested device path; overrides device_index
     """
-    try:
-        result = send(
-            CommandName.GET_DRUM_PADS,
-            {
-                "track_index": track_index,
-                "device_index": device_index,
-                **device_address(track_type, device_path),
-            },
-        )
-        return json.dumps(result, indent=2)
-    except Exception as e:
-        logger.error(f"Error getting drum pads: {e!s}")
-        return f"Error getting drum pads: {e!s}"
+    result = send(
+        CommandName.GET_DRUM_PADS,
+        {
+            "track_index": track_index,
+            "device_index": device_index,
+            **device_address(track_type, device_path),
+        },
+    )
+    return result
 
 
-@mcp.tool()
+@tool()
 def set_chain_mute(
     ctx: Context,
     track_index: int,
@@ -496,24 +463,20 @@ def set_chain_mute(
     - chain_index: The index of the chain (see get_rack_chains)
     - mute: True to mute, False to unmute
     """
-    try:
-        result = send(
-            CommandName.SET_CHAIN_MUTE,
-            {
-                "track_index": track_index,
-                "device_index": device_index,
-                "chain_index": chain_index,
-                "mute": mute,
-                **device_address(track_type, device_path),
-            },
-        )
-        return _confirm(result, "mute", mute, f"chain {chain_index}", "Muted", "Unmuted")
-    except Exception as e:
-        logger.error(f"Error setting chain mute: {e!s}")
-        return f"Error setting chain mute: {e!s}"
+    result = send(
+        CommandName.SET_CHAIN_MUTE,
+        {
+            "track_index": track_index,
+            "device_index": device_index,
+            "chain_index": chain_index,
+            "mute": mute,
+            **device_address(track_type, device_path),
+        },
+    )
+    return _confirm(result, "mute", mute, f"chain {chain_index}", "Muted", "Unmuted")
 
 
-@mcp.tool()
+@tool()
 def set_chain_solo(
     ctx: Context,
     track_index: int,
@@ -534,24 +497,20 @@ def set_chain_solo(
     - chain_index: The index of the chain (see get_rack_chains)
     - solo: True to solo, False to unsolo
     """
-    try:
-        result = send(
-            CommandName.SET_CHAIN_SOLO,
-            {
-                "track_index": track_index,
-                "device_index": device_index,
-                "chain_index": chain_index,
-                "solo": solo,
-                **device_address(track_type, device_path),
-            },
-        )
-        return _confirm(result, "solo", solo, f"chain {chain_index}", "Soloed", "Unsoloed")
-    except Exception as e:
-        logger.error(f"Error setting chain solo: {e!s}")
-        return f"Error setting chain solo: {e!s}"
+    result = send(
+        CommandName.SET_CHAIN_SOLO,
+        {
+            "track_index": track_index,
+            "device_index": device_index,
+            "chain_index": chain_index,
+            "solo": solo,
+            **device_address(track_type, device_path),
+        },
+    )
+    return _confirm(result, "solo", solo, f"chain {chain_index}", "Soloed", "Unsoloed")
 
 
-@mcp.tool()
+@tool()
 def set_chain_name(
     ctx: Context,
     track_index: int,
@@ -572,24 +531,20 @@ def set_chain_name(
     - chain_index: The index of the chain
     - name: The new chain name
     """
-    try:
-        send(
-            CommandName.SET_CHAIN_NAME,
-            {
-                "track_index": track_index,
-                "device_index": device_index,
-                "chain_index": chain_index,
-                "name": name,
-                **device_address(track_type, device_path),
-            },
-        )
-        return f"Renamed chain {chain_index} to '{name}'"
-    except Exception as e:
-        logger.error(f"Error setting chain name: {e!s}")
-        return f"Error setting chain name: {e!s}"
+    send(
+        CommandName.SET_CHAIN_NAME,
+        {
+            "track_index": track_index,
+            "device_index": device_index,
+            "chain_index": chain_index,
+            "name": name,
+            **device_address(track_type, device_path),
+        },
+    )
+    return f"Renamed chain {chain_index} to '{name}'"
 
 
-@mcp.tool()
+@tool()
 def set_chain_color(
     ctx: Context,
     track_index: int,
@@ -610,24 +565,20 @@ def set_chain_color(
     - chain_index: The index of the chain
     - color: Color as a packed 0xRRGGBB integer
     """
-    try:
-        send(
-            CommandName.SET_CHAIN_COLOR,
-            {
-                "track_index": track_index,
-                "device_index": device_index,
-                "chain_index": chain_index,
-                "color": color,
-                **device_address(track_type, device_path),
-            },
-        )
-        return f"Set chain {chain_index} color"
-    except Exception as e:
-        logger.error(f"Error setting chain color: {e!s}")
-        return f"Error setting chain color: {e!s}"
+    send(
+        CommandName.SET_CHAIN_COLOR,
+        {
+            "track_index": track_index,
+            "device_index": device_index,
+            "chain_index": chain_index,
+            "color": color,
+            **device_address(track_type, device_path),
+        },
+    )
+    return f"Set chain {chain_index} color"
 
 
-@mcp.tool()
+@tool()
 def set_chain_volume(
     ctx: Context,
     track_index: int,
@@ -648,24 +599,20 @@ def set_chain_volume(
     - chain_index: The index of the chain
     - value: Normalized volume 0.0-1.0
     """
-    try:
-        result = send(
-            CommandName.SET_CHAIN_VOLUME,
-            {
-                "track_index": track_index,
-                "device_index": device_index,
-                "chain_index": chain_index,
-                "value": value,
-                **device_address(track_type, device_path),
-            },
-        )
-        return f"Set chain {chain_index} volume to {result.get('volume', value):.3f}"
-    except Exception as e:
-        logger.error(f"Error setting chain volume: {e!s}")
-        return f"Error setting chain volume: {e!s}"
+    result = send(
+        CommandName.SET_CHAIN_VOLUME,
+        {
+            "track_index": track_index,
+            "device_index": device_index,
+            "chain_index": chain_index,
+            "value": value,
+            **device_address(track_type, device_path),
+        },
+    )
+    return f"Set chain {chain_index} volume to {result.get('volume', value):.3f}"
 
 
-@mcp.tool()
+@tool()
 def set_chain_pan(
     ctx: Context,
     track_index: int,
@@ -686,24 +633,20 @@ def set_chain_pan(
     - chain_index: The index of the chain
     - pan: Pan from -1.0 (left) to 1.0 (right)
     """
-    try:
-        result = send(
-            CommandName.SET_CHAIN_PAN,
-            {
-                "track_index": track_index,
-                "device_index": device_index,
-                "chain_index": chain_index,
-                "pan": pan,
-                **device_address(track_type, device_path),
-            },
-        )
-        return f"Set chain {chain_index} pan to {result.get('panning', pan):.3f}"
-    except Exception as e:
-        logger.error(f"Error setting chain pan: {e!s}")
-        return f"Error setting chain pan: {e!s}"
+    result = send(
+        CommandName.SET_CHAIN_PAN,
+        {
+            "track_index": track_index,
+            "device_index": device_index,
+            "chain_index": chain_index,
+            "pan": pan,
+            **device_address(track_type, device_path),
+        },
+    )
+    return f"Set chain {chain_index} pan to {result.get('panning', pan):.3f}"
 
 
-@mcp.tool()
+@tool()
 def set_drum_pad_mute(
     ctx: Context,
     track_index: int,
@@ -724,25 +667,21 @@ def set_drum_pad_mute(
     - pad_note: The pad's MIDI note (e.g. 36 = C1, the classic kick pad)
     - mute: True to mute, False to unmute
     """
-    try:
-        result = send(
-            CommandName.SET_DRUM_PAD_MUTE,
-            {
-                "track_index": track_index,
-                "device_index": device_index,
-                "pad_note": pad_note,
-                "mute": mute,
-                **device_address(track_type, device_path),
-            },
-        )
-        subject = f"pad '{result.get('name', pad_note)}'"
-        return _confirm(result, "mute", mute, subject, "Muted", "Unmuted")
-    except Exception as e:
-        logger.error(f"Error setting drum pad mute: {e!s}")
-        return f"Error setting drum pad mute: {e!s}"
+    result = send(
+        CommandName.SET_DRUM_PAD_MUTE,
+        {
+            "track_index": track_index,
+            "device_index": device_index,
+            "pad_note": pad_note,
+            "mute": mute,
+            **device_address(track_type, device_path),
+        },
+    )
+    subject = f"pad '{result.get('name', pad_note)}'"
+    return _confirm(result, "mute", mute, subject, "Muted", "Unmuted")
 
 
-@mcp.tool()
+@tool()
 def set_drum_pad_solo(
     ctx: Context,
     track_index: int,
@@ -763,25 +702,21 @@ def set_drum_pad_solo(
     - pad_note: The pad's MIDI note (e.g. 36 = C1)
     - solo: True to solo, False to unsolo
     """
-    try:
-        result = send(
-            CommandName.SET_DRUM_PAD_SOLO,
-            {
-                "track_index": track_index,
-                "device_index": device_index,
-                "pad_note": pad_note,
-                "solo": solo,
-                **device_address(track_type, device_path),
-            },
-        )
-        subject = f"pad '{result.get('name', pad_note)}'"
-        return _confirm(result, "solo", solo, subject, "Soloed", "Unsoloed")
-    except Exception as e:
-        logger.error(f"Error setting drum pad solo: {e!s}")
-        return f"Error setting drum pad solo: {e!s}"
+    result = send(
+        CommandName.SET_DRUM_PAD_SOLO,
+        {
+            "track_index": track_index,
+            "device_index": device_index,
+            "pad_note": pad_note,
+            "solo": solo,
+            **device_address(track_type, device_path),
+        },
+    )
+    subject = f"pad '{result.get('name', pad_note)}'"
+    return _confirm(result, "solo", solo, subject, "Soloed", "Unsoloed")
 
 
-@mcp.tool()
+@tool()
 def randomize_macros(
     ctx: Context,
     track_index: int,
@@ -798,29 +733,25 @@ def randomize_macros(
     - track_type: "track" (default), "return" or "master"; see get_rack_chains
     - device_path: Optional nested device path; overrides device_index
     """
-    try:
-        send(
-            CommandName.RANDOMIZE_MACROS,
-            {
-                "track_index": track_index,
-                "device_index": device_index,
-                **device_address(track_type, device_path),
-            },
-        )
-        return f"Randomized macros of device {device_index} on track {track_index}"
-    except Exception as e:
-        logger.error(f"Error randomizing macros: {e!s}")
-        return f"Error randomizing macros: {e!s}"
+    send(
+        CommandName.RANDOMIZE_MACROS,
+        {
+            "track_index": track_index,
+            "device_index": device_index,
+            **device_address(track_type, device_path),
+        },
+    )
+    return f"Randomized macros of device {device_index} on track {track_index}"
 
 
-@mcp.tool()
+@tool()
 def get_variations(
     ctx: Context,
     track_index: int,
     device_index: int,
     track_type: TrackType = "track",
     device_path: list[int] | None = None,
-) -> str:
+) -> dict[str, Any]:
     """
     Get a rack's macro-variation count and currently selected variation.
 
@@ -830,22 +761,18 @@ def get_variations(
     - track_type: "track" (default), "return" or "master"; see get_rack_chains
     - device_path: Optional nested device path; overrides device_index
     """
-    try:
-        result = send(
-            CommandName.GET_VARIATIONS,
-            {
-                "track_index": track_index,
-                "device_index": device_index,
-                **device_address(track_type, device_path),
-            },
-        )
-        return json.dumps(result, indent=2)
-    except Exception as e:
-        logger.error(f"Error getting variations: {e!s}")
-        return f"Error getting variations: {e!s}"
+    result = send(
+        CommandName.GET_VARIATIONS,
+        {
+            "track_index": track_index,
+            "device_index": device_index,
+            **device_address(track_type, device_path),
+        },
+    )
+    return result
 
 
-@mcp.tool()
+@tool()
 def store_variation(
     ctx: Context,
     track_index: int,
@@ -862,22 +789,18 @@ def store_variation(
     - track_type: "track" (default), "return" or "master"; see get_rack_chains
     - device_path: Optional nested device path; overrides device_index
     """
-    try:
-        result = send(
-            CommandName.STORE_VARIATION,
-            {
-                "track_index": track_index,
-                "device_index": device_index,
-                **device_address(track_type, device_path),
-            },
-        )
-        return f"Stored variation; now {result.get('variation_count', '?')} variations"
-    except Exception as e:
-        logger.error(f"Error storing variation: {e!s}")
-        return f"Error storing variation: {e!s}"
+    result = send(
+        CommandName.STORE_VARIATION,
+        {
+            "track_index": track_index,
+            "device_index": device_index,
+            **device_address(track_type, device_path),
+        },
+    )
+    return f"Stored variation; now {result.get('variation_count', '?')} variations"
 
 
-@mcp.tool()
+@tool()
 def recall_variation(
     ctx: Context,
     track_index: int,
@@ -896,23 +819,19 @@ def recall_variation(
     - device_path: Optional nested device path; overrides device_index
     - variation_index: The variation to recall (see get_variations)
     """
-    try:
-        send(
-            CommandName.RECALL_VARIATION,
-            {
-                "track_index": track_index,
-                "device_index": device_index,
-                "variation_index": variation_index,
-                **device_address(track_type, device_path),
-            },
-        )
-        return f"Recalled variation {variation_index}"
-    except Exception as e:
-        logger.error(f"Error recalling variation: {e!s}")
-        return f"Error recalling variation: {e!s}"
+    send(
+        CommandName.RECALL_VARIATION,
+        {
+            "track_index": track_index,
+            "device_index": device_index,
+            "variation_index": variation_index,
+            **device_address(track_type, device_path),
+        },
+    )
+    return f"Recalled variation {variation_index}"
 
 
-@mcp.tool()
+@tool()
 def delete_variation(
     ctx: Context,
     track_index: int,
@@ -931,23 +850,19 @@ def delete_variation(
     - device_path: Optional nested device path; overrides device_index
     - variation_index: The variation to delete
     """
-    try:
-        send(
-            CommandName.DELETE_VARIATION,
-            {
-                "track_index": track_index,
-                "device_index": device_index,
-                "variation_index": variation_index,
-                **device_address(track_type, device_path),
-            },
-        )
-        return f"Deleted variation {variation_index}"
-    except Exception as e:
-        logger.error(f"Error deleting variation: {e!s}")
-        return f"Error deleting variation: {e!s}"
+    send(
+        CommandName.DELETE_VARIATION,
+        {
+            "track_index": track_index,
+            "device_index": device_index,
+            "variation_index": variation_index,
+            **device_address(track_type, device_path),
+        },
+    )
+    return f"Deleted variation {variation_index}"
 
 
-@mcp.tool()
+@tool()
 def insert_device(
     ctx: Context,
     track_index: int,
@@ -970,28 +885,24 @@ def insert_device(
     - chain_path: Insert inside a rack chain instead: device and chain indices
       ending on a chain, e.g. [2, 0] is the first chain of the third device
     """
-    try:
-        params: dict[str, Any] = {
-            "track_index": track_index,
-            "device_name": device_name,
-            "index": index,
-        }
-        if track_type != "track":
-            params["track_type"] = track_type
-        if chain_path:
-            params["chain_path"] = list(chain_path)
-        result = send(CommandName.INSERT_DEVICE, params)
-        names = [d["name"] for d in result.get("devices", [])]
-        return (
-            f"Inserted '{result.get('inserted')}' at index {result.get('device_index')}. "
-            f"Devices: {names}"
-        )
-    except Exception as e:
-        logger.error(f"Error inserting device: {e!s}")
-        return f"Error inserting device: {e!s}"
+    params: dict[str, Any] = {
+        "track_index": track_index,
+        "device_name": device_name,
+        "index": index,
+    }
+    if track_type != "track":
+        params["track_type"] = track_type
+    if chain_path:
+        params["chain_path"] = list(chain_path)
+    result = send(CommandName.INSERT_DEVICE, params)
+    names = [d["name"] for d in result.get("devices", [])]
+    return (
+        f"Inserted '{result.get('inserted')}' at index {result.get('device_index')}. "
+        f"Devices: {names}"
+    )
 
 
-@mcp.tool()
+@tool()
 def duplicate_device(
     ctx: Context,
     track_index: int,
@@ -1008,26 +919,22 @@ def duplicate_device(
     - track_type: "track" (default), "return" or "master"
     - device_path: Optional nested device path; overrides device_index
     """
-    try:
-        result = send(
-            CommandName.DUPLICATE_DEVICE,
-            {
-                "track_index": track_index,
-                "device_index": device_index,
-                **device_address(track_type, device_path),
-            },
-        )
-        names = [d["name"] for d in result.get("devices", [])]
-        return (
-            f"Duplicated '{result.get('duplicated')}' to index "
-            f"{result.get('new_device_index')}. Devices: {names}"
-        )
-    except Exception as e:
-        logger.error(f"Error duplicating device: {e!s}")
-        return f"Error duplicating device: {e!s}"
+    result = send(
+        CommandName.DUPLICATE_DEVICE,
+        {
+            "track_index": track_index,
+            "device_index": device_index,
+            **device_address(track_type, device_path),
+        },
+    )
+    names = [d["name"] for d in result.get("devices", [])]
+    return (
+        f"Duplicated '{result.get('duplicated')}' to index "
+        f"{result.get('new_device_index')}. Devices: {names}"
+    )
 
 
-@mcp.tool()
+@tool()
 def move_device(
     ctx: Context,
     track_index: int,
@@ -1051,24 +958,20 @@ def move_device(
     - target_chain_path: Move into a rack chain: device and chain indices
       ending on a chain, e.g. [2, 0]
     """
-    try:
-        params: dict[str, Any] = {
-            "track_index": track_index,
-            "device_index": device_index,
-            "target_track_index": target_track_index,
-            "target_position": target_position,
-            **device_address(track_type, device_path),
-        }
-        if target_track_type != "track":
-            params["target_track_type"] = target_track_type
-        if target_chain_path:
-            params["target_chain_path"] = list(target_chain_path)
-        result = send(CommandName.MOVE_DEVICE, params)
-        names = [d["name"] for d in result.get("devices", [])]
-        return (
-            f"Moved '{result.get('moved')}' to index {result.get('device_index')}. "
-            f"Devices there: {names}"
-        )
-    except Exception as e:
-        logger.error(f"Error moving device: {e!s}")
-        return f"Error moving device: {e!s}"
+    params: dict[str, Any] = {
+        "track_index": track_index,
+        "device_index": device_index,
+        "target_track_index": target_track_index,
+        "target_position": target_position,
+        **device_address(track_type, device_path),
+    }
+    if target_track_type != "track":
+        params["target_track_type"] = target_track_type
+    if target_chain_path:
+        params["target_chain_path"] = list(target_chain_path)
+    result = send(CommandName.MOVE_DEVICE, params)
+    names = [d["name"] for d in result.get("devices", [])]
+    return (
+        f"Moved '{result.get('moved')}' to index {result.get('device_index')}. "
+        f"Devices there: {names}"
+    )

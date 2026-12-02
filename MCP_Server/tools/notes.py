@@ -1,17 +1,17 @@
 """Reading and editing the MIDI notes inside a clip."""
 
-import json
+from typing import Any
 
 from mcp.server.mcpserver import Context
 
-from ..app import mcp
+from ..app import tool
 from ..commands import CommandName
-from ..connection import logger, send
+from ..connection import send
 from ..schemas import ExtendedNoteDict, NoteDict
 
 
-@mcp.tool()
-def get_clip_notes(ctx: Context, track_index: int, clip_index: int) -> str:
+@tool()
+def get_clip_notes(ctx: Context, track_index: int, clip_index: int) -> dict[str, Any]:
     """
     Read the MIDI notes in a clip (pitch, start_time, duration, velocity, mute).
 
@@ -19,17 +19,13 @@ def get_clip_notes(ctx: Context, track_index: int, clip_index: int) -> str:
     - track_index: The index of the track containing the clip
     - clip_index: The index of the clip slot
     """
-    try:
-        result = send(
-            CommandName.GET_CLIP_NOTES, {"track_index": track_index, "clip_index": clip_index}
-        )
-        return json.dumps(result, indent=2)
-    except Exception as e:
-        logger.error(f"Error getting clip notes: {e!s}")
-        return f"Error getting clip notes: {e!s}"
+    result = send(
+        CommandName.GET_CLIP_NOTES, {"track_index": track_index, "clip_index": clip_index}
+    )
+    return result
 
 
-@mcp.tool()
+@tool()
 def remove_clip_notes(ctx: Context, track_index: int, clip_index: int) -> str:
     """
     Remove all MIDI notes from a clip (leaving the clip in place).
@@ -38,15 +34,11 @@ def remove_clip_notes(ctx: Context, track_index: int, clip_index: int) -> str:
     - track_index: The index of the track containing the clip
     - clip_index: The index of the clip slot
     """
-    try:
-        send(CommandName.REMOVE_CLIP_NOTES, {"track_index": track_index, "clip_index": clip_index})
-        return f"Cleared notes in clip at track {track_index}, slot {clip_index}"
-    except Exception as e:
-        logger.error(f"Error removing clip notes: {e!s}")
-        return f"Error removing clip notes: {e!s}"
+    send(CommandName.REMOVE_CLIP_NOTES, {"track_index": track_index, "clip_index": clip_index})
+    return f"Cleared notes in clip at track {track_index}, slot {clip_index}"
 
 
-@mcp.tool()
+@tool()
 def add_notes_to_clip(
     ctx: Context, track_index: int, clip_index: int, notes: list[NoteDict]
 ) -> str:
@@ -58,18 +50,14 @@ def add_notes_to_clip(
     - clip_index: The index of the clip slot containing the clip
     - notes: List of note dictionaries, each with pitch, start_time, duration, velocity, and mute
     """
-    try:
-        send(
-            CommandName.ADD_NOTES_TO_CLIP,
-            {"track_index": track_index, "clip_index": clip_index, "notes": notes},
-        )
-        return f"Added {len(notes)} notes to clip at track {track_index}, slot {clip_index}"
-    except Exception as e:
-        logger.error(f"Error adding notes to clip: {e!s}")
-        return f"Error adding notes to clip: {e!s}"
+    send(
+        CommandName.ADD_NOTES_TO_CLIP,
+        {"track_index": track_index, "clip_index": clip_index, "notes": notes},
+    )
+    return f"Added {len(notes)} notes to clip at track {track_index}, slot {clip_index}"
 
 
-@mcp.tool()
+@tool()
 def add_notes_extended(
     ctx: Context, track_index: int, clip_index: int, notes: list[ExtendedNoteDict]
 ) -> str:
@@ -86,18 +74,14 @@ def add_notes_extended(
     - notes: List of notes with pitch, start_time, duration, velocity, and
       optional mute/probability/velocity_deviation/release_velocity
     """
-    try:
-        result = send(
-            CommandName.ADD_NOTES_EXTENDED,
-            {"track_index": track_index, "clip_index": clip_index, "notes": notes},
-        )
-        return f"Added {result.get('note_count', len(notes))} notes (extended)"
-    except Exception as e:
-        logger.error(f"Error adding extended notes: {e!s}")
-        return f"Error adding extended notes: {e!s}"
+    result = send(
+        CommandName.ADD_NOTES_EXTENDED,
+        {"track_index": track_index, "clip_index": clip_index, "notes": notes},
+    )
+    return f"Added {result.get('note_count', len(notes))} notes (extended)"
 
 
-@mcp.tool()
+@tool()
 def remove_notes_range(
     ctx: Context,
     track_index: int,
@@ -118,25 +102,21 @@ def remove_notes_range(
     - from_time: Start of the time range in beats
     - time_span: Length of the time range in beats (omit = to end of clip)
     """
-    try:
-        send(
-            CommandName.REMOVE_NOTES_RANGE,
-            {
-                "track_index": track_index,
-                "clip_index": clip_index,
-                "from_pitch": from_pitch,
-                "pitch_span": pitch_span,
-                "from_time": from_time,
-                "time_span": time_span,
-            },
-        )
-        return f"Removed notes in range on clip at track {track_index}, slot {clip_index}"
-    except Exception as e:
-        logger.error(f"Error removing notes range: {e!s}")
-        return f"Error removing notes range: {e!s}"
+    send(
+        CommandName.REMOVE_NOTES_RANGE,
+        {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "from_pitch": from_pitch,
+            "pitch_span": pitch_span,
+            "from_time": from_time,
+            "time_span": time_span,
+        },
+    )
+    return f"Removed notes in range on clip at track {track_index}, slot {clip_index}"
 
 
-@mcp.tool()
+@tool()
 def transpose_clip_notes(
     ctx: Context,
     track_index: int,
@@ -160,20 +140,16 @@ def transpose_clip_notes(
     - from_time: Start of the time range in beats
     - time_span: Length of the time range in beats (omit = to end of clip)
     """
-    try:
-        result = send(
-            CommandName.TRANSPOSE_CLIP_NOTES,
-            {
-                "track_index": track_index,
-                "clip_index": clip_index,
-                "semitones": semitones,
-                "from_pitch": from_pitch,
-                "pitch_span": pitch_span,
-                "from_time": from_time,
-                "time_span": time_span,
-            },
-        )
-        return f"Transposed {result.get('transposed', '?')} notes by {semitones:+d} semitones"
-    except Exception as e:
-        logger.error(f"Error transposing clip notes: {e!s}")
-        return f"Error transposing clip notes: {e!s}"
+    result = send(
+        CommandName.TRANSPOSE_CLIP_NOTES,
+        {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "semitones": semitones,
+            "from_pitch": from_pitch,
+            "pitch_span": pitch_span,
+            "from_time": from_time,
+            "time_span": time_span,
+        },
+    )
+    return f"Transposed {result.get('transposed', '?')} notes by {semitones:+d} semitones"

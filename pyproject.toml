@@ -108,7 +108,7 @@ ignore = [
 # local `typings/` stub (see typings/_Framework/).
 # Tests are excluded: they use duck-typed fakes (e.g. a stand-in socket) that
 # intentionally don't satisfy the real types.
-include = ["MCP_Server", "AbletonMCP_Remote_Script"]
+include = ["MCP_Server", "AbletonMCP_Remote_Script", "scripts"]
 exclude = ["tests", "**/__pycache__", ".venv"]
 stubPath = "typings"
 pythonVersion = "3.12"
@@ -117,7 +117,13 @@ pythonVersion = "3.12"
 # so a later port can't quietly bring untyped code in. Add a module once it is
 # clean; the gate fails on any strict error in these.
 strict = [
+    "MCP_Server/__init__.py",
     "MCP_Server/addressing.py",
+    "MCP_Server/app.py",
+    "MCP_Server/events.py",
+    "MCP_Server/server.py",
+    "MCP_Server/tools",
+    "scripts/live_check.py",
     "MCP_Server/commands.py",
     "MCP_Server/connection.py",
     "MCP_Server/live_enums.py",
