@@ -280,3 +280,14 @@ def test_display_search_accepts_a_minus_infinity_endpoint(monkeypatch):
     message = devices.set_device_parameter_display(None, 0, 0, "Threshold", -12.0, tolerance=0.5)
     assert "closest" not in message
     assert abs(-60.0 * (1.0 - knob.raw) + 12.0) <= 0.5
+
+
+def test_parameter_names_resolve_despite_padding_and_case(monkeypatch):
+    # The 909 kit names a macro "Low Gain  "; the padding is invisible in a listing.
+    from MCP_Server.tools import devices
+
+    listing = {"parameters": [{"name": "Low Gain  "}, {"name": "Tune"}]}
+    monkeypatch.setattr(devices, "send", lambda command_type, params=None: listing)
+    assert devices._resolve_parameter_name(0, 0, "Low Gain") == "Low Gain  "
+    assert devices._resolve_parameter_name(0, 0, "low gain") == "Low Gain  "
+    assert devices._resolve_parameter_name(0, 0, "Tune") == "Tune"
