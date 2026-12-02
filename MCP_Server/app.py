@@ -13,6 +13,7 @@ from typing import Any, cast
 import anyio.from_thread
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import ToolAnnotations
 
 from .connection import (
     get_ableton_connection,
@@ -48,6 +49,26 @@ async def server_lifespan(server: MCPServer) -> AsyncGenerator[dict[str, Any]]:
 mcp = MCPServer("AbletonMCP", lifespan=server_lifespan)
 
 
+_READ_PREFIXES = ("get_", "analyze_", "compare_", "search_")
+_DESTRUCTIVE_PREFIXES = ("delete_", "remove_", "clear_", "crop_")
+
+
+def annotations_for(name: str) -> ToolAnnotations:
+    """MCP hints from the tool's name, so clients can auto-approve reads.
+
+    Reads change nothing in Live; deletions lose material (undo brings it
+    back, but a client should still ask); a ``set_`` repeated with the same
+    arguments has the same effect. Every tool acts only on the running Live.
+    """
+    read_only = name.startswith(_READ_PREFIXES)
+    return ToolAnnotations(
+        read_only_hint=read_only,
+        destructive_hint=not read_only and name.startswith(_DESTRUCTIVE_PREFIXES),
+        idempotent_hint=read_only or name.startswith("set_"),
+        open_world_hint=False,
+    )
+
+
 def tool[**P, R](
     **options: Any,
 ) -> Callable[[Callable[P, R]], Callable[P, R]]:
@@ -75,6 +96,7 @@ def tool[**P, R](
             # Reads report enum settings by the label the setters take.
             return cast(R, name_enums(result)) if isinstance(result, dict) else result
 
+        options.setdefault("annotations", annotations_for(fn.__name__))
         mcp.tool(**options)(run)
         return run
 

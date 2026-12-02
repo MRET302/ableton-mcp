@@ -72,3 +72,15 @@ def test_an_unknown_enum_value_stays_an_integer():
     assert name_enums({"tracks": [{"monitoring_state": 2}]}) == {
         "tracks": [{"monitoring_state": "off"}]
     }
+
+
+def test_tools_carry_hints_from_their_names():
+    hints = {t.name: t.annotations for t in asyncio.run(mcp.list_tools())}
+    assert hints["get_track_info"].read_only_hint is True
+    assert hints["get_track_info"].destructive_hint is False
+    assert hints["delete_track"].destructive_hint is True
+    assert hints["delete_track"].read_only_hint is False
+    assert hints["set_tempo"].idempotent_hint is True
+    assert hints["create_midi_track"].destructive_hint is False
+    assert hints["create_midi_track"].idempotent_hint is False
+    assert all(h.open_world_hint is False for h in hints.values())
