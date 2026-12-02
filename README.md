@@ -1,42 +1,221 @@
-# AbletonMCP - Ableton Live Model Context Protocol Integration
-[![smithery badge](https://smithery.ai/badge/@ahujasid/ableton-mcp)](https://smithery.ai/server/@ahujasid/ableton-mcp)
+# AbletonMCP
 
-AbletonMCP connects Ableton Live to Claude AI through the Model Context Protocol (MCP), allowing Claude to directly interact with and control Ableton Live. This integration enables prompt-assisted music production, end-to-end track creation, and Live session and arrangement manipulation.
+AbletonMCP connects Ableton Live to an AI assistant (Claude Code, Claude
+Desktop, Cursor or any other MCP client) through the Model Context Protocol.
+The assistant can read and change almost everything in a Live Set: tracks,
+clips, notes, devices, racks, the Arrangement, scenes, the mixer, recording,
+the browser. It can also listen: it records Live's own output and measures
+loudness, spectrum, key, tempo and stereo image, so it can hear the result of
+what it changed.
 
-### Join the Community
+It has 175 tools. Live 12 is the target; it is tested against Live 12.4.16
+(Intro edition).
 
-Give feedback, get inspired, and build on top of the MCP: [Discord](https://discord.gg/3ZrMyGKnaU). Made by [Siddharth](https://x.com/sidahuj)
+## Contents
 
-## Features
+- [Overview](#overview)
+- [Capabilities](#capabilities)
+- [Installation](#installation)
+- [Using it](#using-it)
+- [How it works](#how-it-works)
+- [Development](#development)
+- [Limitations](#limitations)
+- [Credits and license](#credits-and-license)
 
-- **Two-way communication**: Connect Claude AI to Ableton Live through a socket-based server
-- **Track manipulation**: Create, modify, and manipulate MIDI and audio tracks
-- **Instrument and effect selection**: Claude can access and load the right instruments, effects and sounds from Ableton's library
-- **Clip creation**: Create and edit MIDI clips with notes
-- **Arrangement view composition**: Build full songs autonomously in Arrangement View, including sections like intro, buildup, drop, breakdown, and outro
-- **Session control**: Start and stop playback, fire clips, and control transport across Session View and Arrangement View
-- **Listening / closing the loop**: Capture Live's own output via Resampling and analyze it (`capture_and_analyze` — phase-locked so repeated captures of a loop are directly comparable), measure any WAV, or AIFF/FLAC with the `audio` extra (`analyze_audio` — peak/RMS, crest factor, BS.1770-4 integrated/short-term LUFS, loudness range and true peak, spectral balance, coarse + fine frequency bands with absolute levels, octave bands and spectral tilt, tempo, onset timestamps, musical key with top-3 candidates, stereo width/correlation overall and per band, and, given the tempo, swing/timing and chords per bar), and render a spectrogram image the model can view (`get_spectrogram`). Rich analysis and spectrograms require the optional `audio` extra: `uv sync --extra audio`.
-- **A/B comparison**: `compare_audio` diffs two WAVs and reports what actually changed — per-band level deltas, LUFS/crest/stereo-width deltas, key and tempo differences, warning flags (new clipping, silence, mono collapse, phase issues), and a ranked plain-language summary. Band deltas come **gain-matched** as well as raw, so a mix that is simply 3 dB louder doesn't masquerade as a tonal change. Use it before/after a mix move, or against a reference track.
+## Overview
 
-## Components
+- **Full control of a Live Set.** Tracks, the mixer, routing, clips, MIDI notes
+  with per-note probability and velocity deviation, automation envelopes,
+  warp markers, devices and their parameters, racks and Drum Racks, Simpler
+  slicing, scenes, the Arrangement, locators, take lanes, the groove pool,
+  plug-in presets, recording and transport.
+- **Listening.** `capture_and_analyze` records Live's output by resampling and
+  measures it: LUFS, true peak, spectrum, key, tempo, onsets, stereo width,
+  swing and chords per bar. `compare_audio` diffs two renders, gain-matched so
+  a louder mix doesn't read as a tonal change. `get_spectrogram` renders an
+  image the model can look at.
+- **Events.** Live's own listeners record what changed (transport, tracks,
+  devices, clips, selection), and `get_changes` reports it, or waits for the
+  next change instead of polling.
+- **Real errors and structured results.** A failed call is an MCP error with
+  Live's message. Reads return structured data with an output schema, and
+  enum settings come back as the names the setters take ("1/16",
+  "complex pro"), not Live's integers.
+- **Safe to automate.** Every tool carries MCP hints (read-only, destructive,
+  idempotent), so a client can approve reads automatically and ask before a
+  deletion.
+- **Strictly typed.** The server, the scripts and the Remote Script pass
+  pyright's strict mode against stubs for Live's Python API (`typings/Live`,
+  extended to Live 12.4.16). Ruff and its formatter run on all of it.
 
-The system consists of two processes:
+## Capabilities
 
-1. **Ableton Remote Script** (`AbletonMCP_Remote_Script/`): A MIDI Remote Script for Ableton Live that creates a socket server to receive and execute commands. Live loads it as a standalone package (`__init__.py` plus one module per area of Live, such as `_tracks.py` or `_clips.py`, built on the shared `_base.py`), so it can import only its own modules, the standard library and Live's — not the MCP server package.
-2. **MCP Server** (`MCP_Server/`): implements the Model Context Protocol and talks to the Remote Script over a socket:
+Tools are grouped by area. Every index is 0-based. Devices are addressed by
+track and index, or by a path into racks (`device_path` = `[2, 0, 1]` is the
+second device in the first chain of the third device); `track_type` picks
+regular, return or master tracks.
 
-   | Module | Role |
-   |---|---|
-   | `server.py` | Entry point; imports `tools` to register them, then runs |
-   | `app.py` | The MCPServer instance (MCP SDK 2) and its lifespan |
-   | `connection.py` | Socket lifecycle, per-command timeouts, `_send` |
-   | `commands.py` | `CommandName` — the command vocabulary, and which commands modify state |
-   | `live_enums.py` | Musical names for Live's integer enums (grids, warp modes, …) |
-   | `schemas.py` | Typed shapes for the wire protocol and result payloads |
-   | `tools/` | The 175 tools, split by area of Live (clips, tracks, devices, …) |
-   | `audio/` | Capture (`sources.py`) and measurement (`analysis.py`) |
+### Session, transport and song
 
-Because the two processes can't share code, the command vocabulary is a hand-maintained contract on both sides; `tests/test_command_parity.py` asserts they agree in both directions, and `tests/test_live_enums.py` checks every enum value against the Ableton API stubs.
+- `get_session_info`, `get_transport_state` (beats and bars.beats.sixteenths),
+  `get_capabilities` (versions of both halves, Live version and edition)
+- `start_playback` (from the playhead or a given beat), `stop_playback`,
+  `stop_all_clips`, `back_to_arrangement`
+- `set_tempo`, `set_time_signature`, `set_loop`, `set_metronome`
+- `get_scale`, `set_scale` (Live 12 global key and scale)
+- `set_groove_amount`, `set_swing_amount`
+- `undo`, `redo` (they name the action undone)
+- `capture_midi` (Live's Capture MIDI)
+- `get_meters` (per track and master: the level now, and Live's peak hold),
+  `get_performance` (CPU load, per-track impact)
+- `store_data`, `get_stored_data`: keep JSON (analysis results, section maps)
+  inside the Live Set or on a track, saved with the set
+
+### Tracks and mixer
+
+- `get_track_info`, `get_return_tracks`
+- `create_midi_track`, `create_audio_track`, `create_return_track`,
+  `duplicate_track`, `delete_track`
+- `set_track_name`, `set_track_color`, `set_group_fold`
+- `set_track_volume`, `set_track_pan`, `set_track_send`, `set_track_mute`,
+  `set_track_solo`, `set_track_arm`
+- `set_master_volume`, `set_master_pan`, `set_return_volume`,
+  `set_return_pan`
+- `get_track_routing`, `set_track_input_routing`, `set_track_output_routing`
+  (by the names Live shows), `set_track_monitoring`
+
+### Session clips
+
+- `create_clip`, `create_audio_clip` (from a file), `duplicate_clip`,
+  `delete_clip`, `fire_clip`, `stop_clip`
+- `get_clip_info`: length, loop and markers, signature, warp mode and
+  markers, launch settings, the clip's scale, gain, pitch, color
+- `set_clip_name`, `set_clip_color`, `set_clip_loop`, `duplicate_clip_loop`,
+  `crop_clip`, `quantize_clip`
+- `set_clip_gain`, `set_clip_pitch`, `set_clip_warping`, `add_warp_marker`,
+  `remove_warp_marker`
+- `set_clip_launch_mode`, `set_clip_launch_quantization`, `set_clip_legato`
+- `set_clip_envelope`, `get_clip_envelope`, `clear_clip_envelope` (clip
+  automation for any device parameter), `set_clip_tempo_envelope`
+
+### MIDI notes
+
+- `get_clip_notes`: each note with its id, probability, velocity deviation and
+  release velocity
+- `add_notes_to_clip`, `add_notes_extended` (probability and humanization)
+- `modify_notes`: change notes in place by id, keeping everything not given
+- `transpose_clip_notes` (all notes or a pitch/time subset)
+- `remove_notes_range` (reports how many it removed), `remove_clip_notes`
+
+### Arrangement
+
+- `switch_to_arrangement_view`, `set_arrangement_time`
+- `get_arrangement_clips`, `set_arrangement_clip_name`
+- `create_arrangement_midi_clip`, `create_arrangement_audio_clip`,
+  `duplicate_to_arrangement`, `delete_arrangement_range`
+- `get_cue_points`, `create_locator` (named, at a beat), `jump_to_next_cue`,
+  `jump_to_prev_cue`, `set_or_delete_cue`
+- Take lanes for comping: `get_take_lanes`, `create_take_lane`,
+  `create_take_lane_clip`
+
+### Scenes
+
+- `get_scenes` (name, tempo, time signature, empty or not), `create_scene`,
+  `delete_scene`, `fire_scene`, `set_scene_name`
+- `set_scene_tempo`, `set_scene_time_signature` (applied when the scene
+  launches)
+- `capture_scene`: the clips playing now into a new scene
+
+### Devices and parameters
+
+- `insert_device`: any built-in device by name, no browser needed, at a
+  position or inside a rack chain; it says when the edition lacks a device
+- `load_instrument_or_effect` (by browser URI), `duplicate_device`,
+  `move_device` (to another position, track or rack chain), `delete_device`
+- `get_device_parameters`, `set_device_parameter` (by index),
+  `set_device_parameter_by_name`, `set_device_parameter_display` (by a real
+  value: "3.08 kHz", "600 ms", "-6 dB")
+- Works on master and return track devices as well as regular tracks
+
+### Racks and Drum Racks
+
+- `get_rack_chains` (each chain's devices; Drum Rack chains also report their
+  receive note, play note and choke group), `insert_rack_chain`
+- `set_chain_mute`, `set_chain_solo`, `set_chain_name`, `set_chain_color`,
+  `set_chain_volume`, `set_chain_pan`
+- `get_drum_pads`, `set_drum_pad_mute`, `set_drum_pad_solo`,
+  `set_drum_chain` (receive note, play note, choke group)
+- `randomize_macros`, `get_variations`, `store_variation`,
+  `recall_variation`, `delete_variation`
+
+### Simpler and samples
+
+- `get_simpler_info`, `set_simpler_playback_mode`,
+  `set_simpler_sample_range`, `set_simpler_warp`, `set_sample_gain`
+- `slice_sample` (transient, beat, region or manual), `add_slice`,
+  `remove_slice`, `clear_slices`
+- `load_sample_file` (any audio file on disk into a Simpler, Live 12.4+),
+  `load_sample_to_device` (from the browser), `load_drum_kit`
+
+### Groove pool
+
+- `get_grooves`, `set_groove` (timing, random, velocity and quantization
+  amounts, in percent), `set_clip_groove` (apply or remove a groove)
+
+### Plug-ins
+
+- `get_plugin_presets`, `set_plugin_preset` (a VST or AU plug-in's own
+  presets, and opening or closing its window)
+
+### Recording
+
+- `set_record_mode`, `set_session_record`, `trigger_session_record`,
+  `set_arrangement_overdub`, `set_overdub`, `set_punch`
+- `set_session_automation_record`, `re_enable_automation`
+- `set_clip_trigger_quantization`, `set_midi_recording_quantization`
+
+### Selection and views
+
+- `get_selection`, `select_track`, `select_scene`, `select_clip`,
+  `select_device`
+- `show_view`, `hide_view`, `set_follow_song`
+
+### Browser
+
+- `search_browser` (by name, in one category or all), `get_browser_tree`,
+  `get_browser_items_at_path`
+- `preview_browser_item`, `stop_preview`
+
+### Listening and analysis
+
+These run in the MCP server. The rich measurements need the `audio` extra
+(`uv sync --extra audio`); without it, `analyze_audio` reports peak, RMS and
+silence of a WAV.
+
+- `capture_and_analyze`: record Live's output by resampling and measure it.
+  Captures start on a bar line (`start_quantum_bars`), so repeated captures of
+  a loop line up and compare directly. It reports progress while it records.
+- `capture_track_and_analyze`: the same for one track, soloed around the
+  capture
+- `analyze_audio` (WAV, or AIFF and FLAC with the extra): peak and RMS, crest
+  factor, BS.1770-4 integrated and short-term LUFS, loudness range, true
+  peak, spectral balance, coarse and fine bands with absolute levels, octave
+  bands and spectral tilt, tempo, onsets, key with the top three candidates,
+  stereo width and correlation overall and per band, and, given the tempo,
+  swing and timing and chords per bar. It warns about clipping, silence, DC
+  offset and phase problems.
+- `compare_audio`: what changed between two files. Per-band deltas raw and
+  gain-matched; LUFS, crest and stereo-width deltas; key and tempo
+  differences; flags for clipping (new, or in both), silence, mono collapse
+  and phase; a ranked summary in plain language.
+- `get_spectrogram`: an image of a file's spectrum over time
+- `get_clip_file_path`: where a recorded or resampled clip's audio is on disk
+
+### Events
+
+- `get_changes`: what changed in Live since the last call, from Live's own
+  listeners, or with `wait_seconds` the next change (playback stopping, a
+  clip starting)
 
 ## Installation
 
@@ -54,7 +233,7 @@ collects telemetry. Run the server from a checkout.
 ```bash
 git clone https://github.com/davoclavo/ableton-mcp
 cd ableton-mcp
-uv sync
+uv sync --extra audio
 ```
 
 ### Installing the Ableton Remote Script
@@ -130,84 +309,59 @@ checkout's. If so, run `just install-remote` and restart Live. It also flags
 `server.stale` when the server process is older than the source on disk; if so,
 restart the MCP client.
 
-### Auditing the Live API after a Live update
+## Using it
 
-`just api-audit` asks the running Live which classes, properties, methods
-and listeners its Python API has. It saves them to `docs/live-api/` and
-writes a coverage report, `coverage-<version>.md`. The report compares the
-API with what the Remote Script uses, the installed stubs, Ableton's bundled
-control-surface scripts, the Cycling '74 docs and AbletonOSC, and can list
-what changed since an earlier snapshot (`just api-audit --previous
-docs/live-api/live-<old>.json`). `just api-probe` tries the candidates in
-`docs/live-api/probes.json` in the running Live. It changes the open set
-while it runs, so open an empty one first.
+With the Remote Script loaded in Live and the server configured in your
+client, ask for what you want. Some examples:
 
-## Usage
+- "Make a four-bar drum loop at 92 BPM with a Drum Rack, then listen to it and
+  tell me whether the kick and bass fight."
+- "Build an arrangement from these scenes: intro, verse, chorus, breakdown,
+  outro, with locators at each section."
+- "Lower the probability of every other hi-hat to 60% and add a little
+  velocity deviation."
+- "Give scene 3 a 7/8 time signature."
+- "Put a Reverb in a new chain of the Audio Effect Rack on track 2."
+- "Capture the master for eight bars, then capture again after you cut 200 Hz
+  on the pad, and compare the two."
+- "Set the hi-hat pads to choke each other."
+- "Which grooves are in the pool? Apply the swing groove to the bass clip."
 
-### Starting the Connection
+## How it works
 
-1. Ensure the Ableton Remote Script is loaded in Ableton Live
-2. Make sure the MCP server is configured in Claude Desktop or Cursor
-3. The connection should be established automatically when you interact with Claude
+There are two processes:
 
-### Using with Claude
+1. **Ableton Remote Script** (`AbletonMCP_Remote_Script/`): a control surface
+   that Live loads. It opens a socket server and runs each command on Live's
+   main thread. It is a package (`__init__.py` plus one module per area of
+   Live, such as `_tracks.py` or `_clips.py`, built on the shared `_base.py`),
+   and can import only its own modules, the standard library and Live's.
+2. **MCP server** (`MCP_Server/`): implements the Model Context Protocol and
+   talks to the Remote Script over the socket.
 
-Once the config file has been set on Claude, and the remote script is running in Ableton, you will see a hammer icon with tools for the Ableton MCP.
+   | Module | Role |
+   |---|---|
+   | `server.py` | Entry point; imports `tools` to register them, then runs |
+   | `app.py` | The MCPServer instance (MCP SDK 2), its lifespan, and the `tool()` wrapper (errors, annotations, enum labels) |
+   | `connection.py` | Socket lifecycle, per-command timeouts, `send` |
+   | `commands.py` | `CommandName`: the command vocabulary, and which commands modify state |
+   | `live_enums.py` | Musical names for Live's integer enums (grids, warp modes, …), both ways |
+   | `schemas.py` | Typed shapes for the wire protocol and result payloads |
+   | `tools/` | The 175 tools, split by area of Live (clips, tracks, devices, …) |
+   | `audio/` | Capture (`sources.py`) and measurement (`analysis.py`) |
 
-## Capabilities
+Because the two processes can't share code, the command vocabulary is a
+hand-maintained contract on both sides; `tests/test_command_parity.py` asserts
+they agree in both directions, and `tests/test_live_enums.py` checks every enum
+value against the Live stubs.
 
-Over 160 tools spanning:
+### Communication protocol
 
-- **Session & tracks**: get session/track info; create MIDI/audio/return tracks; delete and duplicate tracks; rename, recolor, route I/O, set monitoring, and fold groups
-- **Mixer**: track volume, pan, sends, mute, solo, arm; master volume/pan; return volume/pan
-- **Device control (knobs)**: list a device's parameters and set any by index or name; insert built-in devices by name (no browser), duplicate, move between tracks and rack chains, delete
-- **Racks & drum racks**: list/mute/solo/rename/recolor and mix chains; add chains to a rack; set a Drum Rack chain's receive note, play note and choke group; mute/solo drum pads; randomize macros; store/recall macro variations
-- **Clips**: create/delete/duplicate clips; add (basic and probabilistic), read, and clear MIDI notes; loop, quantize, crop, transpose, warp, color, gain, launch settings; write, read and clear clip automation envelopes; full clip info (scale, warp mode, launch settings); add/remove warp markers
-- **Arrangement**: build full arrangements; create clips directly on the timeline; move the playhead; duplicate Session clips to the timeline; take lanes for comping (list, create, add clips)
-- **Scenes**: list, create, delete, rename, retempo, and fire scenes; give a scene its own time signature; capture the playing clips into a new scene
-- **Transport / recording**: play from the playhead or start marker, back to arrangement (un-latch tracks after a Session launch), stop, stop-all-clips, undo/redo, metronome, loop, capture MIDI, tempo, time signature, cue points, groove/swing, the groove pool (read and change grooves, apply one to a clip), global scale/key; session record, overdub, punch, and quantization
-- **Selection / navigation**: select tracks/scenes/clips/devices, show/hide views, follow the playhead; read the current selection
-- **Sampler (Simpler)**: load any audio file from disk (Live 12.4+), inspect, set playback mode and sample start/end range, warp, slice a sample (transient/beat/region/manual), add/remove/clear slices, set sample gain
-- **Note editing**: read notes with their ids and per-note probability, velocity deviation and release velocity; edit notes in place by id (`modify_notes`, which keeps everything you don't change); add (basic and probabilistic), remove all or by pitch/time range (reporting how many), and transpose a subset
-- **Observability**: per-track/master meters, CPU load, transport state, `get_changes` (what changed in Live, from its own listeners; can wait for a change instead of polling), `get_capabilities` (version handshake, Live version and edition), and a server-side `analyze_audio` (peak/RMS/dBFS/silence of a WAV)
-- **Stored data**: keep JSON (analysis, section maps) inside the Live Set with `store_data` / `get_stored_data`
-- **Plug-ins**: list a VST/AU plug-in's own presets, select one, open or close its window
-- **Browser**: search by name (`search_browser`) or list a path with a size limit; load instruments/effects/drum kits/sounds; load a sample into an existing device (hotswap); preview items
-
-## Example Commands
-
-Here are some examples of what you can ask Claude to do:
-
-- "Create an 80s synthwave track" [Demo](https://youtu.be/VH9g66e42XA)
-- "Create a Metro Boomin style hip-hop beat"
-- "Create a full arrangement with an intro, buildup, drop, breakdown, and outro"
-- "Create a new MIDI track with a synth bass instrument"
-- "Add reverb to my drums"
-- "Create a 4-bar MIDI clip with a simple melody"
-- "Get information about the current Ableton session"
-- "Load a 808 drum rack into the selected track"
-- "Add a jazz chord progression to the clip in track 1"
-- "Set the tempo to 120 BPM"
-- "Play the clip in track 2"
-
-
-## Troubleshooting
-
-- **Connection issues**: Make sure the Ableton Remote Script is loaded, and the MCP server is configured on Claude
-- **Timeout errors**: Try simplifying your requests or breaking them into smaller steps
-- **Have you tried turning it off and on again?**: If you're still having connection errors, try restarting both Claude and Ableton Live
-
-## Technical Details
-
-### Communication Protocol
-
-The system uses a simple JSON-based protocol over TCP sockets:
-
-- Commands are sent as JSON objects with a `type` and optional `params`
-- Responses are JSON objects with a `status` and `result` or `message`
+- Commands are JSON objects with a `type` and optional `params`, sent over TCP.
+- Responses are JSON objects with a `status` and a `result` or `message`.
 - Every command runs on Live's main thread, except `get_events`: it reads the
   Remote Script's listener journal on the socket thread and may wait up to 30 s
-  for a change, so the server sends it on a second connection of its own
+  for a change, so the server sends it on a second connection of its own.
 
 ### Tool results
 
@@ -238,16 +392,63 @@ MCP can also push notifications (`notifications/resources/updated` on the
 only tells a client to re-read a resource; whether the model ever sees it is
 up to the client. A tool works in every client, so events are exposed as one.
 
-### Limitations & Security Considerations
+## Development
 
-- Creating complex musical arrangements might need to be broken down into smaller steps
-- The tool is designed to work with Ableton's default devices and browser items
-- Always save your work before extensive experimentation
+```bash
+just check        # format check, ruff, pyright strict, tests
+just fix          # ruff fixes and formatting
+just live-check   # end-to-end check against a running Live (open an empty set)
+```
 
-## Contributing
+- `just live-check` creates scratch tracks in the open set, exercises the
+  tools against the real Live (devices, racks, notes, envelopes, warp
+  markers, take lanes, scenes, locators, transport, meters, events), checks
+  what Live reports back, and removes what it made.
+- The Live stubs in `typings/Live` are a vendored copy of
+  [ableton-live-stubs](https://pypi.org/project/ableton-live-stubs/) (MIT),
+  extended to Live 12.4.16 and corrected where the real API differs; see
+  `typings/Live/README.md`.
 
-Contributions are welcome! Please feel free to submit a Pull Request.
+### Auditing the Live API after a Live update
 
-## Disclaimer
+`just api-audit` asks the running Live which classes, properties, methods
+and listeners its Python API has. It saves them to `docs/live-api/` and
+writes a coverage report, `coverage-<version>.md`. The report compares the
+API with what the Remote Script uses, the installed stubs, Ableton's bundled
+control-surface scripts, the Cycling '74 docs and AbletonOSC, and can list
+what changed since an earlier snapshot (`just api-audit --previous
+docs/live-api/live-<old>.json`). `just api-probe` tries the candidates in
+`docs/live-api/probes.json` in the running Live. It changes the open set
+while it runs, so open an empty one first.
 
-This is a third-party integration and not made by Ableton.
+## Limitations
+
+- Saving the set is not exposed: Live's API has no plain save, so save your
+  work yourself, and before any long session.
+- Live 12 Intro lacks some devices (EQ Eight, Glue Compressor, Operator,
+  Sampler and others). `insert_device` says so rather than failing silently.
+- The Remote Script listens on localhost only by default. Anyone who can reach
+  its port can drive Live.
+- Plug-in presets cover only what a plug-in exposes to Live; many plug-ins
+  manage presets in their own window instead.
+
+## Troubleshooting
+
+- **No connection.** Check that AbletonMCP is selected as a Control Surface in
+  Live's settings, then call `get_capabilities`.
+- **New tools missing, or errors about unknown commands.** One half is stale.
+  `get_capabilities` says which: reinstall the Remote Script and restart Live,
+  or restart the MCP client.
+- **The client times out on macOS.** See the launcher note under
+  [Cursor](#cursor).
+
+## Credits and license
+
+Forked from [ahujasid/ableton-mcp](https://github.com/ahujasid/ableton-mcp) by
+Siddharth Ahuja (MIT), and since substantially rewritten and extended. Thanks
+to Siddharth and to the upstream contributors, among them Jeremy John, Ron
+Balter, OttoRotter03, Henry Mao, Parker Rex, mateogon, lukegimza and Kalam
+Ali.
+
+MIT License. See [LICENSE](LICENSE). This is a third-party integration and
+is not made by Ableton.

@@ -5,7 +5,11 @@ description = "Ableton Live integration through the Model Context Protocol"
 readme = "README.md"
 requires-python = ">=3.12"
 authors = [
-    {name = "Siddharth Ahuja", email = "ahujasid@gmail.com"}
+    {name = "Siddharth Ahuja", email = "ahujasid@gmail.com"},
+    {name = "David Gomez Urquiza", email = "david.gurquiza@gmail.com"},
+]
+maintainers = [
+    {name = "David Gomez Urquiza", email = "david.gurquiza@gmail.com"},
 ]
 license = {text = "MIT"}
 classifiers = [
