@@ -522,7 +522,8 @@ class ClipsMixin(SurfaceBase):
         uses the parameter's own scale, the one set_clip_envelope writes.
         Two events at the same time are a jump: the first is the value just
         before it, the second the value from it on. A jump at time 0 reports
-        only the value from it on.
+        only the value from it on, and the one Live adds at the clip end
+        (back to the parameter's previous value) is left out.
         """
         clip = self._get_clip(track_index, clip_index)
         device = self._get_device(track_index, device_index)
@@ -549,6 +550,10 @@ class ClipsMixin(SurfaceBase):
             t = event.time
             # value_at_time at a jump returns the value before it, so read
             # the second event of a jump just after it.
+            if i > 0 and raw[i - 1].time == t and t >= clip.length:
+                # Live closes the envelope with the parameter's previous value
+                # at the clip end; nothing plays from there, so skip it.
+                continue
             if i + 1 < len(raw) and raw[i + 1].time == t:
                 if t <= 0.0:
                     # Live keeps the parameter's previous value as an event

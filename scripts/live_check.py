@@ -494,17 +494,14 @@ def run_production_checks(n: int) -> None:
     time.sleep(1.0)
     check("capture_scene", lambda: send(C.CAPTURE_SCENE))
 
-    # ── Meters: do they move while a clip plays? ─────────────────────────────
+    # ── Meters: output_now moves; output_level is Live's ~1 s peak hold ─────
+    time.sleep(2.0)  # past the clip's quantized launch
     samples: list[Any] = []
-    for _ in range(6):
+    for _ in range(8):
         meters = send(C.GET_METERS)
-        samples.append((meters["master"]["output_level"], meters["tracks"][n]["output_level"]))
-        time.sleep(0.25)
-    expect(
-        "meters change between reads while playing",
-        len({s for s in samples}) > 1,
-        samples,
-    )
+        samples.append(meters["tracks"][n]["output_now"])
+        time.sleep(0.1)
+    expect("output_now changes between reads while playing", len(set(samples)) > 1, samples)
     send(C.STOP_ALL_CLIPS, {})
     send(C.STOP_PLAYBACK, {})
     send(C.BACK_TO_ARRANGEMENT)

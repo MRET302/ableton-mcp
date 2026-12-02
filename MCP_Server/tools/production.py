@@ -228,8 +228,9 @@ def set_groove(
     quantization_amount: float | None = None,
 ) -> dict[str, Any]:
     """
-    Change a groove in the groove pool. Give amounts in the units
-    get_grooves reports; the reply has the values Live kept.
+    Change a groove in the groove pool. Amounts are percentages, as Live
+    shows them: timing, random and quantization 0 to 100, velocity -100 to
+    100. The reply has the values Live kept.
 
     Parameters:
     - groove_index: The groove (see get_grooves)

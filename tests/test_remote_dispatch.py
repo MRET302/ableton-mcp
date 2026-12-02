@@ -1149,6 +1149,17 @@ def test_get_meters_defaults(surface):
     assert "master" in resp["result"]
 
 
+def test_get_meters_reports_the_level_now_beside_the_peak_hold(surface):
+    track = surface._song.tracks[0]
+    track.output_meter_left = 0.4
+    track.output_meter_right = 0.6
+    track.output_meter_level = 0.9  # Live's ~1 s peak hold
+    resp = surface._process_command({"type": "get_meters", "params": {}})
+    meter = resp["result"]["tracks"][0]
+    assert meter["output_now"] == 0.6
+    assert meter["output_level"] == 0.9
+
+
 def test_search_browser(surface):
     resp = surface._process_command(
         {"type": "search_browser", "params": {"query": "bass", "category": "instruments"}}

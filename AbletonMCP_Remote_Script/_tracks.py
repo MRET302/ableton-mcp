@@ -279,12 +279,22 @@ class TracksMixin(SurfaceBase):
     # ── Capability discovery / observability implementations ──────────────────
 
     def _get_meters(self) -> dict[str, Any]:
-        """Per-track and master output/input meter levels (peak, 0.0-1.0)."""
+        """Per-track and master meter levels, 0.0-1.0.
+
+        Live's ``output_meter_level`` is a peak hold: it keeps the loudest
+        recent value for about a second, then decays (probed in 12.4.16:
+        identical across reads while playing, still 0.77 for ~1 s after
+        stopping). ``output_meter_left``/``right`` are instantaneous, so
+        ``output_now`` is their maximum.
+        """
 
         def track_meter(track: Track) -> dict[str, Any]:
+            left = self._safe_song_property_of(track, "output_meter_left", 0.0)
+            right = self._safe_song_property_of(track, "output_meter_right", 0.0)
             return {
-                "output_left": self._safe_song_property_of(track, "output_meter_left", 0.0),
-                "output_right": self._safe_song_property_of(track, "output_meter_right", 0.0),
+                "output_now": max(left, right),
+                "output_left": left,
+                "output_right": right,
                 "output_level": self._safe_song_property_of(track, "output_meter_level", 0.0),
                 "input_level": self._safe_song_property_of(track, "input_meter_level", 0.0),
             }

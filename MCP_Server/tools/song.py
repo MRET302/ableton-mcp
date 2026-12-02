@@ -286,8 +286,16 @@ def get_capabilities(ctx: Context) -> dict[str, Any]:
 @tool()
 def get_meters(ctx: Context) -> dict[str, Any]:
     """
-    Get per-track and master output/input meter levels (peak, 0.0-1.0). A cheap
-    loudness/balance/clip check while audio is playing (no render needed).
+    Get per-track and master meter levels, 0.0-1.0. A cheap loudness,
+    balance and clipping check while audio plays (no render needed).
+
+    - output_now: the level right now (max of left and right)
+    - output_left / output_right: instantaneous, per side
+    - output_level: Live's peak hold. It keeps the loudest recent value for
+      about a second, so repeated reads can be identical while playing, and
+      it stays up for ~1 s after the audio stops. Use output_now for "is it
+      sounding now", output_level for "did it peak recently".
+    - input_level: the track's input meter
     """
     result = send(CommandName.GET_METERS)
     return result

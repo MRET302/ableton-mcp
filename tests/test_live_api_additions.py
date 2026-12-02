@@ -275,13 +275,13 @@ class _StepEnvelope:
     """Live's envelope after set_clip_envelope 0.2 at 0, 0.8 at 2: events_in_range
     has a step at each point and value_at_time at a jump returns the earlier value."""
 
-    steps = ((0.0, 0.26), (0.0, 0.2), (2.0, 0.2), (2.0, 0.8))
+    steps = ((0.0, 0.26), (0.0, 0.2), (2.0, 0.2), (2.0, 0.8), (4.0, 0.8), (4.0, 0.26))
 
     def events_in_range(self, start, end):
         return [_Event(t, v * 0.4) for t, v in self.steps]  # another unit
 
     def value_at_time(self, t):
-        if t <= 0.0:
+        if t <= 0.0 or t > 4.0:
             return 0.26
         return 0.2 if t <= 2.0 else 0.8
 
@@ -318,11 +318,13 @@ def test_clip_envelope_reads_both_sides_of_a_jump(surface, monkeypatch):  # noqa
         parameter_index=0,
     )
 
-    # The jump at 0 has no "before" inside the clip, so only its new value shows.
+    # The jump at 0 has no "before" inside the clip, so only its new value
+    # shows; the jump Live adds at the clip end is left out.
     assert [(e["time"], e["value"]) for e in result["events"]] == [
         (0.0, 0.2),
         (2.0, 0.2),
         (2.0, 0.8),
+        (4.0, 0.8),
     ]
 
 
