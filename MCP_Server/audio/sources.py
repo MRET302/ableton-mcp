@@ -265,7 +265,8 @@ class ResamplingSource:
             return  # Don't block a capture on a failed pre-flight check.
         for slot in info.get("clip_slots", []):
             if slot.get("index") == clip_index and slot.get("has_clip"):
-                name = (slot.get("clip") or {}).get("name", "?")
+                clip: dict[str, Any] = slot.get("clip") or {}
+                name = clip.get("name", "?")
                 raise RuntimeError(
                     f"Clip slot {clip_index} on track {track_index} already holds "
                     f"'{name}'. Resampling records into an EMPTY slot — pick another, "
@@ -276,7 +277,7 @@ class ResamplingSource:
             meters = self.send(CommandName.GET_METERS)
         except Exception:
             return
-        master = meters.get("master") or {}
+        master: dict[str, Any] = meters.get("master") or {}
         level = master.get("output_level")
         if isinstance(level, (int, float)) and level <= 0.0:
             raise RuntimeError(

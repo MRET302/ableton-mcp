@@ -389,8 +389,8 @@ class Member:
 @dataclass
 class Audit:
     version: str
-    members: list[Member] = field(default_factory=list)
-    enums: dict[str, dict[str, int]] = field(default_factory=dict)
+    members: list[Member] = field(default_factory=list[Member])
+    enums: dict[str, dict[str, int]] = field(default_factory=dict[str, dict[str, int]])
 
 
 def load_json(path: pathlib.Path) -> Json:
@@ -544,7 +544,7 @@ def compare_reference(snapshot: Json, ref: Json) -> tuple[list[str], list[str]]:
         listed: set[str] = set()
         for key in ("properties", "functions", "children"):
             for item in cast("list[Any]", ref_cls.get(key, [])):
-                name = item.get("name") if isinstance(item, dict) else item
+                name = cast("Json", item).get("name") if isinstance(item, dict) else item
                 if isinstance(name, str) and name.isidentifier():
                     listed.add(name)
         missing_at_runtime += [f"`{qualname}.{n}`" for n in sorted(listed - runtime)]

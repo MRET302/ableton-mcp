@@ -35,7 +35,11 @@ from __future__ import annotations
 import array
 import math
 import wave
-from typing import Any
+from collections.abc import Callable
+from typing import IO, TYPE_CHECKING, Any, Protocol, cast
+
+if TYPE_CHECKING:
+    from .dsp import FloatArray
 
 
 def _importable(*modules: str) -> bool:
@@ -204,7 +208,7 @@ def analyze_basic(
 
 
 def _basic_from_frames(
-    x: Any, sr: int, path: str, *, offset_seconds: float, bit_depth: int | None
+    x: FloatArray, sr: int, path: str, *, offset_seconds: float, bit_depth: int | None
 ) -> dict[str, Any]:
     """The :func:`analyze_basic` fields, computed from decoded ``(n, channels)`` samples.
 
@@ -338,7 +342,9 @@ def _loudness(x: Any, sr: int) -> dict[str, Any]:
     }
 
 
-def _validate_bpm(bpm: float | None, beat_offset_seconds: float) -> None:
+def _validate_bpm(bpm: object, beat_offset_seconds: object) -> None:
+    # ``object``, not ``float``: the values arrive from JSON tool arguments, so
+    # this is the runtime guard against bools, strings and NaN.
     if bpm is not None and (
         isinstance(bpm, bool)
         or not isinstance(bpm, (int, float))
@@ -357,7 +363,7 @@ def analyze_rich(
     offset_seconds: float = 0.0,
     bpm: float | None = None,
     beat_offset_seconds: float = 0.0,
-    frames: tuple[Any, int] | None = None,
+    frames: tuple[FloatArray, int] | None = None,
 ) -> dict[str, Any]:
     """Spectral, rhythmic, tonal, loudness and stereo features via numpy/scipy/librosa.
 
@@ -489,7 +495,8 @@ def build_warnings(result: dict[str, Any]) -> list[str]:
     crest = result.get("crest_factor_db")
     if isinstance(crest, (int, float)) and not result.get("silent") and crest < 6.0:
         out.append(f"Heavily limited, little transient punch (crest factor {crest:.1f} dB).")
-    low = (result.get("stereo_bands") or {}).get("low") or {}
+    stereo_bands: dict[str, Any] = result.get("stereo_bands") or {}
+    low: dict[str, Any] = stereo_bands.get("low") or {}
     low_corr = low.get("correlation")
     if isinstance(low_corr, (int, float)) and low_corr < 0.5:
         out.append(
@@ -663,11 +670,15 @@ def compare_analyses(
     # ── Spectral balance (the headline for mix work) ─────────────────────────
     bands_a, bands_b = a.get("bands"), b.get("bands")
     if isinstance(bands_a, dict) and isinstance(bands_b, dict):
+        bands_a = cast(dict[str, Any], bands_a)
+        bands_b = cast(dict[str, Any], bands_b)
         bands: dict[str, Any] = {}
         for name in _BAND_LABELS:
             ba, bb = bands_a.get(name), bands_b.get(name)
             if not isinstance(ba, dict) or not isinstance(bb, dict):
                 continue
+            ba = cast(dict[str, Any], ba)
+            bb = cast(dict[str, Any], bb)
             delta = float(bb.get("dbfs", -120.0)) - float(ba.get("dbfs", -120.0))
             bands[name] = {
                 "a_dbfs": ba.get("dbfs"),
@@ -701,6 +712,8 @@ def compare_analyses(
     # Per-band width (side-vs-mid energy, dB) from the ported stereo analysis.
     sb_a, sb_b = a.get("stereo_bands"), b.get("stereo_bands")
     if isinstance(sb_a, dict) and isinstance(sb_b, dict):
+        sb_a = cast(dict[str, Any], sb_a)
+        sb_b = cast(dict[str, Any], sb_b)
         for band in ("low", "mid", "high"):
             cmped = _cmp(sb_a.get(band) or {}, sb_b.get(band) or {}, "width_db")
             if cmped is not None:
@@ -866,6 +879,34 @@ def compare(
     return result
 
 
+class _SpectrogramLibrosa(Protocol):
+    """The librosa calls :func:`spectrogram_png` makes, typed.
+
+    librosa's own annotations leave parts of these signatures Unknown
+    (lazy-loaded aliases, an untyped ``ref`` callable), which strict pyright
+    rejects at every use.
+    """
+
+    def load(
+        self, path: str, *, sr: float | None, mono: bool, duration: float | None
+    ) -> tuple[FloatArray, float]: ...
+
+    def power_to_db(self, S: FloatArray, *, ref: Callable[..., Any]) -> FloatArray: ...
+
+    def amplitude_to_db(self, S: FloatArray, *, ref: Callable[..., Any]) -> FloatArray: ...
+
+
+class _PngFigure(Protocol):
+    """The matplotlib ``Figure`` methods :func:`spectrogram_png` uses, typed.
+
+    matplotlib types their ``**kwargs`` and path parameters as partly Unknown.
+    """
+
+    def colorbar(self, mappable: object, *, ax: object, format: str) -> object: ...
+
+    def savefig(self, fname: IO[bytes], *, format: str, dpi: int) -> None: ...
+
+
 def spectrogram_png(path: str, *, mel: bool = True, max_seconds: float = 30.0) -> bytes:
     """Render a (mel) spectrogram of ``path`` to PNG bytes for the model to view.
 
@@ -888,21 +929,23 @@ def spectrogram_png(path: str, *, mel: bool = True, max_seconds: float = 30.0) -
             "Install with: uv sync --extra audio"
         ) from e
 
-    y, sr = librosa.load(path, sr=None, mono=True, duration=max_seconds)
+    lr = cast(_SpectrogramLibrosa, librosa)
+    y, sr = lr.load(path, sr=None, mono=True, duration=max_seconds)
     fig, ax = plt.subplots(figsize=(10, 4))
+    png_fig = cast(_PngFigure, fig)
     if mel:
         s = librosa.feature.melspectrogram(y=y, sr=sr, n_mels=128)
-        s_db = librosa.power_to_db(s, ref=np.max)
+        s_db = lr.power_to_db(s, ref=np.max)
         librosa.display.specshow(s_db, sr=sr, x_axis="time", y_axis="mel", ax=ax)
         ax.set(title="Mel spectrogram (dB)")
     else:
-        s_db = librosa.amplitude_to_db(np.abs(librosa.stft(y)), ref=np.max)
+        s_db = lr.amplitude_to_db(np.abs(librosa.stft(y)), ref=np.max)
         librosa.display.specshow(s_db, sr=sr, x_axis="time", y_axis="log", ax=ax)
         ax.set(title="Spectrogram (dB)")
-    fig.colorbar(ax.collections[0], ax=ax, format="%+2.0f dB")
+    png_fig.colorbar(ax.collections[0], ax=ax, format="%+2.0f dB")
     fig.tight_layout()
 
     buf = io.BytesIO()
-    fig.savefig(buf, format="png", dpi=90)
+    png_fig.savefig(buf, format="png", dpi=90)
     plt.close(fig)
     return buf.getvalue()

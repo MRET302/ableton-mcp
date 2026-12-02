@@ -113,30 +113,9 @@ exclude = ["tests", "**/__pycache__", ".venv"]
 stubPath = "typings"
 pythonVersion = "3.12"
 # Live runs the Remote Script on its own Python 3.11 (see [tool.ruff]).
-# Held to full strict mode: the typed core and the modules ported from upstream,
-# so a later port can't quietly bring untyped code in. Add a module once it is
-# clean; the gate fails on any strict error in these.
-strict = [
-    "MCP_Server/__init__.py",
-    "MCP_Server/addressing.py",
-    "MCP_Server/app.py",
-    "MCP_Server/events.py",
-    "MCP_Server/server.py",
-    "MCP_Server/tools",
-    "scripts/live_check.py",
-    "MCP_Server/commands.py",
-    "MCP_Server/connection.py",
-    "MCP_Server/live_enums.py",
-    "MCP_Server/provenance.py",
-    "MCP_Server/schemas.py",
-    "MCP_Server/audio/dsp.py",
-    "MCP_Server/audio/groove.py",
-    "MCP_Server/audio/loading.py",
-    "MCP_Server/audio/loudness.py",
-    "MCP_Server/audio/spectrum.py",
-    "MCP_Server/audio/stereo.py",
-    "MCP_Server/audio/tonal.py",
-]
+# The server and the scripts are held to full strict mode, so a later port
+# can't quietly bring untyped code in.
+strict = ["MCP_Server", "scripts"]
 executionEnvironments = [
     { root = "AbletonMCP_Remote_Script", pythonVersion = "3.11" },
     { root = "." },
