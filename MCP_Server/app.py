@@ -1,4 +1,4 @@
-"""The FastMCP application instance.
+"""The MCPServer application instance.
 
 Its own module so every tool module can import ``mcp`` to register against
 without importing ``server`` (which imports them). The lifespan lives here
@@ -9,7 +9,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
 from .connection import (
     get_ableton_connection,
@@ -20,7 +20,7 @@ from .connection import (
 
 
 @asynccontextmanager
-async def server_lifespan(server: FastMCP) -> AsyncIterator[dict[str, Any]]:
+async def server_lifespan(server: MCPServer) -> AsyncIterator[dict[str, Any]]:
     """Manage server startup and shutdown lifecycle"""
     try:
         logger.info("AbletonMCP server starting up")
@@ -39,4 +39,4 @@ async def server_lifespan(server: FastMCP) -> AsyncIterator[dict[str, Any]]:
         logger.info("AbletonMCP server shut down")
 
 
-mcp = FastMCP("AbletonMCP", lifespan=server_lifespan)
+mcp = MCPServer("AbletonMCP", lifespan=server_lifespan)

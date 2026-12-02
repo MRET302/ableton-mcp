@@ -103,7 +103,7 @@ def test_same_musical_value_differs_between_quantization_enums():
 
 
 def test_members_are_strings_carrying_their_label():
-    """Tools annotate with these; FastMCP schemas and equality use the label."""
+    """Tools annotate with these; MCP tool schemas and equality use the label."""
     assert live_enums.WarpMode.BEATS == "beats"
     assert str(live_enums.GridQuantization.SIXTEENTH) == "1/16"
     assert live_enums.MonitoringState("auto") is live_enums.MonitoringState.AUTO

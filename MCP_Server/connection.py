@@ -2,7 +2,7 @@
 
 Everything that talks to the Remote Script goes through here. Kept separate from
 the tool modules so they can import ``send`` without importing each other, and
-separate from ``app`` so the FastMCP instance can be built on top of it without
+separate from ``app`` so the MCPServer instance can be built on top of it without
 a cycle.
 """
 
@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import socket
+import threading
 import time
 from dataclasses import dataclass
 from typing import Any, cast
@@ -259,6 +260,12 @@ class AbletonConnection:
 
 _ableton_connection: AbletonConnection | None = None
 
+# One request at a time on the shared socket. MCP SDK 2 runs each sync tool on
+# a worker thread, so two tool calls can overlap; without this they would
+# interleave their sends and read each other's responses. Reentrant because
+# the startup handshake sends from inside a connection check.
+_socket_lock = threading.RLock()
+
 
 def get_ableton_connection() -> AbletonConnection:
     """Get or create a persistent Ableton connection"""
@@ -327,7 +334,8 @@ def send(command_type: CommandName, params: dict[str, Any] | None = None) -> dic
     Thin wrapper so tools don't each repeat the get-connection/send-command
     dance. Raises on connection loss or an error status from the Remote Script.
     """
-    return get_ableton_connection().send_command(command_type, params)
+    with _socket_lock:
+        return get_ableton_connection().send_command(command_type, params)
 
 
 def log_capability_handshake() -> None:
@@ -376,10 +384,11 @@ def reset_connection() -> None:
     connection has exactly one owner.
     """
     global _ableton_connection
-    if _ableton_connection:
-        logger.info("Disconnecting from Ableton on shutdown")
-        _ableton_connection.disconnect()
-        _ableton_connection = None
+    with _socket_lock:
+        if _ableton_connection:
+            logger.info("Disconnecting from Ableton on shutdown")
+            _ableton_connection.disconnect()
+            _ableton_connection = None
 
 
 def confirm_toggle(

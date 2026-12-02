@@ -3,7 +3,7 @@
 The pieces live in focused modules; this one wires them together and runs:
 
 - :mod:`.connection` — the socket link to Live's Remote Script
-- :mod:`.app` — the FastMCP instance
+- :mod:`.app` — the MCPServer instance
 - :mod:`.tools` — the tool implementations, split by area of Live
 - :mod:`.commands`, :mod:`.live_enums`, :mod:`.schemas` — the typed protocol
 - :mod:`.audio` — capture and measurement
@@ -16,7 +16,7 @@ package) that predate the split.
 """
 
 # Importing `tools` is load-bearing, not decorative: @mcp.tool() runs at import
-# time, so this is what registers all 142 tools on the FastMCP instance.
+# time, so this is what registers all 142 tools on the MCPServer instance.
 from . import (
     audio,
     tools,  # noqa: F401  # pyright: ignore[reportUnusedImport]

@@ -3,7 +3,7 @@
 import json
 import os
 
-from mcp.server.fastmcp import Context, Image
+from mcp.server.mcpserver import Context, Image
 
 from .. import audio
 from ..app import mcp

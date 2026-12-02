@@ -2,7 +2,7 @@
 
 import json
 
-from mcp.server.fastmcp import Context
+from mcp.server.mcpserver import Context
 
 from ..app import mcp
 from ..commands import CommandName

@@ -28,7 +28,7 @@ The system consists of two processes:
    | Module | Role |
    |---|---|
    | `server.py` | Entry point; imports `tools` to register them, then runs |
-   | `app.py` | The FastMCP instance and its lifespan |
+   | `app.py` | The MCPServer instance (MCP SDK 2) and its lifespan |
    | `connection.py` | Socket lifecycle, per-command timeouts, `_send` |
    | `commands.py` | `CommandName` — the command vocabulary, and which commands modify state |
    | `live_enums.py` | Musical names for Live's integer enums (grids, warp modes, …) |
