@@ -363,8 +363,10 @@ def main() -> None:
         ("Outro", 80, [(d, 1, 2), (b, 0, 1), (pl, 0, 1), (p, 0, 2)]),
     ]
     placed = 0
+    existing = {(c["name"], c["time"]) for c in send(C.GET_CUE_POINTS).get("cue_points", [])}
     for section, bar, parts in layout:
-        send(C.CREATE_LOCATOR, {"time": bar * BAR, "name": section})
+        if (section, bar * BAR) not in existing:  # rerunning doesn't double them
+            send(C.CREATE_LOCATOR, {"time": bar * BAR, "name": section})
         for track, slot, repeats in parts:
             length = 16 if (track, slot) in ((p, 1), (k, 1)) else 8
             for r in range(repeats):
