@@ -139,3 +139,11 @@ uninstall-remote dir="":
 # Build a full track in the running Live (starts a new set; --here builds into the open one)
 demo *args:
     uv run python scripts/demo_song.py {{ args }}
+
+# Build "Satellite Disco", a French-house track, in the running Live
+song:
+    uv run python scripts/song_satellite.py
+
+# What Teardown instances in Live are measuring (optionally one Tag)
+teardown *args:
+    uv run python scripts/teardown_read.py {{ args }}
