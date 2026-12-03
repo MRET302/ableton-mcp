@@ -135,3 +135,7 @@ uninstall-remote dir="":
     else
         echo "Nothing to remove at: $target"
     fi
+
+# Build a full track in the running Live (starts a new set; --here builds into the open one)
+demo *args:
+    uv run python scripts/demo_song.py {{ args }}
