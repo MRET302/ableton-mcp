@@ -61,7 +61,7 @@ PUMPED = ("Bass", "Chops", "Brass", "Vox")
 
 # Sung vocals rendered by CHIMERA (scripts/satellite_vocals.py): audio tracks
 VOCALS = {"Vox Robot": 0x30D158, "Vox Human": 0x8E8E93}
-VOCAL_VOLUMES = {"Vox Robot": 0.62, "Vox Human": 0.42}
+VOCAL_VOLUMES = {"Vox Robot": 0.6, "Vox Human": 0.54}
 VOCAL_SENDS = {"Vox Robot": (0.18, 0.22), "Vox Human": (0.25, 0.10)}
 
 # (bass root, chord voicing) per bar
@@ -435,15 +435,15 @@ def main() -> None:
     except AbletonError as e:
         print(f"  Teardown didn't load: {e}")
 
-    # The robot voice: chorus, a little phaser, presence, warmth
-    for dev in ("Chorus-Ensemble", "Phaser-Flanger", "EQ Three", "Saturator"):
-        send(C.INSERT_DEVICE, {"track_index": vr, "device_name": dev})
-    names = device_names(vr)
-    set_display(vr, names.index("Phaser-Flanger"), {"Dry/Wet": "28 %"})
-    set_display(vr, names.index("EQ Three"), {"GainHi": "3.0 dB", "GainLo": "-6.0 dB"})
-    set_display(vr, names.index("Saturator"), {"Drive": "4.0 dB"})
-    send(C.INSERT_DEVICE, {"track_index": vh, "device_name": "Chorus-Ensemble"})
-    print("  vox robot: Chorus-Ensemble, Phaser-Flanger 28%, EQ Three, Saturator")
+    # The voices: a light chorus and presence. No phaser or saturation: they
+    # smeared the consonants and the words got lost.
+    for track in (vr, vh):
+        for dev in ("Chorus-Ensemble", "EQ Three"):
+            send(C.INSERT_DEVICE, {"track_index": track, "device_name": dev})
+        names = device_names(track)
+        set_display(track, names.index("Chorus-Ensemble"), {"Dry/Wet": "25 %"})
+        set_display(track, names.index("EQ Three"), {"GainHi": "3.0 dB", "GainLo": "-6.0 dB"})
+    print("  vocals: Chorus-Ensemble 25%, EQ Three (presence up, lows down)")
 
     returns = send(C.GET_RETURN_TRACKS)["return_tracks"]
     volumes = {**VOLUMES, **VOCAL_VOLUMES}
@@ -490,12 +490,10 @@ def main() -> None:
         print(f"  no groove ({e})")
 
     # The vocals: render if needed, load unwarped (they're rendered at 124 BPM)
-    from scripts.satellite_vocals import LEAD_IN, OUT_DIR
-    from scripts.satellite_vocals import main as render_vocals
+    from scripts.satellite_vocals import LEAD_IN
+    from scripts.satellite_vocals import takes as vocal_takes
 
-    takes = {n: OUT_DIR / f"{n}.wav" for n in ("vox_robot", "vox_human", "vox_answer")}
-    if not all(p.exists() for p in takes.values()):
-        render_vocals()
+    takes = vocal_takes()
     for track, slot, take in ((vr, 0, "vox_robot"), (vr, 1, "vox_answer"), (vh, 0, "vox_human")):
         send(
             C.CREATE_AUDIO_CLIP,

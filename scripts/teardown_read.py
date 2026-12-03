@@ -29,6 +29,10 @@ def instances(tag: int | None = None) -> list[dict[str, Any]]:
             continue  # being replaced, or gone
         if now_ms - float(data.get("updated_unix_ms", 0)) > 3000:
             continue
+        # Live pauses plugin processing while it loads clips or devices; such
+        # a file holds stale loudness (builds that report it)
+        if part(data, "level").get("audio_running") is False:
+            continue
         if tag is None or data.get("tag") == tag:
             found.append(data)
     return found
