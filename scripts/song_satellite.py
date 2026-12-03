@@ -59,6 +59,11 @@ SENDS = {  # (reverb, delay)
 }
 PUMPED = ("Bass", "Chops", "Brass", "Vox")
 
+# Sung vocals rendered by CHIMERA (scripts/satellite_vocals.py): audio tracks
+VOCALS = {"Vox Robot": 0x30D158, "Vox Human": 0x8E8E93}
+VOCAL_VOLUMES = {"Vox Robot": 0.62, "Vox Human": 0.42}
+VOCAL_SENDS = {"Vox Robot": (0.18, 0.22), "Vox Human": (0.25, 0.10)}
+
 # (bass root, chord voicing) per bar
 PROGRESSION: list[tuple[int, list[int]]] = [
     (43, [58, 62, 65, 69]),  # Gm9    Bb D F A
@@ -297,7 +302,7 @@ def master_devices() -> list[str]:
 def clear_previous_build() -> None:
     """Remove tracks and locators left by an earlier run of this script, or the
     house demo, so a rerun starts clean. Tracks with other names are kept."""
-    ours = set(SOUNDS) | {"Keys", "Pad", "Pluck"}
+    ours = set(SOUNDS) | set(VOCALS) | {"Keys", "Pad", "Pluck"}
     # Live keeps at least one track; an empty one at the end lets all of ours
     # go (it is removed later with the other empty tracks)
     send(C.CREATE_MIDI_TRACK, {"index": -1})
@@ -342,10 +347,17 @@ def main() -> None:
         send(C.SET_TRACK_COLOR, {"track_index": index, "color": COLORS[name]})
         send(C.LOAD_BROWSER_ITEM, {"track_index": index, "item_uri": find_uri(preset)})
         print(f"  {name}: {preset}")
+    for name, color in VOCALS.items():
+        index = send(C.CREATE_AUDIO_TRACK, {"index": -1})["index"]
+        tracks[name] = index
+        send(C.SET_TRACK_NAME, {"track_index": index, "name": name})
+        send(C.SET_TRACK_COLOR, {"track_index": index, "color": color})
+    print(f"  {', '.join(VOCALS)}: CHIMERA vocals (audio)")
     for i in reversed(leftovers):
         send(C.DELETE_TRACK, {"track_index": i})
     tracks = {n: i - len(leftovers) for n, i in tracks.items()}
     d, b, ch, rb, br, vx = (tracks[n] for n in SOUNDS)
+    vr, vh = tracks["Vox Robot"], tracks["Vox Human"]
 
     print("Effects")
     # The chops: resonant low-pass for the sweeps, then a phaser
@@ -423,10 +435,22 @@ def main() -> None:
     except AbletonError as e:
         print(f"  Teardown didn't load: {e}")
 
+    # The robot voice: chorus, a little phaser, presence, warmth
+    for dev in ("Chorus-Ensemble", "Phaser-Flanger", "EQ Three", "Saturator"):
+        send(C.INSERT_DEVICE, {"track_index": vr, "device_name": dev})
+    names = device_names(vr)
+    set_display(vr, names.index("Phaser-Flanger"), {"Dry/Wet": "28 %"})
+    set_display(vr, names.index("EQ Three"), {"GainHi": "3.0 dB", "GainLo": "-6.0 dB"})
+    set_display(vr, names.index("Saturator"), {"Drive": "4.0 dB"})
+    send(C.INSERT_DEVICE, {"track_index": vh, "device_name": "Chorus-Ensemble"})
+    print("  vox robot: Chorus-Ensemble, Phaser-Flanger 28%, EQ Three, Saturator")
+
     returns = send(C.GET_RETURN_TRACKS)["return_tracks"]
+    volumes = {**VOLUMES, **VOCAL_VOLUMES}
+    sends = {**SENDS, **VOCAL_SENDS}
     for name, i in tracks.items():
-        send(C.SET_TRACK_VOLUME, {"track_index": i, "value": VOLUMES[name]})
-        for s, amount in enumerate(SENDS[name][: len(returns)]):
+        send(C.SET_TRACK_VOLUME, {"track_index": i, "value": volumes[name]})
+        for s, amount in enumerate(sends[name][: len(returns)]):
             send(C.SET_TRACK_SEND, {"track_index": i, "send_index": s, "value": amount})
 
     print("Parts")
@@ -465,15 +489,30 @@ def main() -> None:
     except (AbletonError, StopIteration, SystemExit) as e:
         print(f"  no groove ({e})")
 
+    # The vocals: render if needed, load unwarped (they're rendered at 124 BPM)
+    from scripts.satellite_vocals import LEAD_IN, OUT_DIR
+    from scripts.satellite_vocals import main as render_vocals
+
+    takes = {n: OUT_DIR / f"{n}.wav" for n in ("vox_robot", "vox_human", "vox_answer")}
+    if not all(p.exists() for p in takes.values()):
+        render_vocals()
+    for track, slot, take in ((vr, 0, "vox_robot"), (vr, 1, "vox_answer"), (vh, 0, "vox_human")):
+        send(
+            C.CREATE_AUDIO_CLIP,
+            {"track_index": track, "clip_index": slot, "path": str(takes[take])},
+        )
+        send(C.SET_CLIP_WARPING, {"track_index": track, "clip_index": slot, "warping": False})
+    print("  vocals: verse A+B (robot, human double), break answer")
+
     print("Arrangement")
     long_clips = {(ch, 1), (ch, 2), (ch, 3), (vx, 0)}
     layout = [
         ("Intro", 0, [(ch, 1, 1), (d, 1, 1, 8)]),
         ("Groove", 16, [(d, 0, 2), (b, 0, 2), (ch, 0, 2)]),
-        ("Robot", 32, [(d, 0, 2), (b, 0, 2), (ch, 0, 2), (rb, 0, 2)]),
-        ("Break", 48, [(ch, 2, 1), (vx, 0, 1), (rb, 1, 1, 8)]),
+        ("Robot", 32, [(d, 0, 2), (b, 0, 2), (ch, 0, 2)]),
+        ("Break", 48, [(ch, 2, 1), (vx, 0, 1)]),
         ("Build", 56, [(d, 2, 1)]),
-        ("Drop", 64, [(d, 0, 4), (b, 0, 4), (ch, 0, 4), (rb, 0, 4), (br, 0, 4)]),
+        ("Drop", 64, [(d, 0, 4), (b, 0, 4), (ch, 0, 4), (rb, 0, 2, 16), (br, 0, 4)]),
         ("Outro", 96, [(ch, 3, 1), (d, 1, 1), (b, 0, 1)]),
     ]
     placed = 0
@@ -494,6 +533,22 @@ def main() -> None:
                 )
                 placed += 1
         print(f"  bar {bar + 1:>3}  {section}")
+    # Vocals start LEAD_IN early so the consonants land before the beat
+    early = LEAD_IN * BPM / 60
+    for track, slot, bar in (
+        (vr, 0, 32),  # the robot sings both verses where the lead used to
+        (vr, 0, 40),
+        (vr, 1, 56),  # the answer over the build
+        (vr, 0, 64),  # the drop: robot with the human double underneath
+        (vr, 0, 72),
+        (vh, 0, 64),
+        (vh, 0, 72),
+    ):
+        send(
+            C.DUPLICATE_SESSION_CLIP_TO_ARRANGEMENT,
+            {"track_index": track, "clip_index": slot, "destination_time": bar * BAR - early},
+        )
+        placed += 1
     total = 112
     print(f"  {placed} clips, {total} bars ({total * BAR / BPM:.1f} min)")
 
