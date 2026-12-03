@@ -91,11 +91,37 @@ Behaviour found while building these, which the tools now handle:
 ## Not probed yet, worth a look
 
 - **Edit notes in place:** `Clip.apply_note_modifications` (with `get_all_notes_extended`) keeps note IDs, velocity and probability. Our tools remove and re-add notes instead.
-- **Saving the set:** `Licensing.PythonLicensingBridge.save_current_set` might be the missing save command. It writes the open set to disk, so try it only on a throwaway set, with the user's go-ahead.
 - **Scenes:** `Song.capture_and_insert_scene`; and scene time signatures via `Scene.time_signature_numerator` and `time_signature_denominator`.
 - **Drum Racks:** `DrumChain.in_note`, `out_note` and `choke_group`; and `RackDevice.insert_chain`.
 - **Grooves:** `Song.groove_pool` and each `Groove`'s timing, random, velocity and quantization amounts.
 - **Plug-ins:** `PluginDevice.presets`, `selected_preset_index` and `is_editor_open` (new in 12.4.3).
+
+## Built and verified later (Remote Script 2.14 to 2.16)
+
+Everything in "Not probed yet" above was built in 2.14 to 2.16 (200 tools)
+and passed the live check on Live 12.4.16 Intro (2.16.2, 118 of 118 checks).
+What the live runs showed:
+
+- **Saving:** `save_live_set` works. The save lives on
+  `Live.Licensing.PythonLicensingBridge` (inside the `Live` module, not a
+  top-level `Licensing` module). Live keeps one instance; the script finds it
+  among the objects Python's garbage collector tracks. `save_current_set`
+  writes the file within a few ticks and clears `has_unsaved_changes`. An
+  untitled set is refused, since saving it would open the Save As dialog.
+  `new_live_set` uses the same object and is not run by the live check,
+  because it throws the open set away.
+- **Meters:** `output_meter_level` holds its peak for about a second;
+  `output_meter_left` and `output_meter_right` are instantaneous. `get_meters`
+  reports both (`output_now`).
+- **Intro limits:** only two return tracks. Asking for a third opens a modal
+  dialog, so the live check skips that step on Intro.
+- **Plug-ins:** plug-in browser items have `is_device` false. In this Live,
+  Audio Units appear to be off; the VST3 Valhalla Supermassive worked for
+  presets and its editor window (open right after loading).
+- **Read-only:** `count_in_duration`, `exclusive_arm`, `exclusive_solo` and
+  `select_on_launch` can't be set from a script; `get_session_info` reports
+  them under `options`.
+- **Grooves:** amounts are percentages, as Live shows them.
 
 ## Where the references disagree with this Live
 
