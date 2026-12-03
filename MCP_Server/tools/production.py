@@ -267,6 +267,72 @@ def set_clip_groove(
     )
 
 
+# ── Sidechain ─────────────────────────────────────────────────────────────
+
+
+@tool()
+def get_device_sidechain(
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
+) -> dict[str, Any]:
+    """
+    Show where a device's sidechain listens (Compressor, Gate, and other
+    devices with a sidechain input), and the sources and channels it offers.
+
+    Parameters:
+    - track_index: The track containing the device
+    - device_index: The device
+    - track_type: "track" (default), "return" or "master"
+    - device_path: Optional nested device path; overrides device_index
+    """
+    return send(
+        CommandName.GET_DEVICE_SIDECHAIN,
+        {
+            "track_index": track_index,
+            "device_index": device_index,
+            **device_address(track_type, device_path),
+        },
+    )
+
+
+@tool()
+def set_device_sidechain(
+    ctx: Context,
+    track_index: int,
+    device_index: int,
+    source: str,
+    channel: str | None = None,
+    track_type: TrackType = "track",
+    device_path: list[int] | None = None,
+) -> dict[str, Any]:
+    """
+    Feed a device's sidechain from another track: the classic pumping
+    compressor keyed by the kick. Also turn the device's sidechain on (for
+    the Compressor, set its "S/C On" parameter to 1).
+
+    Parameters:
+    - track_index: The track containing the device
+    - device_index: The device
+    - source: The source as Live names it, e.g. "1-Kick" or just "Kick"
+      (a unique part of the name is enough), or "No Input"
+    - channel: Optional tap point, e.g. "Post FX" or "Pre FX"
+    - track_type: "track" (default), "return" or "master"
+    - device_path: Optional nested device path; overrides device_index
+    """
+    params: dict[str, Any] = {
+        "track_index": track_index,
+        "device_index": device_index,
+        "source": source,
+        **device_address(track_type, device_path),
+    }
+    if channel is not None:
+        params["channel"] = channel
+    return send(CommandName.SET_DEVICE_SIDECHAIN, params)
+
+
 # ── Plug-ins ──────────────────────────────────────────────────────────────
 
 

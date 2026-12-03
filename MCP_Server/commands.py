@@ -79,6 +79,7 @@ class CommandName(str, Enum):
     MOVE_SLICE = "move_slice"
     SET_SAMPLE_WARP_SETTINGS = "set_sample_warp_settings"
     GET_PLUGIN_PRESETS = "get_plugin_presets"
+    GET_DEVICE_SIDECHAIN = "get_device_sidechain"
     LOM_GET = "lom_get"
     SEARCH_BROWSER = "search_browser"
 
@@ -187,6 +188,7 @@ class CommandName(str, Enum):
     JUMP_TO_PREV_CUE = "jump_to_prev_cue"
     SET_OR_DELETE_CUE = "set_or_delete_cue"
     CREATE_LOCATOR = "create_locator"
+    DELETE_LOCATOR = "delete_locator"
     SET_ARRANGEMENT_CLIP_NAME = "set_arrangement_clip_name"
     SET_GROOVE_AMOUNT = "set_groove_amount"
     SET_SWING_AMOUNT = "set_swing_amount"
@@ -224,6 +226,7 @@ class CommandName(str, Enum):
     SET_GROOVE = "set_groove"
     SET_CLIP_GROOVE = "set_clip_groove"
     SET_PLUGIN_PRESET = "set_plugin_preset"
+    SET_DEVICE_SIDECHAIN = "set_device_sidechain"
 
     def __str__(self) -> str:
         return self.value
@@ -338,6 +341,7 @@ MODIFYING_COMMANDS: frozenset[CommandName] = frozenset(
         CommandName.JUMP_TO_PREV_CUE,
         CommandName.SET_OR_DELETE_CUE,
         CommandName.CREATE_LOCATOR,
+        CommandName.DELETE_LOCATOR,
         CommandName.SET_ARRANGEMENT_CLIP_NAME,
         CommandName.SET_GROOVE_AMOUNT,
         CommandName.SET_SWING_AMOUNT,
@@ -375,6 +379,7 @@ MODIFYING_COMMANDS: frozenset[CommandName] = frozenset(
         CommandName.SET_GROOVE,
         CommandName.SET_CLIP_GROOVE,
         CommandName.SET_PLUGIN_PRESET,
+        CommandName.SET_DEVICE_SIDECHAIN,
         CommandName.PRESS_DIALOG_BUTTON,
         CommandName.DUPLICATE_SCENE,
         CommandName.DELETE_RETURN_TRACK,

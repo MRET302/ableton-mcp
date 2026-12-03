@@ -1531,3 +1531,64 @@ def test_crossfade_assign_rejects_an_unknown_side(surface):
         {"type": "set_crossfade_assign", "params": {"track_index": 0, "assign": "C"}}
     )
     assert resp["status"] == "error"
+
+
+# ── Sidechain input ───────────────────────────────────────────────────────────
+
+
+class _Routing:
+    def __init__(self, display_name):
+        self.display_name = display_name
+
+
+def _compressor():
+    device = _Device(name="Compressor", class_name="Compressor2")
+    device.available_input_routing_types = [
+        _Routing("No Input"),
+        _Routing("1-Kick"),
+        _Routing("2-Bass"),
+    ]
+    device.available_input_routing_channels = [_Routing("Pre FX"), _Routing("Post FX")]
+    device.input_routing_type = device.available_input_routing_types[0]
+    device.input_routing_channel = device.available_input_routing_channels[1]
+    return device
+
+
+def test_sidechain_is_set_by_a_unique_part_of_the_source_name(surface):
+    surface._song.tracks[0].devices = [_compressor()]
+    resp = surface._process_command(
+        {
+            "type": "set_device_sidechain",
+            "params": {"track_index": 0, "device_index": 0, "source": "kick", "channel": "pre"},
+        }
+    )
+    assert resp["status"] == "success", resp
+    assert resp["result"]["source"] == "1-Kick"
+    assert resp["result"]["channel"] == "Pre FX"
+    read = surface._process_command(
+        {"type": "get_device_sidechain", "params": {"track_index": 0, "device_index": 0}}
+    )
+    assert read["result"]["source"] == "1-Kick"
+    assert read["result"]["available_sources"] == ["No Input", "1-Kick", "2-Bass"]
+
+
+def test_sidechain_refuses_ambiguous_or_unknown_sources(surface):
+    surface._song.tracks[0].devices = [_compressor()]
+    for source in ("-", "Snare"):
+        resp = surface._process_command(
+            {
+                "type": "set_device_sidechain",
+                "params": {"track_index": 0, "device_index": 0, "source": source},
+            }
+        )
+        assert resp["status"] == "error"
+        assert "Available: No Input, 1-Kick, 2-Bass" in resp["message"]
+
+
+def test_sidechain_on_a_device_without_one_errors(surface):
+    surface._song.tracks[0].devices = [_Device(name="Reverb")]
+    resp = surface._process_command(
+        {"type": "get_device_sidechain", "params": {"track_index": 0, "device_index": 0}}
+    )
+    assert resp["status"] == "error"
+    assert "no sidechain input" in resp["message"]

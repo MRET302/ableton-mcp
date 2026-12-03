@@ -206,6 +206,19 @@ def create_locator(ctx: Context, time: float, name: str | None = None) -> str:
 
 
 @tool()
+def delete_locator(ctx: Context, time: float) -> str:
+    """
+    Delete the Arrangement locator at a beat (see get_cue_points). Refused
+    when there is none there, and while playing, since the playhead moves.
+
+    Parameters:
+    - time: The locator's position in beats
+    """
+    result = send(CommandName.DELETE_LOCATOR, {"time": time})
+    return f"Deleted locator {result.get('name')!r} at beat {result.get('time')}"
+
+
+@tool()
 def set_arrangement_clip_name(ctx: Context, track_index: int, clip_index: int, name: str) -> str:
     """
     Rename a clip in the Arrangement.

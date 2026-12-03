@@ -238,6 +238,49 @@ class ArrangementMixin(SurfaceBase):
         song.current_song_time = target
         return Deferred(step, cleanup)
 
+    def _delete_locator(self, time_beats: object) -> dict[str, Any] | Deferred:
+        """Delete the locator at ``time_beats``.
+
+        Same playhead dance as :meth:`_create_locator`: ``set_or_delete_cue``
+        acts at the playhead of the tick's start, so move there, wait, then
+        toggle, and wait for the locator to go. Refuses when no locator is
+        there, so it never creates one.
+        """
+        target = finite_number(time_beats, "time", 0.0, 1e7)
+        song = self._song
+        if song.is_playing:
+            raise ValueError("Stop playback before deleting a locator (the playhead moves)")
+
+        def at_target(cue: CuePoint) -> bool:
+            return abs(cue.time - target) < 1e-3
+
+        existing = [cue for cue in song.cue_points if at_target(cue)]
+        if not existing:
+            raise ValueError(f"No locator at beat {target:g}")
+        name = existing[0].name
+        original_time = float(song.current_song_time)
+        progress = {"toggled": False}
+
+        def step() -> object:
+            if song.is_playing:
+                raise RuntimeError("Playback started while deleting the locator")
+            if not progress["toggled"]:
+                if abs(song.current_song_time - target) >= 1e-3:
+                    return WAIT
+                song.set_or_delete_cue()
+                progress["toggled"] = True
+                return WAIT
+            if any(at_target(cue) for cue in song.cue_points):
+                return WAIT
+            return {"time": target, "name": name, "deleted": True}
+
+        def cleanup(_failed: bool) -> None:
+            if not song.is_playing and abs(song.current_song_time - target) < 1e-3:
+                song.current_song_time = original_time
+
+        song.current_song_time = target
+        return Deferred(step, cleanup)
+
     def _delete_arrangement_range(
         self, track_index: int, start_time: float, end_time: float
     ) -> dict[str, Any]:

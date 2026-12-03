@@ -356,3 +356,71 @@ class DevicesMixin(SurfaceBase):
                 raise Exception("Opening a plug-in window needs Live 12.4.3 or later")
             plugin.is_editor_open = bool(editor_open)
         return self._plugin_state(plugin)
+
+    # ── Sidechain input (Compressor, Gate and other devices with one) ─────
+
+    def _sidechain_state(self, device: Any) -> dict[str, Any]:
+        routing = device.input_routing_type
+        channel = device.input_routing_channel
+        return {
+            "device": device.name,
+            "source": routing.display_name if routing is not None else None,
+            "channel": channel.display_name if channel is not None else None,
+            "available_sources": [r.display_name for r in device.available_input_routing_types],
+            "available_channels": [c.display_name for c in device.available_input_routing_channels],
+        }
+
+    def _sidechain_device(
+        self,
+        track_index: int,
+        device_index: int,
+        track_type: str | None,
+        device_path: list[int] | None,
+    ) -> Any:
+        device = self._get_device(track_index, device_index, track_type, device_path)
+        if not hasattr(device, "available_input_routing_types"):
+            raise Exception(f"'{device.name}' has no sidechain input")
+        return device
+
+    def _get_device_sidechain(
+        self,
+        track_index: int,
+        device_index: int,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
+        return self._sidechain_state(
+            self._sidechain_device(track_index, device_index, track_type, device_path)
+        )
+
+    def _set_device_sidechain(
+        self,
+        track_index: int,
+        device_index: int,
+        source: str,
+        channel: str | None = None,
+        track_type: str | None = "track",
+        device_path: list[int] | None = None,
+    ) -> dict[str, Any]:
+        """Feed a device's sidechain from another track, by the names Live
+        shows (a track name such as "1-Kick", or "No Input")."""
+        device = self._sidechain_device(track_index, device_index, track_type, device_path)
+
+        def pick(options: Any, name: str, what: str) -> Any:
+            options = list(options)
+            wanted = name.strip().lower()
+            for option in options:
+                if option.display_name.lower() == wanted:
+                    return option
+            matches = [o for o in options if wanted in o.display_name.lower()]
+            if len(matches) == 1:
+                return matches[0]
+            names = ", ".join(o.display_name for o in options)
+            raise Exception(f"No single sidechain {what} matches '{name}'. Available: {names}")
+
+        device.input_routing_type = pick(device.available_input_routing_types, source, "source")
+        if channel is not None:
+            device.input_routing_channel = pick(
+                device.available_input_routing_channels, channel, "channel"
+            )
+        return self._sidechain_state(device)

@@ -38,7 +38,7 @@ from ._view import ViewMixin
 # Bumped whenever the command set changes. Exposed via get_capabilities so a
 # client can detect when the installed Remote Script is older than the MCP
 # server's tool list (reinstall the Remote Script after updating).
-REMOTE_SCRIPT_VERSION = "2.16.3"
+REMOTE_SCRIPT_VERSION = "2.17.0"
 
 # The names these helpers had when the script was a single module, for tests
 # and tools that reach into it (``import AbletonMCP_Remote_Script as remote``).
@@ -804,6 +804,7 @@ class AbletonMCP(
                 lambda p: self._create_locator(p.get("time"), p.get("name")),
                 mutates=True,
             ),
+            "delete_locator": cmd(lambda p: self._delete_locator(p.get("time")), mutates=True),
             "set_groove_amount": cmd(
                 lambda p: self._set_groove_amount(p.get("amount", 0.0)), mutates=True
             ),
@@ -1278,6 +1279,25 @@ class AbletonMCP(
             "set_clip_groove": cmd(
                 lambda p: self._set_clip_groove(
                     p.get("track_index", 0), p.get("clip_index", 0), p.get("groove_index")
+                ),
+                mutates=True,
+            ),
+            "get_device_sidechain": cmd(
+                lambda p: self._get_device_sidechain(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    p.get("track_type", "track"),
+                    p.get("device_path"),
+                )
+            ),
+            "set_device_sidechain": cmd(
+                lambda p: self._set_device_sidechain(
+                    p.get("track_index", 0),
+                    p.get("device_index", 0),
+                    str(p.get("source", "")),
+                    p.get("channel"),
+                    p.get("track_type", "track"),
+                    p.get("device_path"),
                 ),
                 mutates=True,
             ),

@@ -495,6 +495,27 @@ def test_create_locator_refuses_while_playing(laggy):
     assert laggy._song.cue_points == []
 
 
+def test_delete_locator_removes_the_target_not_the_one_at_the_old_playhead(laggy):
+    song = laggy._song
+    song.cue_points.extend([_Cue(0.0), _Cue(32.0)])  # one at the old playhead
+
+    resp = laggy._process_command({"type": "delete_locator", "params": {"time": 32.0}})
+
+    assert resp["status"] == "success", resp
+    assert resp["result"]["deleted"] is True
+    assert [c.time for c in song.cue_points] == [0.0]
+    song.tick()
+    assert song.current_song_time == 0.0  # playhead put back
+
+
+def test_delete_locator_refuses_where_there_is_none(laggy):
+    resp = laggy._process_command({"type": "delete_locator", "params": {"time": 4.0}})
+
+    assert resp["status"] == "error"
+    assert "No locator" in resp["message"]
+    assert laggy._song.cue_points == []  # nothing created either
+
+
 def test_deferred_command_gives_up_after_max_ticks(surface):
     calls = []
     deferred = remote._Deferred(lambda: remote._WAIT, lambda failed: calls.append(failed), 3)

@@ -8,7 +8,7 @@ the browser. It can also listen: it records Live's own output and measures
 loudness, spectrum, key, tempo and stereo image, so it can hear the result of
 what it changed.
 
-It has 200 tools. Live 12 is the target; it is tested against Live 12.4.16
+It has 203 tools. Live 12 is the target; it is tested against Live 12.4.16
 (Intro edition).
 
 ## Contents
@@ -131,7 +131,8 @@ regular, return or master tracks.
 - `get_arrangement_clips`, `set_arrangement_clip_name`
 - `create_arrangement_midi_clip`, `create_arrangement_audio_clip`,
   `duplicate_to_arrangement`, `delete_arrangement_range`
-- `get_cue_points`, `create_locator` (named, at a beat), `jump_to_next_cue`,
+- `get_cue_points`, `create_locator` (named, at a beat), `delete_locator`,
+  `jump_to_next_cue`,
   `jump_to_prev_cue`, `set_or_delete_cue`
 - Take lanes for comping: `get_take_lanes`, `create_take_lane`,
   `create_take_lane_clip`
@@ -187,6 +188,11 @@ regular, return or master tracks.
 
 - `get_grooves`, `set_groove` (timing, random, velocity and quantization
   amounts, in percent), `set_clip_groove` (apply or remove a groove)
+
+### Sidechain
+
+- `get_device_sidechain`, `set_device_sidechain` (key a Compressor, Gate or
+  other device with a sidechain input from another track, e.g. the kick)
 
 ### Plug-ins
 
@@ -379,7 +385,7 @@ There are two processes:
    | `commands.py` | `CommandName`: the command vocabulary, and which commands modify state |
    | `live_enums.py` | Musical names for Live's integer enums (grids, warp modes, …), both ways |
    | `schemas.py` | Typed shapes for the wire protocol and result payloads |
-   | `tools/` | The 200 tools, split by area of Live (clips, tracks, devices, …) |
+   | `tools/` | The 203 tools, split by area of Live (clips, tracks, devices, …) |
    | `audio/` | Capture (`sources.py`) and measurement (`analysis.py`) |
 
 Because the two processes can't share code, the command vocabulary is a
