@@ -25,25 +25,22 @@ _DATA_KEY_PREFIX = "ableton_mcp:"
 # Song.count_in_duration is an index into these bar counts.
 _COUNT_IN_BARS = (0, 1, 2, 4)
 
+
 # Live's licensing bridge, found once (see _licensing_bridge). False: looked, absent.
-_bridge_cache: list[Any] = []
-
-
 def _licensing_bridge() -> Any:
     """Live's ``Licensing.PythonLicensingBridge``, or None.
 
     It is the only part of Live's Python API that can save the set
     (``save_current_set``), report unsaved changes or start a new set. Live
     creates one for its own licensing code and hands it to no control
-    surface, so this looks for that instance: among the objects Python
-    tracks, then among everything those objects refer to, then by
-    constructing one. Found once and cached; ``_bridge_search`` says how.
+    surface, so this finds that instance among the objects Python tracks.
+
+    Looked up on every call, never cached: Live replaces the instance when it
+    loads another set, and touching a kept reference to the old one crashes
+    Live (seen on 12.4.16 after a new set). ``_bridge_search`` says how the
+    last lookup went.
     """
-    if _bridge_cache:
-        return _bridge_cache[0]
-    bridge: Any = None
-    # Live exposes it as Live.Licensing (the API audit found it there); a
-    # top-level Licensing module is tried too, for other Live versions.
+    _bridge_search.clear()
     module: Any = None
     for name in ("Live.Licensing", "Licensing"):
         try:
@@ -51,35 +48,16 @@ def _licensing_bridge() -> Any:
             break
         except ImportError:
             continue
-    if module is None:
-        try:
-            module = getattr(importlib.import_module("Live"), "Licensing", None)
-        except ImportError:
-            module = None
     cls: Any = getattr(module, "PythonLicensingBridge", None) if module is not None else None
-    if module is None:
-        _bridge_search["error"] = "no Licensing module in Live"
     _bridge_search["class_found"] = cls is not None
-    if cls is not None:
-        objects = gc.get_objects()
-        bridge = next((obj for obj in objects if type(obj) is cls), None)
-        if bridge is not None:
-            _bridge_search["found_by"] = "tracked objects"
-        else:
-            # Boost.Python instances may not be tracked by the collector;
-            # whatever holds one (a module, an object's __dict__) is.
-            for obj in objects:
-                bridge = next((r for r in gc.get_referents(obj) if type(r) is cls), None)
-                if bridge is not None:
-                    _bridge_search["found_by"] = f"referent of {type(obj).__name__}"
-                    break
-        if bridge is None:
-            try:
-                bridge = cls()
-                _bridge_search["found_by"] = "constructor"
-            except Exception as e:
-                _bridge_search["error"] = f"{type(e).__name__}: {e}"
-    _bridge_cache.append(bridge)
+    if cls is None:
+        _bridge_search["error"] = "no Licensing module in Live"
+        return None
+    bridge = next((obj for obj in gc.get_objects() if type(obj) is cls), None)
+    if bridge is None:
+        _bridge_search["error"] = "Live has no instance of it"
+    else:
+        _bridge_search["found_by"] = "tracked objects"
     return bridge
 
 
@@ -499,22 +477,25 @@ class SongMixin(SurfaceBase):
 
         return Deferred(saved, max_ticks=50)
 
-    def _new_live_set(self, discard_unsaved: bool = False) -> dict[str, Any]:
+    def _new_live_set(self) -> dict[str, Any]:
         """Close the open set and start a new, empty one.
 
-        Live discards unsaved changes when it does this, so it is refused while
-        there are any unless ``discard_unsaved`` is true. It happens a few ticks
-        after this replies: loading a set restarts this control surface, which
-        closes the connection.
+        Refused while the set has unsaved changes. Despite its docstring,
+        ``create_new_live_set`` then shows Live's "Save changes?" dialog,
+        which blocks this script until someone clicks it, and the unsaved
+        flag is read-only, so the changes can't be dropped first. It happens
+        a few ticks after this replies: loading a set restarts this control
+        surface, which closes the connection.
         """
         bridge = _require_bridge()
-        unsaved = bool(bridge.set_has_unsaved_changes)
-        if unsaved and not discard_unsaved:
+        if bool(bridge.set_has_unsaved_changes):
             raise Exception(
-                "The set has unsaved changes; save it first, or pass discard_unsaved=True"
+                "The set has unsaved changes, and Live would stop to ask whether "
+                "to save them. Save it first (save_live_set), or start the new "
+                "set from Live's File menu"
             )
         self.schedule_message(3, bridge.create_new_live_set)
-        return {"new_set": True, "discarded_unsaved_changes": unsaved}
+        return {"new_set": True}
 
     # ── Song options and Live's dialogs ──────────────────────────────────────
 

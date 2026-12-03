@@ -38,7 +38,7 @@ from ._view import ViewMixin
 # Bumped whenever the command set changes. Exposed via get_capabilities so a
 # client can detect when the installed Remote Script is older than the MCP
 # server's tool list (reinstall the Remote Script after updating).
-REMOTE_SCRIPT_VERSION = "2.16.2"
+REMOTE_SCRIPT_VERSION = "2.16.3"
 
 # The names these helpers had when the script was a single module, for tests
 # and tools that reach into it (``import AbletonMCP_Remote_Script as remote``).
@@ -1264,9 +1264,7 @@ class AbletonMCP(
             "get_grooves": cmd(lambda p: self._get_grooves()),
             "get_set_info": cmd(lambda p: self._get_set_info()),
             "save_live_set": cmd(lambda p: self._save_live_set()),
-            "new_live_set": cmd(
-                lambda p: self._new_live_set(bool(p.get("discard_unsaved", False)))
-            ),
+            "new_live_set": cmd(lambda p: self._new_live_set()),
             "set_groove": cmd(
                 lambda p: self._set_groove(
                     p.get("groove_index", 0),

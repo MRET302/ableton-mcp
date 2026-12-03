@@ -43,15 +43,14 @@ def save_live_set(ctx: Context) -> dict[str, Any]:
         read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=False
     )
 )
-def new_live_set(ctx: Context, discard_unsaved: bool = False) -> dict[str, Any]:
+def new_live_set(ctx: Context) -> dict[str, Any]:
     """
     Close the open Live Set and start a new, empty one (File > New Live Set).
 
-    Refused while the set has unsaved changes, unless discard_unsaved is true;
-    save_live_set first to keep them. Live loads the new set a moment after
-    this replies and restarts the control surface, so the next call may need
-    to reconnect.
-
-    - discard_unsaved: Throw away unsaved changes in the open set
+    Refused while the set has unsaved changes: Live would stop to ask whether
+    to save them, and nothing can answer that dialog from here. Call
+    save_live_set first, or ask the user to start the set from Live. Live
+    loads the new set a moment after this replies and restarts the control
+    surface, so the next call may need to reconnect.
     """
-    return send(CommandName.NEW_LIVE_SET, {"discard_unsaved": discard_unsaved})
+    return send(CommandName.NEW_LIVE_SET)

@@ -1353,7 +1353,7 @@ def bridge(monkeypatch):
     from AbletonMCP_Remote_Script import _song
 
     def install(instance):
-        monkeypatch.setattr(_song, "_bridge_cache", [instance])
+        monkeypatch.setattr(_song, "_licensing_bridge", lambda: instance)
         return instance
 
     return install
@@ -1391,9 +1391,10 @@ def test_new_set_refused_while_changes_are_unsaved(surface, bridge):
     resp = surface._process_command({"type": "new_live_set", "params": {}})
     assert resp["status"] == "error"
     assert fake.new_sets == 0
-    resp = surface._process_command({"type": "new_live_set", "params": {"discard_unsaved": True}})
-    assert resp["status"] == "success"
-    assert resp["result"]["discarded_unsaved_changes"] is True
+    assert "save" in resp["message"].lower()
+    fake.set_has_unsaved_changes = False
+    resp = surface._process_command({"type": "new_live_set", "params": {}})
+    assert resp["status"] == "success", resp
     assert fake.new_sets == 1
 
 
@@ -1403,6 +1404,34 @@ def test_no_bridge_means_a_clear_error(surface, bridge, tmp_path):
     resp = surface._process_command({"type": "save_live_set", "params": {}})
     assert resp["status"] == "error"
     assert "does not expose saving" in resp["message"]
+
+
+def test_the_bridge_is_looked_up_afresh_every_time(monkeypatch):
+    """Live replaces its licensing bridge when it loads a set; a kept reference
+    to the old one crashed Live, so nothing may be cached."""
+    import gc
+    import importlib
+    import types
+
+    from AbletonMCP_Remote_Script import _song
+
+    class PythonLicensingBridge:
+        pass
+
+    fake_module = types.SimpleNamespace(PythonLicensingBridge=PythonLicensingBridge)
+    real_import = importlib.import_module
+    monkeypatch.setattr(
+        _song.importlib,
+        "import_module",
+        lambda name: fake_module if name == "Live.Licensing" else real_import(name),
+    )
+    first = PythonLicensingBridge()
+    assert _song._licensing_bridge() is first
+    del first
+    gc.collect()
+    assert _song._licensing_bridge() is None
+    second = PythonLicensingBridge()
+    assert _song._licensing_bridge() is second
 
 
 # ── Full API coverage (2.16) ──────────────────────────────────────────────────

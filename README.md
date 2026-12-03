@@ -62,7 +62,7 @@ regular, return or master tracks.
 - `save_live_set`: save the set to its file, as Cmd-S does (a set that was
   never saved is refused, since Live would open a Save As dialog)
 - `new_live_set`: start a new, empty set; refused while there are unsaved
-  changes unless told to discard them
+  changes, since Live would stop to ask whether to save them
 
 ### Session, transport and song
 
