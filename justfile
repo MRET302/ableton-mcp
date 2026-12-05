@@ -9,9 +9,11 @@ remote_name := "AbletonMCP"
 default:
     @just --list
 
-# Install project + dev dependencies into the uv venv
-install:
-    uv sync
+# Install the project, its dev tools and the audio extra into the uv venv
+setup:
+    uv sync --extra audio
+
+alias install := setup
 
 # Update the lockfile
 lock:
