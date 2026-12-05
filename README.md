@@ -8,8 +8,9 @@ the browser. It can also listen: it records Live's own output and measures
 loudness, spectrum, key, tempo and stereo image, so it can hear the result of
 what it changed.
 
-It has 205 tools. Live 12 is the target; it is tested against Live 12.4.16
-(Intro edition).
+It has 206 tools. Live 12 is the target; it is tested against Live 12.4.16
+(Intro edition, and Suite since 2026-12-04: the Python API is the same in
+both, `docs/live-api/devices-12.4.16.json` lists the devices Suite adds).
 
 ## Contents
 
@@ -347,7 +348,8 @@ claude mcp add AbletonMCP -- /path/to/ableton-mcp/.venv/bin/python -m MCP_Server
 
 Call the `get_capabilities` tool first. It reports the Remote Script version
 Live loaded, and flags `remote_script.stale` when that differs from this
-checkout's. If so, run `just install-remote` and restart Live. It also flags
+checkout's. If so, run `just dev --once` (install, then hot-reload it into the
+running Live; see Development). It also flags
 `server.stale` when the server process is older than the source on disk; if so,
 restart the MCP client.
 
@@ -374,8 +376,8 @@ client, ask for what you want. Some examples:
 There are two processes:
 
 1. **Ableton Remote Script** (`AbletonMCP_Remote_Script/`): a control surface
-   that Live loads. It opens a socket server and runs each command on Live's
-   main thread. It is a package (`__init__.py` plus one module per area of
+   that Live loads. It serves a socket from Live's main thread
+   (`_mainloop.py`) and runs each command there. It is a package (`__init__.py` plus one module per area of
    Live, such as `_tracks.py` or `_clips.py`, built on the shared `_base.py`),
    and can import only its own modules, the standard library and Live's.
 2. **MCP server** (`MCP_Server/`): implements the Model Context Protocol and
@@ -389,7 +391,7 @@ There are two processes:
    | `commands.py` | `CommandName`: the command vocabulary, and which commands modify state |
    | `live_enums.py` | Musical names for Live's integer enums (grids, warp modes, …), both ways |
    | `schemas.py` | Typed shapes for the wire protocol and result payloads |
-   | `tools/` | The 205 tools, split by area of Live (clips, tracks, devices, …) |
+   | `tools/` | The 206 tools, split by area of Live (clips, tracks, devices, …) |
    | `audio/` | Capture (`sources.py`) and measurement (`analysis.py`) |
 
 Because the two processes can't share code, the command vocabulary is a
@@ -399,11 +401,21 @@ value against the Live stubs.
 
 ### Communication protocol
 
+The full contract, with measurements, is in [docs/batch.md](docs/batch.md).
+
 - Commands are JSON objects with a `type` and optional `params`, sent over TCP.
-- Responses are JSON objects with a `status` and a `result` or `message`.
-- Every command runs on Live's main thread, except `get_events`: it reads the
-  Remote Script's listener journal on the socket thread and may wait up to 30 s
-  for a change, so the server sends it on a second connection of its own.
+- Responses are JSON objects with a `status` and a `result` or `message` (and
+  `detail` for a failed `batch`). A client may pipeline requests; replies come
+  in order.
+- The socket is polled from Live's main thread by a `Live.Base.Timer`
+  (Remote Script 2.19). Live gives Python threads the interpreter only around
+  its 100 ms ticks, so the old socket thread cost ~400 ms per command; the
+  main loop answers in ~10 ms (100 commands/s sequentially).
+- `batch` runs up to 5000 commands in one main-thread pass and one undo step,
+  all-or-nothing by default (51,000 reads/s for a batch of 1000).
+- `get_events` may wait up to 30 s for a change; it checks the journal on
+  each tick instead of blocking Live, and the server sends it on a second
+  connection of its own.
 
 ### Tool results
 
@@ -439,8 +451,23 @@ up to the client. A tool works in every client, so events are exposed as one.
 ```bash
 just check        # format check, ruff, pyright strict, tests
 just fix          # ruff fixes and formatting
+just dev          # watch the Remote Script; install and hot-reload it on every change
 just live-check   # end-to-end check against a running Live (open an empty set)
 ```
+
+- `just dev` byte-compiles the Remote Script on every change (a syntax error
+  stops there), installs it, calls `reload_remote_script`, and prints the
+  source hash Live now runs and whether it matches the checkout (about 70 ms
+  per change). What a reload does not pick up, and so still needs a Live
+  restart: `AbletonMCP.__init__` and `create_instance` in `__init__.py`.
+  Listener callbacks registered before a reload keep their old code until
+  they are registered again (track listeners re-register when tracks are
+  added or removed). A Live started with a script older than 2.19 keeps its
+  slow socket-thread server on 9877 until it restarts; the reload starts the
+  main-loop server on 9878 and the MCP server finds it there.
+- `scripts/fidelity_matrix.py` checks, property by property, that writes do
+  what they report: readable, writable, round trip, undoable
+  ([docs/fidelity.md](docs/fidelity.md)). Its full run needs an empty set.
 
 - `just live-check` creates scratch tracks in the open set, exercises the
   tools against the real Live (devices, racks, notes, envelopes, warp

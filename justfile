@@ -117,8 +117,17 @@ install-remote dir="":
     rm -rf "$target/__pycache__"
     version=$(sed -n 's/^REMOTE_SCRIPT_VERSION = "\(.*\)"/\1/p' "$src/__init__.py")
     echo "Installed Remote Script v$version ($count modules) -> $target"
-    echo "Restart Live (toggling the Control Surface does not re-import from disk), then:"
+    echo "If Live already runs AbletonMCP, load it without a restart: reload_remote_script"
+    echo "(or use 'just dev'). Otherwise restart Live (toggling the Control Surface does"
+    echo "not re-import from disk), then:"
     echo "  Settings -> Link, Tempo & MIDI -> Control Surface -> {{ remote_name }} (Input/Output: None)."
+
+# Watch the Remote Script; on every change install it and hot-reload it into
+# the running Live (scripts/dev_reload.py), printing the source hash Live runs.
+# A change to AbletonMCP.__init__ or create_instance still needs a Live restart.
+# Pass --once to install and reload once.
+dev *args:
+    uv run python scripts/dev_reload.py {{ args }}
 
 # Remove the Remote Script from Ableton's folder (mirror of install-remote).
 uninstall-remote dir="":
@@ -140,10 +149,10 @@ uninstall-remote dir="":
 demo *args:
     uv run python scripts/demo_song.py {{ args }}
 
-# Build "Satellite Disco", a French-house track, in the running Live
-song:
-    uv run python scripts/song_satellite.py
-
 # What Teardown instances in Live are measuring (optionally one Tag)
 teardown *args:
     uv run python scripts/teardown_read.py {{ args }}
+
+# Measure every Arrangement section with Teardown (tag, seconds per section)
+survey *args:
+    uv run python scripts/teardown_survey.py {{ args }}

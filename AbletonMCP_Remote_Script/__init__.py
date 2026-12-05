@@ -18,6 +18,7 @@ from _Framework.ControlSurface import ControlSurface
 
 from ._arrangement import ArrangementMixin
 from ._base import SurfaceBase
+from ._batch import BatchMixin
 from ._browser import BROWSER_SEARCH_NODE_BUDGET, BrowserMixin
 from ._capabilities import CapabilitiesMixin
 from ._clips import ClipsMixin
@@ -25,6 +26,7 @@ from ._devices import DevicesMixin
 from ._events import MAX_EVENT_WAIT, EventJournal, event_value
 from ._introspection import clean_doc, introspect_live_api, lom_value, resolve_lom_path
 from ._listeners import ListenersMixin
+from ._mainloop import MainLoopMixin
 from ._protocol import DEFAULT_PORT, HOST, MAX_REQUEST_BYTES, may_be_complete, parse_request
 from ._racks import RacksMixin
 from ._recording import RecordingMixin
@@ -40,7 +42,7 @@ from ._view import ViewMixin
 # Bumped whenever the command set changes. Exposed via get_capabilities so a
 # client can detect when the installed Remote Script is older than the MCP
 # server's tool list (reinstall the Remote Script after updating).
-REMOTE_SCRIPT_VERSION = "2.18.0"
+REMOTE_SCRIPT_VERSION = "2.19.0"
 
 # What this package's source hashes to, taken when the modules loaded (so
 # after a reload it describes the reloaded code, whatever is on disk later).
@@ -73,6 +75,7 @@ def create_instance(c_instance: object) -> AbletonMCP:
 
 
 class AbletonMCP(
+    MainLoopMixin,
     ServerMixin,
     SongMixin,
     TracksMixin,
@@ -87,6 +90,7 @@ class AbletonMCP(
     RecordingMixin,
     CapabilitiesMixin,
     ListenersMixin,
+    BatchMixin,
     SurfaceBase,
 ):
     """AbletonMCP Remote Script for Ableton Live"""
@@ -96,7 +100,9 @@ class AbletonMCP(
         ControlSurface.__init__(self, c_instance)
         self.log_message("AbletonMCP Remote Script initializing...")
 
-        # Socket server for communication
+        # Socket server for communication: the main-loop server (_mainloop),
+        # or the socket thread's (_server) if that one could not start.
+        self._io = None
         self.server = None
         self.client_threads = []
         self.server_thread = None
@@ -131,23 +137,7 @@ class AbletonMCP(
         self.running = False
         self._remove_listeners(self._track_listeners)
         self._remove_listeners(self._song_listeners)
-
-        # Stop the server
-        if self.server:
-            try:
-                self.server.close()
-            except Exception:
-                pass
-
-        # Wait for the server thread to exit
-        if self.server_thread and self.server_thread.is_alive():
-            self.server_thread.join(1.0)
-
-        # Clean up any client threads
-        for client_thread in self.client_threads[:]:
-            if client_thread.is_alive():
-                # We don't join them as they might be stuck
-                self.log_message("Client thread still alive during disconnect")
+        self.stop_server()
 
         ControlSurface.disconnect(self)
         self.log_message("AbletonMCP disconnected")
@@ -888,6 +878,12 @@ class AbletonMCP(
             ),
             # ── Capability discovery / observability ──────────────────────────
             "get_capabilities": cmd(lambda p: self._get_capabilities()),
+            # Many commands in one main-thread pass and one undo step (_batch).
+            "batch": cmd(
+                lambda p: self._batch(p.get("ops"), p.get("atomic", True)),
+                mutates=True,
+                timeout=30.0,
+            ),
             "reload_remote_script": cmd(lambda p: self._reload_remote_script()),
             "get_meters": cmd(lambda p: self._get_meters()),
             # Reflection over the whole Live module; large, so a wider timeout.

@@ -7,6 +7,7 @@ their registration side effect — ``@mcp.tool()`` runs at import time.
 
 from . import (
     arrangement,
+    batch,
     browser,
     clips,
     devices,
@@ -26,6 +27,7 @@ from . import (
 
 __all__ = [
     "arrangement",
+    "batch",
     "browser",
     "clips",
     "devices",

@@ -16,7 +16,7 @@ import time
 from typing import Any
 
 from .commands import CommandName
-from .connection import ABLETON_HOST, ABLETON_PORT, AbletonConnection
+from .connection import ABLETON_HOST, ABLETON_PORT, PROBE_MAIN_LOOP_PORT, AbletonConnection
 
 # The Remote Script caps a wait at this many seconds.
 MAX_WAIT_SECONDS = 30.0
@@ -50,7 +50,9 @@ def read_changes(
         if _epoch is not None:
             params["epoch"] = _epoch
         if _connection is None:
-            _connection = AbletonConnection(host=ABLETON_HOST, port=ABLETON_PORT)
+            _connection = AbletonConnection(
+                host=ABLETON_HOST, port=ABLETON_PORT, probe_main_loop=PROBE_MAIN_LOOP_PORT
+            )
         result = _connection.send_command(CommandName.GET_EVENTS, params, timeout=wait + 5.0)
         _epoch = result.get("epoch")
         _cursor = result.get("cursor")

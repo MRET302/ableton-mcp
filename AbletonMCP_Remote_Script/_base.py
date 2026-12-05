@@ -45,7 +45,10 @@ Listener = tuple[object, str, Callable[[], None]]
 class SurfaceBase(ControlSurface):
     """State and shared lookups of the AbletonMCP control surface."""
 
-    # The socket server (``_server``).
+    # The main-loop server (``_mainloop.MainLoopState``), None when the
+    # socket thread's server (``_server``) runs instead.
+    _io: Any
+    # The socket thread's server (``_server``).
     server: socket.socket | None
     client_threads: list[threading.Thread]
     server_thread: threading.Thread | None

@@ -207,3 +207,33 @@ class SceneInfo(TypedDict):
     tempo: float
     tempo_enabled: bool
     is_empty: bool
+
+
+# ── Batch ─────────────────────────────────────────────────────────────────────
+
+
+class BatchOp(TypedDict):
+    """One command inside a ``batch``: the same ``type`` and ``params`` it
+    would have sent on its own."""
+
+    type: CommandName
+    params: dict[str, Any]
+
+
+class BatchFailure(TypedDict):
+    index: int
+    type: str
+    error: str
+
+
+class BatchResult(TypedDict, total=False):
+    """A ``batch`` reply's result (see docs/batch.md).
+
+    Atomic batches only succeed with ``ok`` true; ``errors`` is present for
+    ``atomic: false`` batches, which run every op and keep what succeeded.
+    """
+
+    ok: bool
+    count: int
+    results: list[Any]
+    errors: list[BatchFailure]

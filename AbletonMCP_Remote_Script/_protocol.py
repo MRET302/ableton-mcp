@@ -61,3 +61,45 @@ def may_be_complete(buffer: bytes | bytearray, chunk: bytes | bytearray) -> bool
     if len(buffer) > MAX_REQUEST_BYTES or chunk.rstrip()[-1:] == b"}":
         return True
     return bytes(buffer[:64]).lstrip()[:1] not in (b"{", b"")
+
+
+_DECODER = json.JSONDecoder()
+_WHITESPACE = b" \t\r\n"
+
+
+def split_requests(buffer: bytes | bytearray) -> tuple[list[dict[str, Any]], bytes]:
+    """Every complete request at the start of ``buffer``, and the bytes left.
+
+    A client may send the next request before the reply to the previous one
+    arrives (pipelining), so one read can hold several JSON objects back to
+    back, the last perhaps cut short. The leftover bytes are the start of a
+    request still arriving. Raises like :func:`parse_request` on bytes that
+    can never become a request.
+    """
+    if len(buffer) > MAX_REQUEST_BYTES:
+        raise ValueError(f"Request exceeds {MAX_REQUEST_BYTES} bytes")
+    data = bytes(buffer).lstrip(_WHITESPACE)
+    requests: list[dict[str, Any]] = []
+    while data:
+        if data[:1] != b"{":
+            raise ValueError("Malformed request JSON: a request must be a JSON object")
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError as e:
+            if e.end != len(data) or e.reason != "unexpected end of data":
+                raise ValueError("Request is not valid UTF-8")
+            # A character cut off at the end: decode what precedes it.
+            text = data[: e.start].decode("utf-8")
+        try:
+            value, end = _DECODER.raw_decode(text)
+        except ValueError:
+            # Not one complete object yet; parse_request tells "still
+            # arriving" from "never valid" (and raises for the latter).
+            if parse_request(data) is not None:
+                raise ValueError("Malformed request JSON")  # complete yet undecodable
+            break
+        if not isinstance(value, dict):
+            raise TypeError("Request must be a JSON object")
+        requests.append(cast("dict[str, Any]", value))
+        data = text[end:].encode("utf-8").lstrip(_WHITESPACE)
+    return requests, data

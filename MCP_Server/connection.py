@@ -24,6 +24,13 @@ from .schemas import Command
 
 ABLETON_HOST = os.environ.get("ABLETON_HOST", "localhost")
 ABLETON_PORT = int(os.environ.get("ABLETON_PORT", "9877"))
+# The Remote Script (2.19+) serves from Live's main thread, ~20x faster per
+# command than its old socket thread. In a Live started with an older script
+# and hot-reloaded to 2.19, the old server keeps ABLETON_PORT and the fast one
+# listens on the next port until Live restarts; so unless the port is pinned
+# with ABLETON_PORT, connecting tries that one first (a refused localhost
+# connect costs well under a millisecond).
+PROBE_MAIN_LOOP_PORT = "ABLETON_PORT" not in os.environ
 
 # Configure logging
 logging.basicConfig(
@@ -52,6 +59,8 @@ LONG_RUNNING_COMMAND_TIMEOUTS: dict[CommandName, float] = {
     CommandName.SAVE_LIVE_SET: 35.0,
     # The longest wait get_events allows (_MAX_EVENT_WAIT), plus margin.
     CommandName.GET_EVENTS: 35.0,
+    # Up to 5000 ops in one main-thread pass (the Remote Script allows 30 s).
+    CommandName.BATCH: 35.0,
 }
 
 
@@ -95,7 +104,14 @@ class AbletonError(Exception):
     used to be reported as "Communication error with Ableton", which points
     debugging at the socket when the socket is fine, and they used to reset the
     connection, so every rejected parameter forced a needless reconnect.
+
+    ``detail`` is the structured part of the error when the Remote Script sent
+    one (a failed ``batch`` says which op failed and what was rolled back).
     """
+
+    def __init__(self, message: str, detail: dict[str, Any] | None = None) -> None:
+        super().__init__(message)
+        self.detail = detail
 
 
 class AbletonTransportError(Exception):
@@ -113,16 +129,32 @@ class AbletonConnection:
     host: str
     port: int
     sock: socket.socket | None = None
+    # Try port + 1 first (see PROBE_MAIN_LOOP_PORT); off when the port is pinned.
+    probe_main_loop: bool = False
 
     def connect(self) -> bool:
         """Connect to the Ableton Remote Script socket server"""
         if self.sock:
             return True
 
+        if self.probe_main_loop:
+            try:
+                fast = socket.create_connection((self.host, self.port + 1), timeout=0.5)
+            except OSError:
+                pass  # nothing there: the main loop, if any, is on self.port
+            else:
+                fast.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                fast.settimeout(None)
+                self.sock = fast
+                self.port += 1
+                logger.info(f"Connected to Ableton's main-loop server at {self.host}:{self.port}")
+                return True
+
         try:
             self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             self.sock.settimeout(5.0)
             self.sock.connect((self.host, self.port))
+            self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             self.sock.settimeout(None)
             logger.info(f"Connected to Ableton at {self.host}:{self.port}")
             return True
@@ -243,7 +275,11 @@ class AbletonConnection:
 
             if response.get("status") == "error":
                 logger.error(f"Ableton error: {response.get('message')}")
-                raise AbletonError(response.get("message", "Unknown error from Ableton"))
+                detail = response.get("detail")
+                raise AbletonError(
+                    response.get("message", "Unknown error from Ableton"),
+                    cast("dict[str, Any]", detail) if isinstance(detail, dict) else None,
+                )
 
             return response.get("result", {})
         except AbletonError:
@@ -318,7 +354,9 @@ def get_ableton_connection() -> AbletonConnection:
                 logger.info(
                     f"Connecting to Ableton at {ABLETON_HOST}:{ABLETON_PORT} (attempt {attempt}/{max_attempts})..."
                 )
-                _ableton_connection = AbletonConnection(host=ABLETON_HOST, port=ABLETON_PORT)
+                _ableton_connection = AbletonConnection(
+                    host=ABLETON_HOST, port=ABLETON_PORT, probe_main_loop=PROBE_MAIN_LOOP_PORT
+                )
                 if _ableton_connection.connect():
                     logger.info("Created new persistent connection to Ableton")
                     return _ableton_connection

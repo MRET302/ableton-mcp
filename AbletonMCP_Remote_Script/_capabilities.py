@@ -5,11 +5,13 @@ introspection, and the lom_get / lom_invoke probes."""
 from __future__ import annotations
 
 import sys
-from collections.abc import Iterable
+import threading
+from collections.abc import Callable, Iterable
 from typing import Any, cast
 
 from ._base import SurfaceBase
 from ._introspection import introspect_live_api, lom_value, resolve_lom_path
+from ._protocol import DEFAULT_PORT
 from ._source import reload_package
 
 
@@ -26,6 +28,7 @@ class CapabilitiesMixin(SurfaceBase):
             "version": REMOTE_SCRIPT_VERSION,
             "source_hash": SOURCE_HASH,
             "commands": sorted(self._get_command_handlers().keys()),
+            "transport": self._transport_info(),
         }
         try:
             app = self.application()
@@ -39,6 +42,20 @@ class CapabilitiesMixin(SurfaceBase):
             self.log_message("Live version not readable: " + str(e))
         return result
 
+    def _transport_info(self) -> dict[str, Any]:
+        """Which socket servers run: the main-loop one (``_mainloop``) and the
+        socket thread's (``_server``), each with its port."""
+        main_loop: Callable[[], dict[str, Any] | None] | None = getattr(
+            self, "_main_loop_info", None
+        )
+        thread: threading.Thread | None = getattr(self, "server_thread", None)
+        return {
+            "main_loop": main_loop() if main_loop is not None else None,
+            "socket_thread": {"port": DEFAULT_PORT}
+            if thread is not None and thread.is_alive()
+            else None,
+        }
+
     def _reload_remote_script(self) -> dict[str, Any]:
         """Load this Remote Script's code again from disk, without restarting
         Live (which only imports it once, and toggling the Control Surface
@@ -48,8 +65,10 @@ class CapabilitiesMixin(SurfaceBase):
         The surface object stays (its socket, listeners and state); it moves
         to the reloaded class, and the command table is rebuilt from it.
         Listener callbacks bound before the reload keep their old code until
-        they are re-registered. A change to the surface's ``__init__`` or to the
-        socket loop itself still needs a restart.
+        they are re-registered. The main-loop server (``_mainloop``) is
+        reloaded too, and started (on the next port) if Live started with an
+        older script that served from a socket thread. A change to the
+        surface's ``__init__`` still needs a restart.
         """
         package = type(self).__module__
         before = self._get_capabilities().get("source_hash")
@@ -58,6 +77,12 @@ class CapabilitiesMixin(SurfaceBase):
         self.__class__ = fresh.AbletonMCP
         del self._command_handlers  # rebuilt from the new class on next use
         after = getattr(fresh, "SOURCE_HASH", None)
+        # A Live that started with a script older than 2.19 serves from a
+        # socket thread; from now on the main loop serves too (next port).
+        ensure: Callable[[], dict[str, Any] | None] | None = getattr(
+            self, "_ensure_main_loop", None
+        )
+        main_loop = ensure() if ensure is not None else None
         self.log_message(f"AbletonMCP reloaded {len(reloaded)} modules: {before} -> {after}")
         return {
             "reloaded": reloaded,
@@ -65,6 +90,7 @@ class CapabilitiesMixin(SurfaceBase):
             "source_hash": after,
             "changed": before != after,
             "commands": len(self._get_command_handlers()),
+            "main_loop": main_loop,
         }
 
     def _introspect_api(self) -> dict[str, Any]:

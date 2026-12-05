@@ -210,6 +210,8 @@ class CommandName(str, Enum):
     REMOVE_NOTES_RANGE = "remove_notes_range"
     TRANSPOSE_CLIP_NOTES = "transpose_clip_notes"
     LOM_INVOKE = "lom_invoke"
+    # Many commands in one main-thread pass and one undo step.
+    BATCH = "batch"
     BACK_TO_ARRANGEMENT = "back_to_arrangement"
     INSERT_DEVICE = "insert_device"
     DUPLICATE_DEVICE = "duplicate_device"
@@ -403,5 +405,6 @@ MODIFYING_COMMANDS: frozenset[CommandName] = frozenset(
         CommandName.SIMPLER_SAMPLE_ACTION,
         CommandName.MOVE_SLICE,
         CommandName.SET_SAMPLE_WARP_SETTINGS,
+        CommandName.BATCH,
     }
 )

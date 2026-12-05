@@ -1,0 +1,286 @@
+# pyright: strict
+"""``batch``: many commands in one message, one main-thread pass, one undo step.
+
+Wire format (stable; the liveform client depends on it, see docs/batch.md)::
+
+    request params:  {"ops": [{"type": <command>, "params": {...}}, ...],
+                      "atomic": true}
+    success result:  {"ok": true, "count": n, "results": [<result of op 0>, ...]}
+
+With ``atomic`` (the default) the first failing op stops the batch and the
+ops before it are undone; the reply is an error whose ``detail`` says which
+op failed and what the rollback did::
+
+    {"status": "error", "message": "...",
+     "detail": {"failed": {"index": i, "type": t, "error": "..."},
+                "applied": i, "rolled_back": bool, "rollback": "...",
+                "irreversible": [indices of applied ops undo cannot revert],
+                "results": [results of the applied ops]}}
+
+Without ``atomic`` every op runs; the result is ``{"ok": <no op failed>,
+"count", "results" (null for a failed op), "errors": [{"index", "type",
+"error"}]}`` and nothing is rolled back.
+
+How the rollback knows it undoes this batch and not the user's last edit:
+Live's undo has no history to inspect, and an undo step with no undoable
+change in it may not be recorded at all, in which case ``undo`` would revert
+whatever the user did before. So the batch marks its own step: it renames the
+first scene (every set has one) with a marker before the first op, and on
+failure leaves the marker in place, closes the step and undoes once. The
+scene's name coming back without the marker proves the undo reverted this
+step. On success the marker is removed inside the same step, so the batch is
+still a single undo step. Ops that change transport, view or selection are
+not undoable in Live; they are listed under ``irreversible``.
+"""
+
+from __future__ import annotations
+
+from typing import Any, cast
+
+from ._base import SurfaceBase
+from ._support import Deferred, Params
+
+MAX_BATCH_OPS = 5000
+
+# Commands a batch refuses before running anything: they act on the undo
+# history or the batch itself, replace or save the set, touch dialogs, reload
+# this script, or need many ticks by design.
+NOT_BATCHABLE = frozenset(
+    [
+        "batch",
+        "undo",
+        "redo",
+        "reload_remote_script",
+        "new_live_set",
+        "save_live_set",
+        "press_dialog_button",
+        "record_resample",
+        "stop_resample",
+        "get_events",
+        "introspect_api",
+    ]
+)
+
+# Commands whose effect Live's undo does not revert (transport, view,
+# selection, preview, recording state). A batch may run them; if it rolls
+# back, they are reported as irreversible.
+NOT_UNDOABLE = frozenset(
+    [
+        "fire_clip",
+        "stop_clip",
+        "fire_scene",
+        "start_playback",
+        "stop_playback",
+        "stop_all_clips",
+        "set_current_song_time",
+        "jump_to_next_cue",
+        "jump_to_prev_cue",
+        "select_track",
+        "select_scene",
+        "select_clip",
+        "select_device",
+        "show_view",
+        "hide_view",
+        "set_follow_song",
+        "switch_to_arrangement_view",
+        "back_to_arrangement",
+        "preview_browser_item",
+        "stop_preview",
+        "set_session_record",
+        "trigger_session_record",
+        "capture_midi",
+    ]
+)
+
+# Appended to the first scene's name while an atomic batch runs.
+ROLLBACK_MARK = " ⁣mcp-batch"
+
+
+class BatchError(Exception):
+    """A failed atomic batch; ``detail`` goes into the error reply."""
+
+    def __init__(self, message: str, detail: dict[str, Any]) -> None:
+        super().__init__(message)
+        self.detail = detail
+
+
+class BatchMixin(SurfaceBase):
+    def _batch(self, ops: object, atomic: object = True) -> dict[str, Any]:
+        plan = self._plan_batch(ops)
+        handlers = self._get_command_handlers()
+        if not any(handlers[kind].mutates for kind, _ in plan):
+            return self._run_batch_reads(plan, bool(atomic))
+        if not atomic:
+            return self._run_batch_best_effort(plan)
+        return self._run_batch_atomic(plan)
+
+    def _run_batch_reads(self, plan: list[tuple[str, Params]], atomic: bool) -> dict[str, Any]:
+        """Only reads: no undo step and no marker, so the set is untouched."""
+        results: list[Any] = []
+        errors: list[dict[str, Any]] = []
+        for i, (kind, params) in enumerate(plan):
+            try:
+                results.append(self._run_op(kind, params))
+            except Exception as e:
+                failure = {"index": i, "type": kind, "error": str(e)}
+                if atomic:
+                    raise BatchError(
+                        f"batch op {i} ({kind}) failed: {e}. Every op is a read, so nothing needed undoing.",
+                        {
+                            "failed": failure,
+                            "applied": i,
+                            "rolled_back": True,
+                            "rollback": "none needed: read-only batch",
+                            "irreversible": [],
+                            "results": results,
+                        },
+                    ) from e
+                results.append(None)
+                errors.append(failure)
+        if atomic:
+            return {"ok": True, "count": len(plan), "results": results}
+        return {"ok": not errors, "count": len(plan), "results": results, "errors": errors}
+
+    def _plan_batch(self, ops: object) -> list[tuple[str, Params]]:
+        """Check every op before running any: a bad name or shape fails the
+        whole batch with nothing applied."""
+        if not isinstance(ops, list):
+            raise TypeError("ops must be a list of {type, params} objects")
+        items = cast("list[object]", ops)
+        if not items:
+            raise ValueError("ops is empty")
+        if len(items) > MAX_BATCH_OPS:
+            raise ValueError(f"A batch takes at most {MAX_BATCH_OPS} ops, got {len(items)}")
+        handlers = self._get_command_handlers()
+        plan: list[tuple[str, Params]] = []
+        for i, item in enumerate(items):
+            if not isinstance(item, dict):
+                raise TypeError(f"op {i} must be an object with type and params")
+            op = cast("dict[str, object]", item)
+            kind = op.get("type")
+            params = op.get("params", {})
+            if not isinstance(kind, str) or kind not in handlers:
+                raise ValueError(f"op {i}: unknown command {kind!r}")
+            if kind in NOT_BATCHABLE or not handlers[kind].main_thread:
+                raise ValueError(f"op {i}: {kind} cannot run inside a batch")
+            if params is None:
+                params = {}
+            if not isinstance(params, dict):
+                raise TypeError(f"op {i}: params must be an object")
+            plan.append((kind, cast("Params", params)))
+        return plan
+
+    def _run_op(self, kind: str, params: Params) -> Any:
+        result = self._get_command_handlers()[kind].func(params)
+        if isinstance(result, Deferred):
+            # It already did its first tick of work; let it put things back.
+            if result.cleanup is not None:
+                result.cleanup(True)
+            raise TypeError(
+                f"{kind} needs more than one Live tick to finish, which a batch "
+                "cannot wait for; send it on its own"
+            )
+        return result
+
+    def _run_batch_best_effort(self, plan: list[tuple[str, Params]]) -> dict[str, Any]:
+        results: list[Any] = []
+        errors: list[dict[str, Any]] = []
+        song = self._song
+        song.begin_undo_step()
+        try:
+            for i, (kind, params) in enumerate(plan):
+                try:
+                    results.append(self._run_op(kind, params))
+                except Exception as e:
+                    results.append(None)
+                    errors.append({"index": i, "type": kind, "error": str(e)})
+        finally:
+            song.end_undo_step()
+        return {"ok": not errors, "count": len(plan), "results": results, "errors": errors}
+
+    def _run_batch_atomic(self, plan: list[tuple[str, Params]]) -> dict[str, Any]:
+        song = self._song
+        scenes = list(song.scenes)
+        marker_scene = scenes[0] if scenes else None
+        original_name = marker_scene.name if marker_scene is not None else ""
+        marked_name = original_name + ROLLBACK_MARK
+        results: list[Any] = []
+        failure: dict[str, Any] | None = None
+        song.begin_undo_step()
+        try:
+            if marker_scene is not None:
+                marker_scene.name = marked_name
+            for i, (kind, params) in enumerate(plan):
+                try:
+                    results.append(self._run_op(kind, params))
+                except Exception as e:
+                    failure = {"index": i, "type": kind, "error": str(e)}
+                    break
+            if failure is None and marker_scene is not None and _name(marker_scene) == marked_name:
+                marker_scene.name = original_name
+        finally:
+            song.end_undo_step()
+        if failure is None:
+            return {"ok": True, "count": len(plan), "results": results}
+
+        applied = failure["index"]
+        rolled_back, how = self._roll_back(marker_scene, original_name, marked_name)
+        irreversible = [i for i, (kind, _) in enumerate(plan[:applied]) if kind in NOT_UNDOABLE]
+        message = f"batch op {applied} ({failure['type']}) failed: {failure['error']}. "
+        if rolled_back:
+            message += f"The {applied} op(s) before it were undone."
+            if irreversible:
+                message += f" Ops {irreversible} change transport, view or selection, which undo does not revert."
+        else:
+            message += f"Rolling back the {applied} op(s) before it failed: {how}"
+        raise BatchError(
+            message,
+            {
+                "failed": failure,
+                "applied": applied,
+                "rolled_back": rolled_back,
+                "rollback": how,
+                "irreversible": irreversible,
+                "results": results,
+            },
+        )
+
+    def _roll_back(
+        self, marker_scene: Any, original_name: str, marked_name: str
+    ) -> tuple[bool, str]:
+        """Undo the batch's step and check, by the marker, that it was ours."""
+        if marker_scene is None:
+            # No scene to mark: an empty step can't be told from a real one,
+            # so undoing could revert the user's own last edit. Don't.
+            return False, "the set has no scene to mark the undo step with; nothing was undone"
+        if _name(marker_scene) != marked_name:
+            # An op renamed or deleted the marked scene; undo would still
+            # revert the step, but it can't be verified, so it isn't run.
+            return (
+                False,
+                "an op changed the first scene, so the undo step could not be verified; nothing was undone",
+            )
+        try:
+            self._song.undo()
+        except Exception as e:
+            self._restore_name(marker_scene, original_name)
+            return False, f"Live's undo raised: {e}"
+        name = _name(marker_scene)
+        if name == original_name:
+            return True, "undo"
+        self._restore_name(marker_scene, original_name)
+        return False, f"after undo the marker scene reads {name!r}; the batch's step was not undone"
+
+    @staticmethod
+    def _restore_name(scene: Any, name: str) -> None:
+        try:
+            scene.name = name
+        except Exception:
+            pass
+
+
+def _name(scene: Any) -> str | None:
+    try:
+        return str(scene.name)
+    except Exception:
+        return None

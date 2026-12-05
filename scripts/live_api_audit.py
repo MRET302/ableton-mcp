@@ -92,11 +92,19 @@ def take_snapshot(out_dir: pathlib.Path) -> pathlib.Path:
         sys.exit(f"Could not reach the Remote Script on {ABLETON_HOST}:{ABLETON_PORT}")
     try:
         dump = conn.send_command(CommandName.INTROSPECT_API)
+        # The edition (Intro, Standard, Suite) changes which devices load, not
+        # the API, but a snapshot should say which Live it describes.
+        edition = conn.send_command(CommandName.GET_CAPABILITIES).get("edition")
     finally:
         conn.disconnect()
     version = dump["live_version"]
+    if edition:
+        dump["edition"] = edition
     out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / f"live-{version}.json"
+    # live-<version>-<edition>.json; snapshots taken before the edition was
+    # recorded are plain live-<version>.json (live-12.4.16.json is Intro).
+    suffix = f"-{str(edition).lower()}" if edition else ""
+    path = out_dir / f"live-{version}{suffix}.json"
     write_json(path, dump)
     classes = cast("Json", dump["classes"])
     members = sum(len(c.get("members", {})) for c in classes.values())
@@ -733,8 +741,11 @@ def render_report(
 
 
 def latest_snapshot(out_dir: pathlib.Path) -> pathlib.Path:
-    def key(p: pathlib.Path) -> tuple[int, ...]:
-        return tuple(int(x) for x in p.stem.removeprefix("live-").split("."))
+    def key(p: pathlib.Path) -> tuple[tuple[int, ...], bool]:
+        # live-12.4.16.json or live-12.4.16-suite.json; at one version, the
+        # one that names its edition is the newer.
+        version, _, edition = p.stem.removeprefix("live-").partition("-")
+        return tuple(int(x) for x in version.split(".")), bool(edition)
 
     snaps = sorted(out_dir.glob("live-*.json"), key=key)
     if not snaps:
