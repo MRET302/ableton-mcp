@@ -1592,3 +1592,175 @@ def test_sidechain_on_a_device_without_one_errors(surface):
     )
     assert resp["status"] == "error"
     assert "no sidechain input" in resp["message"]
+
+
+# ── Ramped envelopes ──────────────────────────────────────────────────────────
+
+
+def _ramp_values(steps):
+    return [round(v, 4) for _, _, v in steps]
+
+
+def test_set_clip_envelope_ramp_moves_in_a_straight_line(surface):
+    surface._song.tracks[0].devices = [_Device(name="Auto Filter")]
+    slot = surface._song.tracks[0].clip_slots[0]
+    slot.create_clip(4.0)
+    resp = surface._process_command(
+        {
+            "type": "set_clip_envelope",
+            "params": {
+                "track_index": 0,
+                "clip_index": 0,
+                "device_index": 0,
+                "parameter_index": 1,
+                "shape": "ramp",
+                "points": [{"time": 0.0, "value": 0.0}, {"time": 1.0, "value": 1.0}],
+            },
+        }
+    )
+    assert resp["status"] == "success", resp
+    steps = slot.clip.last_envelope.steps
+    ramp = steps[:-1]
+    assert len(ramp) == 16  # 1/16-beat steps over one beat
+    values = _ramp_values(ramp)
+    assert values == sorted(values) and 0.0 < values[0] < 0.1 and 0.9 < values[-1] < 1.0
+    assert steps[-1] == (1.0, 3.0, 1.0)  # the last value holds to the clip's end
+
+
+def test_envelope_values_are_clamped_to_the_parameter_range(surface):
+    surface._song.tracks[0].devices = [_Device(name="Auto Filter")]
+    slot = surface._song.tracks[0].clip_slots[0]
+    slot.create_clip(4.0)
+    surface._process_command(
+        {
+            "type": "set_clip_envelope",
+            "params": {
+                "track_index": 0,
+                "clip_index": 0,
+                "device_index": 0,
+                "parameter_index": 1,
+                "points": [{"time": 0.0, "value": 7.0}],
+            },
+        }
+    )
+    assert slot.clip.last_envelope.steps == [(0.0, 4.0, 1.0)]
+
+
+class _ArrangementClip(_Clip):
+    def __init__(self, name, start_time, length):
+        super().__init__(name=name, length=length)
+        self.start_time = start_time
+
+
+class _RefusingClip(_ArrangementClip):
+    def create_automation_envelope(self, parameter):
+        raise RuntimeError("Not a session clip or parameter belongs to another track.")
+
+
+def _arranged(surface, clip_type=_ArrangementClip):
+    track = surface._song.tracks[0]
+    for value in (track.mixer_device.volume, *track.mixer_device.sends):
+        value.name, value.min, value.max = "Mixer", 0.0, 1.0
+    track.arrangement_clips = [clip_type("Intro", 0.0, 16.0), clip_type("Drop", 16.0, 8.0)]
+    return track
+
+
+def test_arrangement_clip_envelope_rides_the_mixer(surface):
+    track = _arranged(surface)
+    resp = surface._process_command(
+        {
+            "type": "set_arrangement_clip_envelope",
+            "params": {
+                "track_index": 0,
+                "clip_start": 16.0,
+                "mixer": "send:1",
+                "points": [{"time": 0.0, "value": 0.0}, {"time": 4.0, "value": 0.6}],
+            },
+        }
+    )
+    assert resp["status"] == "success", resp
+    assert resp["result"]["clip_name"] == "Drop"
+    assert resp["result"]["experimental"] is True
+    drop = track.arrangement_clips[1]
+    assert len(drop.last_envelope.steps) == 64 + 1  # a ramp by default, then the hold
+    assert track.arrangement_clips[0].last_envelope is None
+
+
+def test_arrangement_clip_envelope_explains_lives_refusal(surface):
+    _arranged(surface, _RefusingClip)
+    resp = surface._process_command(
+        {
+            "type": "set_arrangement_clip_envelope",
+            "params": {"track_index": 0, "clip_start": 0.0, "mixer": "volume", "points": []},
+        }
+    )
+    assert resp["status"] == "error"
+    assert "Not a session clip" in resp["message"]
+    assert "duplicate_to_arrangement" in resp["message"]
+
+
+def test_arrangement_clip_envelope_needs_a_clip_at_that_beat(surface):
+    _arranged(surface)
+    resp = surface._process_command(
+        {
+            "type": "set_arrangement_clip_envelope",
+            "params": {"track_index": 0, "clip_start": 4.0, "mixer": "volume", "points": []},
+        }
+    )
+    assert resp["status"] == "error"
+    assert "clips start at: 0, 16" in resp["message"]
+
+
+def test_arrangement_clip_envelope_rejects_an_unknown_mixer_target(surface):
+    _arranged(surface)
+    resp = surface._process_command(
+        {
+            "type": "set_arrangement_clip_envelope",
+            "params": {"track_index": 0, "clip_start": 0.0, "mixer": "reverb", "points": []},
+        }
+    )
+    assert resp["status"] == "error"
+    assert "send:N" in resp["message"]
+
+
+def test_set_clip_warping_sets_the_warp_mode(surface):
+    slot = surface._song.tracks[0].clip_slots[0]
+    slot.create_clip(4.0)
+    clip = slot.clip
+    clip.is_audio_clip, clip.is_midi_clip, clip.warp_mode = True, False, 0
+    params = {"track_index": 0, "clip_index": 0, "warping": True, "warp_mode": 3}
+    resp = surface._process_command({"type": "set_clip_warping", "params": params})
+    assert resp["status"] == "success", resp
+    assert resp["result"] == {"warping": True, "warp_mode": 3}
+    # without a mode, the mode is left as it was
+    params = {"track_index": 0, "clip_index": 0, "warping": False}
+    resp = surface._process_command({"type": "set_clip_warping", "params": params})
+    assert resp["result"] == {"warping": False, "warp_mode": 3}
+
+
+def test_source_hash_matches_the_servers():
+    """The Remote Script and the MCP server hash the same files the same way,
+    or the stale-install check would always fire (or never)."""
+    import os
+
+    from AbletonMCP_Remote_Script._source import source_hash
+    from MCP_Server.provenance import checkout_source_hash
+
+    directory = os.path.dirname(os.path.abspath(remote.__file__))
+    assert source_hash(directory) == checkout_source_hash()
+    assert remote.SOURCE_HASH == checkout_source_hash()
+
+
+def test_reload_swaps_in_the_reloaded_class(surface):
+    old_class = type(surface)
+    resp = surface._process_command({"type": "reload_remote_script", "params": {}})
+    assert resp["status"] == "success", resp
+    result = resp["result"]
+    assert result["reloaded"][-1] == "(package)"
+    assert "_clips" in result["reloaded"]
+    assert result["changed"] is False  # nothing on disk changed in between
+    assert type(surface) is not old_class
+    assert type(surface) is remote.AbletonMCP
+    # the rebuilt table answers through the new code
+    resp = surface._process_command({"type": "get_capabilities", "params": {}})
+    assert resp["result"]["source_hash"] == result["source_hash"]

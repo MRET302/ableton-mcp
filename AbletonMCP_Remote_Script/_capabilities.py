@@ -4,11 +4,13 @@ introspection, and the lom_get / lom_invoke probes."""
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Iterable
 from typing import Any, cast
 
 from ._base import SurfaceBase
 from ._introspection import introspect_live_api, lom_value, resolve_lom_path
+from ._source import reload_package
 
 
 class CapabilitiesMixin(SurfaceBase):
@@ -18,10 +20,11 @@ class CapabilitiesMixin(SurfaceBase):
         """Report the command set this installed Remote Script actually handles."""
         # Defined in the package __init__ (the install recipe reads it there),
         # which imports this module, so it is looked up at call time.
-        from . import REMOTE_SCRIPT_VERSION
+        from . import REMOTE_SCRIPT_VERSION, SOURCE_HASH
 
         result: dict[str, Any] = {
             "version": REMOTE_SCRIPT_VERSION,
+            "source_hash": SOURCE_HASH,
             "commands": sorted(self._get_command_handlers().keys()),
         }
         try:
@@ -35,6 +38,34 @@ class CapabilitiesMixin(SurfaceBase):
         except Exception as e:
             self.log_message("Live version not readable: " + str(e))
         return result
+
+    def _reload_remote_script(self) -> dict[str, Any]:
+        """Load this Remote Script's code again from disk, without restarting
+        Live (which only imports it once, and toggling the Control Surface
+        doesn't re-import). Run ``just install-remote`` first: this reloads
+        the installed copy.
+
+        The surface object stays (its socket, listeners and state); it moves
+        to the reloaded class, and the command table is rebuilt from it.
+        Listener callbacks bound before the reload keep their old code until
+        they are re-registered. A change to the surface's ``__init__`` or to the
+        socket loop itself still needs a restart.
+        """
+        package = type(self).__module__
+        before = self._get_capabilities().get("source_hash")
+        reloaded = reload_package(package)
+        fresh = sys.modules[package]
+        self.__class__ = fresh.AbletonMCP
+        del self._command_handlers  # rebuilt from the new class on next use
+        after = getattr(fresh, "SOURCE_HASH", None)
+        self.log_message(f"AbletonMCP reloaded {len(reloaded)} modules: {before} -> {after}")
+        return {
+            "reloaded": reloaded,
+            "source_hash_before": before,
+            "source_hash": after,
+            "changed": before != after,
+            "commands": len(self._get_command_handlers()),
+        }
 
     def _introspect_api(self) -> dict[str, Any]:
         """Dump the Live API this build exposes, for the coverage audit.

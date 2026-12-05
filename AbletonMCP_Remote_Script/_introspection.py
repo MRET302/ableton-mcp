@@ -149,11 +149,20 @@ def resolve_lom_path(roots: Mapping[str, object], path: str) -> tuple[object, st
     Returns ``(parent, last_name, value)``.
     """
     steps = path.split(".")
-    if not steps or steps[0] not in roots:
+    # the root may be indexed too: "$notes[3].pitch" reaches into a stored list
+    root, root_index = steps[0], None
+    if "[" in root and root.endswith("]"):
+        root, _, rest = root.partition("[")
+        root_index = rest[:-1]
+    if root not in roots:
         raise ValueError("A path starts with one of: {}".format(", ".join(sorted(roots))))
     parent: object = None
-    name: str = steps[0]
-    obj: object = roots[steps[0]]
+    name: str = root
+    obj: object = roots[root]
+    if root_index is not None:
+        if not root_index.lstrip("-").isdigit():
+            raise ValueError(f"Bad index in {steps[0]!r}")
+        parent, obj = obj, list(cast("Iterable[object]", obj))[int(root_index)]
     for step in steps[1:]:
         match = _LOM_PATH_STEP.match(step)
         if match is None:

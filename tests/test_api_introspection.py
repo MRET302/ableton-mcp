@@ -183,13 +183,31 @@ def test_paths_follow_attributes_and_indexes():
     assert parent.name == "Bass"
 
 
+def test_a_stored_root_can_be_indexed():
+    notes = [_Obj(pitch=34), _Obj(pitch=46)]
+    roots = {**_roots(), "$n": notes}
+
+    parent, name, value = remote._resolve_lom_path(roots, "$n[1].pitch")
+    assert (name, value) == ("pitch", 46)
+    assert parent is notes[1]
+    assert remote._resolve_lom_path(roots, "$n[-1]")[2] is notes[1]
+
+
 @pytest.mark.parametrize(
     "path",
-    ["os.system", "song.__class__", "song.tracks[0].__dict__", "song._private", "song.a b"],
+    [
+        "os.system",
+        "$n[x].pitch",
+        "song[0].tempo",
+        "song.__class__",
+        "song.tracks[0].__dict__",
+        "song._private",
+        "song.a b",
+    ],
 )
 def test_paths_cannot_leave_the_live_object_model(path):
-    with pytest.raises(ValueError):
-        remote._resolve_lom_path(_roots(), path)
+    with pytest.raises((ValueError, TypeError)):
+        remote._resolve_lom_path({**_roots(), "$n": []}, path)
 
 
 def test_values_render_live_objects_by_name_and_value_types_by_field():

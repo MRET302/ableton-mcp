@@ -10,6 +10,7 @@ This module puts them together and owns the command dispatch table.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from typing import Any
 
@@ -31,6 +32,7 @@ from ._scenes import ScenesMixin
 from ._server import ServerMixin
 from ._simpler import SimplerMixin
 from ._song import SongMixin
+from ._source import source_hash
 from ._support import WAIT, Command, Deferred, Params, finite_number
 from ._tracks import TracksMixin
 from ._view import ViewMixin
@@ -38,7 +40,11 @@ from ._view import ViewMixin
 # Bumped whenever the command set changes. Exposed via get_capabilities so a
 # client can detect when the installed Remote Script is older than the MCP
 # server's tool list (reinstall the Remote Script after updating).
-REMOTE_SCRIPT_VERSION = "2.17.0"
+REMOTE_SCRIPT_VERSION = "2.18.0"
+
+# What this package's source hashes to, taken when the modules loaded (so
+# after a reload it describes the reloaded code, whatever is on disk later).
+SOURCE_HASH = source_hash(os.path.dirname(os.path.abspath(__file__)))
 
 # The names these helpers had when the script was a single module, for tests
 # and tools that reach into it (``import AbletonMCP_Remote_Script as remote``).
@@ -738,7 +744,10 @@ class AbletonMCP(
             ),
             "set_clip_warping": cmd(
                 lambda p: self._set_clip_warping(
-                    p.get("track_index", 0), p.get("clip_index", 0), p.get("warping", True)
+                    p.get("track_index", 0),
+                    p.get("clip_index", 0),
+                    p.get("warping", True),
+                    p.get("warp_mode"),
                 ),
                 mutates=True,
             ),
@@ -783,6 +792,19 @@ class AbletonMCP(
                     p.get("device_index", 0),
                     p.get("parameter_index", 0),
                     p.get("points", []),
+                    str(p.get("shape", "step")),
+                ),
+                mutates=True,
+            ),
+            "set_arrangement_clip_envelope": cmd(
+                lambda p: self._set_arrangement_clip_envelope(
+                    p.get("track_index", 0),
+                    p.get("clip_start", 0.0),
+                    p.get("points", []),
+                    p.get("device_index"),
+                    p.get("parameter_index"),
+                    p.get("mixer"),
+                    str(p.get("shape", "ramp")),
                 ),
                 mutates=True,
             ),
@@ -866,6 +888,7 @@ class AbletonMCP(
             ),
             # ── Capability discovery / observability ──────────────────────────
             "get_capabilities": cmd(lambda p: self._get_capabilities()),
+            "reload_remote_script": cmd(lambda p: self._reload_remote_script()),
             "get_meters": cmd(lambda p: self._get_meters()),
             # Reflection over the whole Live module; large, so a wider timeout.
             "introspect_api": cmd(lambda p: self._introspect_api(), timeout=30.0),

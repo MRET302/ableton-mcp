@@ -39,6 +39,7 @@ class CommandName(str, Enum):
     GET_RETURN_TRACKS = "get_return_tracks"
     GET_TRACK_ROUTING = "get_track_routing"
     GET_CAPABILITIES = "get_capabilities"
+    RELOAD_REMOTE_SCRIPT = "reload_remote_script"
     GET_METERS = "get_meters"
     GET_CLIP_FILE_PATH = "get_clip_file_path"
     GET_TRANSPORT_STATE = "get_transport_state"
@@ -182,6 +183,7 @@ class CommandName(str, Enum):
     SET_CLIP_LAUNCH_MODE = "set_clip_launch_mode"
     SET_CLIP_LEGATO = "set_clip_legato"
     SET_CLIP_ENVELOPE = "set_clip_envelope"
+    SET_ARRANGEMENT_CLIP_ENVELOPE = "set_arrangement_clip_envelope"
     SET_CLIP_TEMPO_ENVELOPE = "set_clip_tempo_envelope"
     CLEAR_CLIP_ENVELOPE = "clear_clip_envelope"
     JUMP_TO_NEXT_CUE = "jump_to_next_cue"
@@ -335,6 +337,7 @@ MODIFYING_COMMANDS: frozenset[CommandName] = frozenset(
         CommandName.SET_CLIP_LAUNCH_MODE,
         CommandName.SET_CLIP_LEGATO,
         CommandName.SET_CLIP_ENVELOPE,
+        CommandName.SET_ARRANGEMENT_CLIP_ENVELOPE,
         CommandName.SET_CLIP_TEMPO_ENVELOPE,
         CommandName.CLEAR_CLIP_ENVELOPE,
         CommandName.JUMP_TO_NEXT_CUE,

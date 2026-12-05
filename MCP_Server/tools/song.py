@@ -279,7 +279,29 @@ def get_capabilities(ctx: Context) -> dict[str, Any]:
     result["server"] = server_provenance()
     # And the reverse: a Remote Script in Live older (or newer) than the one
     # in this checkout, which a complete command list does not reveal.
-    result["remote_script"] = remote_script_drift(result.get("version"))
+    result["remote_script"] = remote_script_drift(result.get("version"), result.get("source_hash"))
+    return result
+
+
+@tool()
+def reload_remote_script(ctx: Context) -> dict[str, Any]:
+    """
+    Load the Remote Script's code again from disk, without restarting Live.
+
+    Run `just install-remote` first: this reloads the copy installed in
+    Live's User Library, not the checkout. Returns the modules reloaded and the
+    source hash before and after, plus the drift check against this checkout
+    (`remote_script.stale` false means Live now runs exactly the checkout's
+    code). Needs a Remote Script that has this command (2.18.0 or later);
+    older ones need one last restart.
+
+    Listener callbacks registered before the reload keep their old code, and
+    a change to the surface's __init__ or socket loop still needs a restart.
+    """
+    result = send(CommandName.RELOAD_REMOTE_SCRIPT)
+    result["remote_script"] = remote_script_drift(
+        send(CommandName.GET_CAPABILITIES).get("version"), result.get("source_hash")
+    )
     return result
 
 

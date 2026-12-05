@@ -1,6 +1,6 @@
 """Clip lifecycle and properties (not their notes — see :mod:`notes`)."""
 
-from typing import Any
+from typing import Any, Literal
 
 from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
@@ -8,7 +8,14 @@ from mcp.server.mcpserver.exceptions import ToolError
 from ..app import tool
 from ..commands import CommandName
 from ..connection import send
-from ..live_enums import ClipLaunchQuantization, GridQuantization, LaunchMode, coerce
+from ..live_enums import (
+    ClipLaunchQuantization,
+    GridQuantization,
+    LaunchMode,
+    WarpMode,
+    coerce,
+    label_for,
+)
 from ..schemas import EnvelopePoint
 
 
@@ -231,20 +238,42 @@ def set_clip_pitch(
 
 
 @tool()
-def set_clip_warping(ctx: Context, track_index: int, clip_index: int, warping: bool = True) -> str:
+def set_clip_warping(
+    ctx: Context,
+    track_index: int,
+    clip_index: int,
+    warping: bool = True,
+    warp_mode: WarpMode | None = None,
+) -> str:
     """
-    Enable/disable warping on an audio clip.
+    Enable/disable warping on an audio clip, and optionally set its warp mode.
+
+    Live doesn't play an unwarped clip's envelopes (it keeps them, and they
+    play again once the clip is warped). To keep automation on a loop that
+    is already at the song's tempo, warp it in 'repitch' mode: at a 1:1
+    ratio that plays the file sample for sample.
 
     Parameters:
     - track_index: The index of the track containing the clip
     - clip_index: The index of the clip slot
     - warping: True to warp, False for un-warped playback
+    - warp_mode: 'beats' for drums/rhythmic, 'tones' for monophonic pitched,
+      'texture' for pads, 'repitch' for tape-style (sample-exact at 1:1),
+      'complex'/'complex pro' for full mixes. Omit to leave unchanged.
     """
-    send(
+    result = send(
         CommandName.SET_CLIP_WARPING,
-        {"track_index": track_index, "clip_index": clip_index, "warping": warping},
+        {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "warping": warping,
+            "warp_mode": None if warp_mode is None else coerce(WarpMode, warp_mode).live_value,
+        },
     )
-    return f"Set clip warping to {warping}"
+    mode = result.get("warp_mode")
+    return f"Set clip warping to {result.get('warping', warping)}" + (
+        f", warp mode {label_for(WarpMode, int(mode))}" if mode is not None else ""
+    )
 
 
 @tool()
@@ -367,12 +396,14 @@ def set_clip_envelope(
     device_index: int,
     parameter_index: int,
     points: list[EnvelopePoint],
+    shape: Literal["step", "ramp"] = "step",
 ) -> str:
     """
-    Write a clip automation envelope for a device parameter (step breakpoints).
+    Write a clip automation envelope for a device parameter.
 
-    Replaces any existing envelope for that parameter in the clip. Points are
-    step segments: each point's value holds until the next point's time.
+    Replaces any existing envelope for that parameter in the clip. With
+    shape "step" each point's value holds until the next point's time; with
+    "ramp" the value moves in a straight line between points (a sweep).
 
     Parameters:
     - track_index: The index of the track containing the clip and device
@@ -380,6 +411,7 @@ def set_clip_envelope(
     - device_index: The index of the device on that track
     - parameter_index: The parameter to automate (see get_device_parameters)
     - points: List of {time (beats), value} breakpoints
+    - shape: "step" (default) or "ramp"
     """
     result = send(
         CommandName.SET_CLIP_ENVELOPE,
@@ -389,6 +421,7 @@ def set_clip_envelope(
             "device_index": device_index,
             "parameter_index": parameter_index,
             "points": points,
+            "shape": shape,
         },
     )
     return f"Wrote {result.get('point_count', len(points))}-point envelope for '{result.get('parameter', '')}'"
@@ -545,3 +578,48 @@ def remove_warp_marker(ctx: Context, track_index: int, clip_index: int, beat_tim
             f"No warp marker removed at beat {beat_time}. Markers: {result.get('warp_markers')}"
         )
     return f"Removed the warp marker at beat {beat_time}. Markers: {result.get('warp_markers')}"
+
+
+@tool()
+def set_arrangement_clip_envelope(
+    ctx: Context,
+    track_index: int,
+    clip_start: float,
+    points: list[EnvelopePoint],
+    device_index: int | None = None,
+    parameter_index: int | None = None,
+    mixer: str | None = None,
+    shape: Literal["step", "ramp"] = "ramp",
+) -> dict[str, Any]:
+    """
+    EXPERIMENTAL, DOES NOT WORK in Live 12.4.16. Kept for investigation;
+    don't use it to make music. Live refuses automation envelopes on
+    Arrangement clips ("Not a session clip or parameter belongs to another
+    track"). To automate one section: copy its Session clip to a free slot
+    (duplicate_clip), automate the copy with set_clip_envelope, remove the
+    Arrangement clip (delete_arrangement_range) and put the copy in its
+    place (duplicate_to_arrangement). The copy keeps its envelopes.
+
+    Intended behaviour: automate a clip already in the Arrangement.
+
+    Parameters:
+    - track_index: The track
+    - clip_start: Where the Arrangement clip starts, in beats
+    - points: {time, value} breakpoints; time is beats from the clip's
+      start, value is in the parameter's own range
+    - device_index, parameter_index: The device parameter to automate, or
+    - mixer: "volume", "pan" or "send:N" instead
+    - shape: "ramp" (default) or "step"
+    """
+    params: dict[str, Any] = {
+        "track_index": track_index,
+        "clip_start": clip_start,
+        "points": points,
+        "shape": shape,
+    }
+    if mixer is not None:
+        params["mixer"] = mixer
+    else:
+        params["device_index"] = device_index
+        params["parameter_index"] = parameter_index
+    return send(CommandName.SET_ARRANGEMENT_CLIP_ENVELOPE, params)

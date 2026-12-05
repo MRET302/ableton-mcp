@@ -8,7 +8,7 @@ the browser. It can also listen: it records Live's own output and measures
 loudness, spectrum, key, tempo and stereo image, so it can hear the result of
 what it changed.
 
-It has 203 tools. Live 12 is the target; it is tested against Live 12.4.16
+It has 205 tools. Live 12 is the target; it is tested against Live 12.4.16
 (Intro edition).
 
 ## Contents
@@ -109,9 +109,13 @@ regular, return or master tracks.
   `add_warp_marker`, `move_warp_marker`, `remove_warp_marker`
 - `set_clip_launch_mode`, `set_clip_launch_quantization`, `set_clip_legato`
 - `set_clip_envelope`, `get_clip_envelope`, `clear_clip_envelope` (clip
-  automation for any device parameter), `set_clip_tempo_envelope`
+  automation for any device parameter, as steps or ramps), `set_clip_tempo_envelope`
 - `get_clip_envelopes` (which parameters a clip automates),
   `clear_clip_envelope_range`, `clear_all_clip_envelopes`
+- `set_arrangement_clip_envelope`: **experimental, does not work in Live
+  12.4.16**, which refuses automation on Arrangement clips. It is kept for
+  investigation. To automate one section, automate a Session clip and copy
+  it into the Arrangement; the copy keeps its envelopes.
 
 ### MIDI notes
 
@@ -385,7 +389,7 @@ There are two processes:
    | `commands.py` | `CommandName`: the command vocabulary, and which commands modify state |
    | `live_enums.py` | Musical names for Live's integer enums (grids, warp modes, …), both ways |
    | `schemas.py` | Typed shapes for the wire protocol and result payloads |
-   | `tools/` | The 203 tools, split by area of Live (clips, tracks, devices, …) |
+   | `tools/` | The 205 tools, split by area of Live (clips, tracks, devices, …) |
    | `audio/` | Capture (`sources.py`) and measurement (`analysis.py`) |
 
 Because the two processes can't share code, the command vocabulary is a

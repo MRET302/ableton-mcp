@@ -284,12 +284,23 @@ class ClipsMixin(SurfaceBase):
         clip.pitch_fine = float(fine)
         return {"pitch_coarse": clip.pitch_coarse, "pitch_fine": clip.pitch_fine}
 
-    def _set_clip_warping(self, track_index: int, clip_index: int, warping: bool) -> dict[str, Any]:
+    def _set_clip_warping(
+        self, track_index: int, clip_index: int, warping: bool, warp_mode: int | None = None
+    ) -> dict[str, Any]:
+        """Warp on or off, and optionally the warp mode (Live's number).
+
+        Warping matters beyond timing: Live 12.4.16 doesn't play an unwarped
+        clip's envelopes at all (they are kept, and play once it's warped).
+        Re-Pitch at a 1:1 ratio plays a file at its own tempo sample for
+        sample, so it's the way to keep envelopes on a pre-cut loop.
+        """
         clip = self._get_clip(track_index, clip_index)
         if not clip.is_audio_clip:
             raise Exception("Clip is not an audio clip")
         clip.warping = bool(warping)
-        return {"warping": clip.warping}
+        if warp_mode is not None:
+            clip.warp_mode = type(clip.warp_mode)(int(warp_mode))
+        return {"warping": clip.warping, "warp_mode": int(clip.warp_mode)}
 
     def _crop_clip(self, track_index: int, clip_index: int) -> dict[str, Any]:
         clip = self._get_clip(track_index, clip_index)
@@ -334,28 +345,98 @@ class ClipsMixin(SurfaceBase):
         device_index: int,
         parameter_index: int,
         points: list[dict[str, Any]],
+        shape: str = "step",
     ) -> dict[str, Any]:
         clip = self._get_clip(track_index, clip_index)
         device = self._get_device(track_index, device_index)
         if parameter_index < 0 or parameter_index >= len(device.parameters):
             raise IndexError("Parameter index out of range")
         param = device.parameters[parameter_index]
-        clip.clear_envelope(param)
-        envelope = clip.create_automation_envelope(param)
-        pts = list(points)
-        for i, point in enumerate(pts):
-            time = float(point.get("time", 0.0))
-            value = float(point.get("value", 0.0))
-            if i + 1 < len(pts):
-                length = float(pts[i + 1].get("time", time)) - time
-            else:
-                length = max(0.0, clip.length - time)
-            envelope.insert_step(time, length, value)
+        steps = _write_envelope(clip, param, points, shape)
         return {
             "track_index": track_index,
             "clip_index": clip_index,
             "parameter": param.name,
-            "point_count": len(pts),
+            "point_count": len(points),
+            "step_count": steps,
+        }
+
+    def _envelope_target(
+        self,
+        track_index: int,
+        device_index: int | None,
+        parameter_index: int | None,
+        mixer: str | None,
+    ) -> Any:
+        """A device parameter, or a mixer one: "volume", "pan" or "send:N"."""
+        track = self._get_track(track_index)
+        if mixer is not None:
+            key = mixer.strip().lower()
+            if key == "volume":
+                return track.mixer_device.volume
+            if key in ("pan", "panning"):
+                return track.mixer_device.panning
+            if key.startswith("send:"):
+                sends = track.mixer_device.sends
+                index = int(key.split(":", 1)[1])
+                if not 0 <= index < len(sends):
+                    raise IndexError(f"Send {index} out of range ({len(sends)} sends)")
+                return sends[index]
+            raise ValueError(f'Unknown mixer target {mixer!r}: use "volume", "pan" or "send:N"')
+        if device_index is None or parameter_index is None:
+            raise ValueError("Give device_index and parameter_index, or mixer")
+        device = self._get_device(track_index, device_index)
+        if not 0 <= parameter_index < len(device.parameters):
+            raise IndexError("Parameter index out of range")
+        return device.parameters[parameter_index]
+
+    def _set_arrangement_clip_envelope(
+        self,
+        track_index: int,
+        clip_start: float,
+        points: list[dict[str, Any]],
+        device_index: int | None = None,
+        parameter_index: int | None = None,
+        mixer: str | None = None,
+        shape: str = "ramp",
+    ) -> dict[str, Any]:
+        """EXPERIMENTAL, kept for investigation: Live 12.4.16 refuses it.
+
+        Automate a clip already in the Arrangement: the clip that starts at
+        ``clip_start`` (beats). Point times are beats from the clip's start.
+
+        Probed live in 12.4.16: ``create_automation_envelope`` on an
+        Arrangement clip raises "Not a session clip or parameter belongs to
+        another track" for mixer and device parameters, on MIDI and audio
+        tracks. What works instead: automate a Session clip, then
+        duplicate_clip_to_arrangement (the copy keeps its envelopes).
+        """
+        track = self._get_track(track_index)
+        start = finite_number(clip_start, "clip_start", -1e7, 1e7)
+        clips = [c for c in track.arrangement_clips if abs(c.start_time - start) < 1e-3]
+        if not clips:
+            starts = ", ".join(f"{c.start_time:g}" for c in track.arrangement_clips)
+            raise ValueError(
+                f"No Arrangement clip starts at beat {start:g} (clips start at: {starts})"
+            )
+        param = self._envelope_target(track_index, device_index, parameter_index, mixer)
+        try:
+            steps = _write_envelope(clips[0], param, points, shape)
+        except RuntimeError as e:
+            raise RuntimeError(
+                f"Live refused automation on an Arrangement clip ({e}). This tool is "
+                "experimental: Live 12.4.16 accepts envelopes only on Session clips. "
+                "Automate a Session clip with set_clip_envelope, then copy it in with "
+                "duplicate_to_arrangement; the copy keeps its envelopes."
+            ) from e
+        return {
+            "track_index": track_index,
+            "clip_start": clips[0].start_time,
+            "clip_name": clips[0].name,
+            "parameter": param.name,
+            "point_count": len(points),
+            "step_count": steps,
+            "experimental": True,
         }
 
     def _clear_clip_envelope(
@@ -949,3 +1030,49 @@ _NOTE_FIELDS: dict[str, tuple[float, float]] = {
     "velocity_deviation": (-127.0, 127.0),
     "release_velocity": (0.0, 127.0),
 }
+
+
+# Ramps are written as short steps: insert_step uses the parameter's own
+# units (verified), while create_event's units are unprobed.
+_RAMP_STEP = 1.0 / 16  # beats
+_RAMP_MAX_STEPS = 1024
+
+
+def _write_envelope(clip: Any, param: Any, points: list[dict[str, Any]], shape: str) -> int:
+    """Replace ``param``'s envelope in ``clip`` with ``points``.
+
+    "step" holds each value until the next point; "ramp" moves in a straight
+    line from each point to the next. The last value holds to the clip's end.
+    Returns how many steps were written.
+    """
+    if shape not in ("step", "ramp"):
+        raise ValueError('shape must be "step" or "ramp"')
+    pts = sorted(
+        ((float(p.get("time", 0.0)), float(p.get("value", 0.0))) for p in points),
+        key=lambda p: p[0],
+    )
+    lo, hi = float(param.min), float(param.max)
+    pts = [(t, min(hi, max(lo, v))) for t, v in pts]
+    clip.clear_envelope(param)
+    envelope = clip.create_automation_envelope(param)
+    steps = 0
+    for i, (time, value) in enumerate(pts):
+        if i + 1 < len(pts):
+            next_time, next_value = pts[i + 1]
+        else:
+            next_time, next_value = max(time, float(clip.length)), value
+        length = next_time - time
+        if length <= 0:
+            continue
+        if shape == "step" or next_value == value:
+            envelope.insert_step(time, length, value)
+            steps += 1
+            continue
+        count = max(1, min(_RAMP_MAX_STEPS, round(length / _RAMP_STEP)))
+        for k in range(count):
+            fraction = (k + 0.5) / count
+            envelope.insert_step(
+                time + length * k / count, length / count, value + (next_value - value) * fraction
+            )
+        steps += count
+    return steps

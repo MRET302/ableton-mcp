@@ -15,6 +15,7 @@ started is source this process is not running.
 
 from __future__ import annotations
 
+import hashlib
 import pathlib
 import re
 import subprocess
@@ -72,19 +73,49 @@ def expected_remote_script_version() -> str | None:
     return match.group(1) if match else None
 
 
-def remote_script_drift(installed: str | None) -> dict[str, Any]:
-    """Compare the Remote Script Live is running with the one in this checkout."""
+def checkout_source_hash() -> str | None:
+    """The source hash of this checkout's Remote Script, computed the way the
+    Remote Script computes its own (AbletonMCP_Remote_Script/_source.py)."""
+    directory = _REPO_REMOTE_SCRIPT.parent
+    try:
+        names = sorted(p.name for p in directory.glob("*.py"))
+        digest = hashlib.sha256()
+        for name in names:
+            digest.update(name.encode() + b"\0")
+            digest.update((directory / name).read_bytes() + b"\0")
+    except OSError:
+        return None
+    return digest.hexdigest()[:16]
+
+
+def remote_script_drift(installed: str | None, installed_hash: str | None = None) -> dict[str, Any]:
+    """Compare the Remote Script Live is running with the one in this checkout.
+
+    The version only changes when someone bumps it, so a script edited after
+    installing still reported the right version and passed this check; the
+    source hash catches that too.
+    """
     expected = expected_remote_script_version()
+    expected_hash = checkout_source_hash()
+    version_differs = bool(expected and installed and installed != expected)
+    source_differs = bool(expected_hash and installed_hash and installed_hash != expected_hash)
     drift: dict[str, Any] = {
         "installed_version": installed,
         "expected_version": expected,
-        "stale": bool(expected and installed and installed != expected),
+        "installed_source_hash": installed_hash,
+        "expected_source_hash": expected_hash,
+        "stale": version_differs or source_differs,
     }
     if drift["stale"]:
+        what = (
+            f"v{installed}, but this checkout has v{expected}"
+            if version_differs
+            else ("code that differs from this checkout's (same version, edited since)")
+        )
         drift["warning"] = (
-            f"Live is running Remote Script v{installed}, but this checkout has "
-            f"v{expected}. Run `just install-remote` and restart Live (toggling the "
-            "Control Surface does not re-import from disk)."
+            f"Live is running Remote Script {what}. Run `just install-remote`, then "
+            "the reload_remote_script tool (or restart Live, if the running script "
+            "predates that tool)."
         )
     return drift
 
