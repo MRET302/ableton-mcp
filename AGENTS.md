@@ -1,0 +1,59 @@
+# ableton-mcp: agent guide
+
+An MCP server that lets an agent drive Ableton Live 12 through Live's own
+Python API. It has two processes that can't share code:
+
+| Part | Where | Runs in |
+|---|---|---|
+| Remote Script | `AbletonMCP_Remote_Script/` (`_mainloop.py` serves a socket on Live's main thread; one module per area: `_tracks.py`, `_clips.py`, `_devices.py`, `_batch.py`, …) | Live's Python 3.11; may import only itself, the stdlib and `Live` |
+| MCP server | `MCP_Server/` (`server.py` entry, `commands.py` the command names, `connection.py` the socket, `tools/` the ~206 tools by area, `audio/` capture and analysis) | uv, Python 3.12+ |
+
+The architecture is in README.md ("How it works"). Read it before changing the protocol.
+
+## Run and check
+
+    devbox shell        # pins uv and just (optional if you have them)
+    just setup          # uv sync --extra audio
+    just check          # format check, ruff, pyright strict, pytest: must pass before every commit
+    just dev            # install and hot-reload the Remote Script into the running Live
+    just live-check     # end-to-end against a running Live: open an EMPTY set first
+
+## Rules that must not break
+
+- **The command vocabulary is a contract on both sides.** Add or rename a command in both
+  `MCP_Server/commands.py` and the Remote Script; `tests/test_command_parity.py` enforces it.
+- **The `batch` wire format is stable.** liveform depends on it: request and result shapes,
+  atomic rollback, `irreversible`. Read [docs/batch.md](docs/batch.md) before touching
+  `_batch.py`; change the doc with the code.
+- **`data/fidelity/` keeps `format_version` 1** ([docs/fidelity.md](docs/fidelity.md)). liveform
+  reads it. Bump the version for any breaking change.
+- **Never change a set you didn't create.**
+  - `live-check`, `api-probe`, the full fidelity matrix and the demo all add and delete tracks
+    in the OPEN set: run them on a new, empty, unsaved set.
+  - Never save over a user's `.als`.
+  - Don't click or answer Live's dialogs. Ask the user.
+- **Version the Remote Script.** Bump `REMOTE_SCRIPT_VERSION` in
+  `AbletonMCP_Remote_Script/__init__.py` when it changes. `get_capabilities` proves only
+  the Remote Script's version: a stale MCP server process can still run old code.
+- **Live API facts are measured, not assumed.** Note them in code comments or docs. Some that
+  have already bitten:
+  - `AudioClip.gain` is a position (0.4 = 0 dB).
+  - Choosing a sidechain source doesn't switch the sidechain on ("S/C On").
+  - Arrangement clips refuse automation envelopes.
+
+## Commits
+
+Conventional commits (`feat:`, `fix(area):`, `chore:`), small and focused. Stage files by
+name, never `git commit -a`. Never commit `.env`, secrets or `.claude/settings.local.json`.
+Push only when the user asks.
+
+## Skills
+
+`.claude/skills/`:
+- `add-command`: a new tool or Remote Script command, end to end
+- `test-against-live`: test safely on the running Live
+- `reload-remote-script`: install and hot-reload
+- `audit-live-api`: after a Live update, or to probe an unknown API
+
+Cross-repo workflows (building a song, changing the format liveform consumes) are in the
+MRET302 monorepo's skills.
