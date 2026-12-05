@@ -356,3 +356,78 @@ def test_a_property_that_cannot_be_set_back_is_reported(surface, monkeypatch):
     assert resp["status"] == "error"
     assert resp["detail"]["rolled_back"] is False
     assert "song.tempo" in resp["detail"]["rollback"]
+
+
+def test_properties_of_objects_the_undo_removed_are_skipped(surface):
+    """A batch that made an object and set its properties: the undo removes
+    the object, and Live raises on any access to it. That is a complete
+    rollback, not a failed one."""
+    song = LiveTempoSong()
+    surface._song = song
+    made = song.tracks[1]
+
+    class Gone:
+        def __getattr__(self, name):
+            raise RuntimeError("Python argument types in None.None(Track)")
+
+        def __setattr__(self, name, value):
+            raise RuntimeError("Python argument types in None.None(Track)")
+
+    real_undo = song.undo
+
+    def undo():
+        result = real_undo()
+        made.__class__ = type("DeadTrack", (Gone, type(made)), {})
+        return result
+
+    song.undo = undo
+    resp = run(
+        surface,
+        [
+            {"type": "lom_invoke", "params": {"path": "song.tracks[1].name", "value": "New"}},
+            {"type": "lom_invoke", "params": {"path": "song.tempo", "value": 77.0}},
+            {"type": "set_track_name", "params": {"track_index": 99, "name": "never"}},
+        ],
+    )
+    assert resp["status"] == "error"
+    assert resp["detail"]["rolled_back"] is True, resp["detail"]["rollback"]
+    assert song.tempo == 120.0
+
+
+def test_ops_that_split_the_undo_step_are_all_undone(surface, monkeypatch):
+    """Loading from Live's browser closes the open undo step and records
+    the load as its own entry (measured on 12.4.16: one undo reverted only
+    the last load). The rollback undoes until the marker is gone, and no
+    further: the user's own edit survives."""
+    song = surface._song
+    song.user_edit(tempo=100.0)
+    run_op = surface._run_op
+
+    def splitting(kind, params):
+        if kind == "set_track_name":  # stands in for load_browser_item
+            song.end_undo_step()  # closes the batch's step
+            song.begin_undo_step()  # the load's own entry
+            result = run_op(kind, params)
+            song.end_undo_step()
+            song.begin_undo_step()  # later ops land in a new entry
+            return result
+        return run_op(kind, params)
+
+    monkeypatch.setattr(surface, "_run_op", splitting)
+    resp = run(
+        surface,
+        [
+            {"type": "set_track_name", "params": {"track_index": 0, "name": "Phantom"}},
+            {"type": "set_track_name", "params": {"track_index": 1, "name": "Odd Look"}},
+            {"type": "set_tempo", "params": {"tempo": 5000.0}},  # out of range
+        ],
+    )
+    assert resp["status"] == "error", resp
+    detail = resp.get("detail")
+    assert detail, resp
+    assert detail["rolled_back"] is True, detail
+    assert "undos" in detail["rollback"]
+    assert song.tracks[0].name == "Track 0" and song.tracks[1].name == "Track 1"
+    assert song.scenes[0].name == "Scene 0"
+    assert song.tempo == 100.0
+    assert len(song.history) == 1

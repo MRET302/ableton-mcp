@@ -342,16 +342,23 @@ class ClipsMixin(SurfaceBase):
         self,
         track_index: int,
         clip_index: int,
-        device_index: int,
-        parameter_index: int,
+        device_index: int | None,
+        parameter_index: int | None,
         points: list[dict[str, Any]],
         shape: str = "step",
+        mixer: str | None = None,
+        parameter_name: str | None = None,
+        device_path: list[int] | None = None,
     ) -> dict[str, Any]:
+        """Automate a Session clip. The target is a mixer control ("volume",
+        "pan", "send:N"), or a device parameter by index or by name; with
+        ``device_path`` the device may sit inside racks."""
         clip = self._get_clip(track_index, clip_index)
-        device = self._get_device(track_index, device_index)
-        if parameter_index < 0 or parameter_index >= len(device.parameters):
-            raise IndexError("Parameter index out of range")
-        param = device.parameters[parameter_index]
+        if mixer is not None or (device_path is None and parameter_name is None):
+            param = self._envelope_target(track_index, device_index, parameter_index, mixer)
+        else:
+            device = self._get_device(track_index, device_index or 0, "track", device_path)
+            param = _parameter(device, parameter_index, parameter_name)
         steps = _write_envelope(clip, param, points, shape)
         return {
             "track_index": track_index,
@@ -1036,6 +1043,24 @@ _NOTE_FIELDS: dict[str, tuple[float, float]] = {
 # units (verified), while create_event's units are unprobed.
 _RAMP_STEP = 1.0 / 16  # beats
 _RAMP_MAX_STEPS = 1024
+
+
+def _parameter(device: Any, index: int | None, name: str | None) -> Any:
+    """A device's parameter by index, or by its name (exact, then
+    case-insensitive)."""
+    params: list[Any] = list(device.parameters)
+    names: list[str] = [str(p.name) for p in params]
+    if name is not None:
+        if name in names:
+            return params[names.index(name)]
+        folded = [n.lower() for n in names]
+        if name.lower() in folded:
+            return params[folded.index(name.lower())]
+        listed = ", ".join(names)
+        raise ValueError(f"{device.name} has no parameter {name!r}. It has: {listed}")
+    if index is None or not 0 <= index < len(params):
+        raise IndexError("Parameter index out of range")
+    return params[index]
 
 
 def _write_envelope(clip: Any, param: Any, points: list[dict[str, Any]], shape: str) -> int:

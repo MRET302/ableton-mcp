@@ -26,7 +26,8 @@ Live's undo has no history to inspect, and an undo step with no undoable
 change in it may not be recorded at all, in which case ``undo`` would revert
 whatever the user did before. So the batch marks its own step: it renames the
 first scene (every set has one) with a marker before the first op, and on
-failure leaves the marker in place, closes the step and undoes once. The
+failure leaves the marker in place, closes the step and undoes until the
+marker is gone (an op that loads from Live's browser splits the step). The
 scene's name coming back without the marker proves the undo reverted this
 step. On success the marker is removed inside the same step. Ops that change
 transport, view or selection are not undoable in Live; they are listed under
@@ -44,6 +45,7 @@ reads back as before. A property restored that way adds its own undo entry.
 
 from __future__ import annotations
 
+import json
 from typing import Any, cast
 
 from ._base import SurfaceBase
@@ -119,8 +121,9 @@ class BatchError(Exception):
 
 
 class BatchMixin(SurfaceBase):
-    def _batch(self, ops: object, atomic: object = True) -> dict[str, Any]:
+    def _batch(self, ops: object, atomic: object = True, trace: object = None) -> dict[str, Any]:
         plan = self._plan_batch(ops)
+        self._batch_trace = str(trace) if trace else None
         handlers = self._get_command_handlers()
         if not any(handlers[kind].mutates for kind, _ in plan):
             return self._run_batch_reads(plan, bool(atomic))
@@ -220,17 +223,21 @@ class BatchMixin(SurfaceBase):
         marked_name = original_name + ROLLBACK_MARK
         results: list[Any] = []
         failure: dict[str, Any] | None = None
-        # (path, value before the batch first set it), in the order first set
-        remembered: dict[str, object] = {}
+        # path -> (owner object, property, value before the batch first set
+        # it), in the order first set
+        remembered: dict[str, tuple[object, str, object]] = {}
         song.begin_undo_step()
         try:
             if marker_scene is not None:
                 marker_scene.name = marked_name
             for i, (kind, params) in enumerate(plan):
+                self._trace_op(i, kind, params)
                 try:
                     path = self._set_property_path(kind, params)
                     if path is not None and path not in remembered:
-                        remembered[path] = self._read_property(path)
+                        before = self._read_property(path)
+                        if before is not None:
+                            remembered[path] = before
                     results.append(self._run_op(kind, params))
                 except Exception as e:
                     failure = {"index": i, "type": kind, "error": str(e)}
@@ -243,7 +250,9 @@ class BatchMixin(SurfaceBase):
             return {"ok": True, "count": len(plan), "results": results}
 
         applied = failure["index"]
-        rolled_back, how = self._roll_back(marker_scene, original_name, marked_name)
+        rolled_back, how = self._roll_back(
+            marker_scene, original_name, marked_name, max_undos=2 * applied + 2
+        )
         if rolled_back:
             rolled_back, how = self._restore_properties(remembered, how)
         irreversible = [i for i, (kind, _) in enumerate(plan[:applied]) if kind in NOT_UNDOABLE]
@@ -267,8 +276,18 @@ class BatchMixin(SurfaceBase):
             },
         )
 
+    def _trace_op(self, index: int, kind: str, params: Params) -> None:
+        """With ``trace`` (a file path), write each op there before it runs,
+        flushed, so if Live itself crashes the file's last line names the op
+        that crashed it."""
+        path = getattr(self, "_batch_trace", None)
+        if not path:
+            return
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(f"{index} {kind} {json.dumps(params, default=str)[:400]}\n")
+
     def _roll_back(
-        self, marker_scene: Any, original_name: str, marked_name: str
+        self, marker_scene: Any, original_name: str, marked_name: str, max_undos: int = 1
     ) -> tuple[bool, str]:
         """Undo the batch's step and check, by the marker, that it was ours."""
         if marker_scene is None:
@@ -282,16 +301,29 @@ class BatchMixin(SurfaceBase):
                 False,
                 "an op changed the first scene, so the undo step could not be verified; nothing was undone",
             )
-        try:
-            self._song.undo()
-        except Exception as e:
-            self._restore_name(marker_scene, original_name)
-            return False, f"Live's undo raised: {e}"
+        # Some ops split the step: loading from Live's browser closes the
+        # open step and records the load as its own entry, so the batch's
+        # changes can span several entries, all after the marker's. Undo
+        # until the marker is gone: it was the step's first change, so the
+        # entry that removes it is the batch's first, and no earlier one is
+        # touched. Each op splits at most once on either side, which bounds
+        # the loop.
+        undos = 0
         name = _name(marker_scene)
+        while name != original_name and undos < max_undos:
+            try:
+                self._song.undo()
+            except Exception as e:
+                self._restore_name(marker_scene, original_name)
+                return False, f"Live's undo raised: {e}"
+            undos += 1
+            name = _name(marker_scene)
         if name == original_name:
-            return True, "undo"
+            return True, "undo" if undos == 1 else f"{undos} undos: ops split the undo step"
         self._restore_name(marker_scene, original_name)
-        return False, f"after undo the marker scene reads {name!r}; the batch's step was not undone"
+        return False, (
+            f"after {undos} undos the marker scene reads {name!r}; the batch's step was not undone"
+        )
 
     @staticmethod
     def _set_property_path(kind: str, params: Params) -> str | None:
@@ -301,36 +333,45 @@ class BatchMixin(SurfaceBase):
             return path if isinstance(path, str) else None
         return PROPERTY_SETTERS.get(kind)
 
-    def _read_property(self, path: str) -> object:
-        """The property's value, or ``_UNREADABLE`` (not remembered: an
-        object, or a path that fails before the op does)."""
+    def _read_property(self, path: str) -> tuple[object, str, object] | None:
+        """The property's owner, name and value; None if it isn't a plain
+        value (an object) or the path fails before the op does."""
         try:
-            value: object = resolve_lom_path(self._lom_roots(), path)[2]
+            owner, name, value = resolve_lom_path(self._lom_roots(), path)
         except Exception:
-            return _UNREADABLE
-        return value if isinstance(value, (bool, int, float, str)) else _UNREADABLE
+            return None
+        if owner is None or not isinstance(value, (bool, int, float, str)):
+            return None
+        return owner, name, value
 
-    def _restore_properties(self, remembered: dict[str, object], how: str) -> tuple[bool, str]:
+    def _restore_properties(
+        self, remembered: dict[str, tuple[object, str, object]], how: str
+    ) -> tuple[bool, str]:
         """After the undo: put back each remembered property that didn't
-        revert, and check them all."""
+        revert, and check them all.
+
+        Properties are held by their owner object, not their path: an undo
+        that removes tracks shifts indices, so a path may name another
+        object now. An owner the batch created is gone after the undo, and
+        Live raises on any access to it (measured); its properties went
+        with it, so they are skipped.
+        """
         restored: list[str] = []
         wrong: list[str] = []
-        for path, before in reversed(list(remembered.items())):
-            if before is _UNREADABLE:
-                continue
-            now = self._read_property(path)
-            if _same(now, before):
-                continue
+        for path, (owner, name, before) in reversed(list(remembered.items())):
+            now = _value_of(owner, name)
+            if now is _GONE or _same(now, before):
+                continue  # gone with the undo, or reverted by it
             try:
-                parent, name, _ = resolve_lom_path(self._lom_roots(), path)
-                setattr(parent, name, before)
+                setattr(owner, name, before)
+                after: object = getattr(owner, name)
             except Exception as e:
                 wrong.append(f"{path} (could not set it back: {e})")
                 continue
-            if _same(self._read_property(path), before):
+            if _same(after, before):
                 restored.append(path)
             else:
-                wrong.append(f"{path} (reads {self._read_property(path)!r}, was {before!r})")
+                wrong.append(f"{path} (reads {after!r}, was {before!r})")
         if wrong:
             return False, f"{how}; but these did not return to their old values: {', '.join(wrong)}"
         if restored:
@@ -348,7 +389,16 @@ class BatchMixin(SurfaceBase):
             pass
 
 
-_UNREADABLE = object()
+_GONE = object()
+
+
+def _value_of(owner: object, name: str) -> object:
+    """``owner.name``, or ``_GONE`` when Live raises because the undo
+    removed the owner."""
+    try:
+        return getattr(owner, name)
+    except Exception:
+        return _GONE
 
 
 def _same(a: object, b: object) -> bool:

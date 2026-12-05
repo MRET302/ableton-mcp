@@ -42,7 +42,7 @@ from ._view import ViewMixin
 # Bumped whenever the command set changes. Exposed via get_capabilities so a
 # client can detect when the installed Remote Script is older than the MCP
 # server's tool list (reinstall the Remote Script after updating).
-REMOTE_SCRIPT_VERSION = "2.19.1"
+REMOTE_SCRIPT_VERSION = "2.20.2"
 
 # What this package's source hashes to, taken when the modules loaded (so
 # after a reload it describes the reloaded code, whatever is on disk later).
@@ -779,10 +779,13 @@ class AbletonMCP(
                 lambda p: self._set_clip_envelope(
                     p.get("track_index", 0),
                     p.get("clip_index", 0),
-                    p.get("device_index", 0),
-                    p.get("parameter_index", 0),
+                    p.get("device_index"),
+                    p.get("parameter_index"),
                     p.get("points", []),
                     str(p.get("shape", "step")),
+                    p.get("mixer"),
+                    p.get("parameter_name"),
+                    p.get("device_path"),
                 ),
                 mutates=True,
             ),
@@ -880,7 +883,7 @@ class AbletonMCP(
             "get_capabilities": cmd(lambda p: self._get_capabilities()),
             # Many commands in one main-thread pass and one undo step (_batch).
             "batch": cmd(
-                lambda p: self._batch(p.get("ops"), p.get("atomic", True)),
+                lambda p: self._batch(p.get("ops"), p.get("atomic", True), p.get("trace")),
                 mutates=True,
                 timeout=30.0,
             ),

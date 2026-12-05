@@ -393,37 +393,50 @@ def set_clip_envelope(
     ctx: Context,
     track_index: int,
     clip_index: int,
-    device_index: int,
-    parameter_index: int,
     points: list[EnvelopePoint],
+    device_index: int | None = None,
+    parameter_index: int | None = None,
     shape: Literal["step", "ramp"] = "step",
+    mixer: str | None = None,
+    parameter_name: str | None = None,
+    device_path: list[int] | None = None,
 ) -> str:
     """
-    Write a clip automation envelope for a device parameter.
+    Write a Session clip's automation envelope for a device or mixer parameter.
 
     Replaces any existing envelope for that parameter in the clip. With
     shape "step" each point's value holds until the next point's time; with
     "ramp" the value moves in a straight line between points (a sweep).
+    Values are the parameter's raw values (see get_device_parameters).
 
     Parameters:
     - track_index: The index of the track containing the clip and device
     - clip_index: The index of the clip slot
-    - device_index: The index of the device on that track
-    - parameter_index: The parameter to automate (see get_device_parameters)
     - points: List of {time (beats), value} breakpoints
+    - device_index: The device on that track (top level)
+    - parameter_index: The parameter to automate (see get_device_parameters)
     - shape: "step" (default) or "ramp"
+    - mixer: "volume", "pan" or "send:N" instead of a device parameter
+    - parameter_name: the parameter by name instead of parameter_index
+    - device_path: a device inside racks, e.g. [0, 1, 2] (device, chain,
+      device); replaces device_index
     """
-    result = send(
-        CommandName.SET_CLIP_ENVELOPE,
-        {
-            "track_index": track_index,
-            "clip_index": clip_index,
-            "device_index": device_index,
-            "parameter_index": parameter_index,
-            "points": points,
-            "shape": shape,
-        },
-    )
+    params: dict[str, object] = {
+        "track_index": track_index,
+        "clip_index": clip_index,
+        "points": points,
+        "shape": shape,
+    }
+    for key, value in (
+        ("device_index", device_index),
+        ("parameter_index", parameter_index),
+        ("mixer", mixer),
+        ("parameter_name", parameter_name),
+        ("device_path", device_path),
+    ):
+        if value is not None:
+            params[key] = value
+    result = send(CommandName.SET_CLIP_ENVELOPE, params)
     return f"Wrote {result.get('point_count', len(points))}-point envelope for '{result.get('parameter', '')}'"
 
 
