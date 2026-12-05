@@ -85,5 +85,39 @@ set's names and paths), only `<str>`.
   parameter, `default_value` on a quantized one, input meters on a MIDI
   track, `fold_state` on a non-group track. 171 are settable; 35 of those are
   skipped by design.
-- The full run (writable, round trip, undoable, dedicated commands, known
-  limits) has not been run yet: it needs an empty set.
+- `fidelity-12.4.16-suite.json` (2026-12-04, Remote Script 2.19.0, empty
+  unsaved set, 5 trials, at most 400 parameters): 1320 properties, 1185
+  readable, 277 settable.
+  - Writable: 163 yes, 71 refused, 8 n/a, 35 skipped by design. 69 of the
+    71 refusals are display strings written to `DeviceParameter.value`,
+    which takes only floats (a known limit, below). The other 2 are mixer
+    properties on a track without chains.
+  - Round trip: 94 exact, 61 close, 8 differ. Close means Live stores
+    float32, e.g. tempo 83.8 reads back 83.80000305.
+  - The 8 that differ:
+    - `back_to_arranger` (song and track) is accepted and reads back
+      false; it is a trigger, not a setting.
+    - `scale_name` (song and clip) accepts any string and keeps "Major":
+      only Live's own scale names are taken.
+    - `color` (track and clip) snaps to Live's palette: 0x123456 reads back
+      0x3C3C3C. Palette colors read back exact.
+  - Settles later (the read right after the write is stale, a later read is
+    right): `current_song_time`, `loop`, `overdub`, `punch_in`, `punch_out`,
+    `session_automation_record`.
+  - Not undoable: transport and recording state (`current_song_time`,
+    `loop`, `loop_start`, `loop_length`, `start_time`, `metronome`,
+    `overdub`, `arrangement_overdub`, `punch_in`/`punch_out`,
+    `session_automation_record`, `midi_recording_quantization`), the song's
+    scale (`root_note`, `scale_mode`, `scale_name`), `back_to_arranger`, and
+    `Track.solo`. `DeviceParameter.value` is unclear: some parameters undo,
+    some don't.
+  - Dedicated commands: 2 succeed with a wrong result. `set_track_color` and
+    `set_clip_color` report success for 0x123456 but store the nearest
+    palette color. Their reply does carry the stored color (3947580), so a
+    client that reads the reply can tell.
+  - Known limits re-confirmed:
+    - Arrangement clips refuse envelopes.
+    - `value_items` parameters take raw values, not display strings.
+    - The Vocoder's carrier source is not a parameter.
+    - Not re-tested: unwarped audio clips don't play envelopes (it needs
+      playback and listening).

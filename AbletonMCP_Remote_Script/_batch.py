@@ -28,9 +28,18 @@ whatever the user did before. So the batch marks its own step: it renames the
 first scene (every set has one) with a marker before the first op, and on
 failure leaves the marker in place, closes the step and undoes once. The
 scene's name coming back without the marker proves the undo reverted this
-step. On success the marker is removed inside the same step, so the batch is
-still a single undo step. Ops that change transport, view or selection are
-not undoable in Live; they are listed under ``irreversible``.
+step. On success the marker is removed inside the same step. Ops that change
+transport, view or selection are not undoable in Live; they are listed under
+``irreversible``.
+
+Live keeps some property changes out of the step they were made in: a tempo
+change is its own undo entry, merged with an adjacent tempo change (measured
+on 12.4.16: a failed batch's undo reverted its rename and its marker, not
+its tempo). The marker only proves the batch's step was undone, so the
+rollback also remembers the old value of every property an op sets
+(``lom_invoke`` with a value, ``set_tempo``), reads each back after the undo,
+and sets any that didn't revert. ``rolled_back`` is true only if every one
+reads back as before. A property restored that way adds its own undo entry.
 """
 
 from __future__ import annotations
@@ -38,6 +47,7 @@ from __future__ import annotations
 from typing import Any, cast
 
 from ._base import SurfaceBase
+from ._introspection import resolve_lom_path
 from ._support import Deferred, Params
 
 MAX_BATCH_OPS = 5000
@@ -91,6 +101,10 @@ NOT_UNDOABLE = frozenset(
         "capture_midi",
     ]
 )
+
+# Commands that set one property, by the property's path: the rollback
+# remembers its old value (see the module docstring).
+PROPERTY_SETTERS: dict[str, str] = {"set_tempo": "song.tempo"}
 
 # Appended to the first scene's name while an atomic batch runs.
 ROLLBACK_MARK = " ⁣mcp-batch"
@@ -206,12 +220,17 @@ class BatchMixin(SurfaceBase):
         marked_name = original_name + ROLLBACK_MARK
         results: list[Any] = []
         failure: dict[str, Any] | None = None
+        # (path, value before the batch first set it), in the order first set
+        remembered: dict[str, object] = {}
         song.begin_undo_step()
         try:
             if marker_scene is not None:
                 marker_scene.name = marked_name
             for i, (kind, params) in enumerate(plan):
                 try:
+                    path = self._set_property_path(kind, params)
+                    if path is not None and path not in remembered:
+                        remembered[path] = self._read_property(path)
                     results.append(self._run_op(kind, params))
                 except Exception as e:
                     failure = {"index": i, "type": kind, "error": str(e)}
@@ -225,10 +244,13 @@ class BatchMixin(SurfaceBase):
 
         applied = failure["index"]
         rolled_back, how = self._roll_back(marker_scene, original_name, marked_name)
+        if rolled_back:
+            rolled_back, how = self._restore_properties(remembered, how)
         irreversible = [i for i, (kind, _) in enumerate(plan[:applied]) if kind in NOT_UNDOABLE]
         message = f"batch op {applied} ({failure['type']}) failed: {failure['error']}. "
         if rolled_back:
-            message += f"The {applied} op(s) before it were undone."
+            message += f"The {applied} op(s) before it were undone"
+            message += f" ({how})." if how != "undo" else "."
             if irreversible:
                 message += f" Ops {irreversible} change transport, view or selection, which undo does not revert."
         else:
@@ -272,11 +294,71 @@ class BatchMixin(SurfaceBase):
         return False, f"after undo the marker scene reads {name!r}; the batch's step was not undone"
 
     @staticmethod
+    def _set_property_path(kind: str, params: Params) -> str | None:
+        """The property an op sets, when it sets exactly one plain property."""
+        if kind == "lom_invoke" and "value" in params:
+            path = params.get("path")
+            return path if isinstance(path, str) else None
+        return PROPERTY_SETTERS.get(kind)
+
+    def _read_property(self, path: str) -> object:
+        """The property's value, or ``_UNREADABLE`` (not remembered: an
+        object, or a path that fails before the op does)."""
+        try:
+            value: object = resolve_lom_path(self._lom_roots(), path)[2]
+        except Exception:
+            return _UNREADABLE
+        return value if isinstance(value, (bool, int, float, str)) else _UNREADABLE
+
+    def _restore_properties(self, remembered: dict[str, object], how: str) -> tuple[bool, str]:
+        """After the undo: put back each remembered property that didn't
+        revert, and check them all."""
+        restored: list[str] = []
+        wrong: list[str] = []
+        for path, before in reversed(list(remembered.items())):
+            if before is _UNREADABLE:
+                continue
+            now = self._read_property(path)
+            if _same(now, before):
+                continue
+            try:
+                parent, name, _ = resolve_lom_path(self._lom_roots(), path)
+                setattr(parent, name, before)
+            except Exception as e:
+                wrong.append(f"{path} (could not set it back: {e})")
+                continue
+            if _same(self._read_property(path), before):
+                restored.append(path)
+            else:
+                wrong.append(f"{path} (reads {self._read_property(path)!r}, was {before!r})")
+        if wrong:
+            return False, f"{how}; but these did not return to their old values: {', '.join(wrong)}"
+        if restored:
+            return (
+                True,
+                f"{how}, then set back {', '.join(restored)}, which Live's undo did not revert",
+            )
+        return True, how
+
+    @staticmethod
     def _restore_name(scene: Any, name: str) -> None:
         try:
             scene.name = name
         except Exception:
             pass
+
+
+_UNREADABLE = object()
+
+
+def _same(a: object, b: object) -> bool:
+    """Equal, with Live's float32 storage allowed for (98.6 reads back as
+    98.59999847)."""
+    if isinstance(a, float) or isinstance(b, float):
+        if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+            return abs(float(a) - float(b)) <= 1e-6 * max(1.0, abs(float(b)))
+        return False
+    return a == b
 
 
 def _name(scene: Any) -> str | None:

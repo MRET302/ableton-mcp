@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import importlib
 import os
+import re
 import sys
 from types import ModuleType
 
@@ -28,9 +29,39 @@ def source_hash(directory: str) -> str:
     return digest.hexdigest()[:16]
 
 
-# Modules other modules import from go first, so each module re-executes
-# against already-reloaded dependencies; the package itself goes last.
-_FIRST = ("_support", "_protocol", "_introspection", "_events", "_base", "_source")
+_RELATIVE_IMPORT = re.compile(r"^\s*from \.(\w+) import", re.MULTILINE)
+
+
+def reload_order(sources: dict[str, str]) -> list[str]:
+    """Module names in an order where each comes after every module it
+    imports from (``from .x import ...``), ties broken by name.
+
+    A class must be re-created after the classes it subclasses: reloading
+    ``_mainloop`` before ``_server`` made ``MainLoopMixin`` subclass the old
+    ``ServerMixin``, whose old ``SurfaceBase`` then came ahead of the real
+    mixins in the surface's MRO.
+    """
+    deps = {
+        name: {d for d in _RELATIVE_IMPORT.findall(text) if d in sources and d != name}
+        for name, text in sources.items()
+    }
+    order: list[str] = []
+    done: set[str] = set()
+    visiting: set[str] = set()
+
+    def visit(name: str) -> None:
+        if name in done or name in visiting:
+            return  # a cycle: Python's own import order already copes with it
+        visiting.add(name)
+        for dep in sorted(deps[name]):
+            visit(dep)
+        visiting.discard(name)
+        done.add(name)
+        order.append(name)
+
+    for name in sorted(sources):
+        visit(name)
+    return order
 
 
 def reload_package(package: str) -> list[str]:
@@ -38,11 +69,20 @@ def reload_package(package: str) -> list[str]:
 
     ``importlib.reload`` re-executes a module inside its existing namespace,
     so code already running (the socket server's thread) sees the new
-    definitions the next time it looks a name up.
+    definitions the next time it looks a name up. Modules go in dependency
+    order (``reload_order``); the package itself goes last.
     """
     prefix = package + "."
     loaded = {name[len(prefix) :]: m for name, m in sys.modules.items() if name.startswith(prefix)}
-    order = [n for n in _FIRST if n in loaded] + sorted(n for n in loaded if n not in _FIRST)
+    sources: dict[str, str] = {}
+    for name, module in loaded.items():
+        path = getattr(module, "__file__", None)
+        try:
+            with open(str(path), encoding="utf-8") as f:
+                sources[name] = f.read()
+        except OSError:
+            sources[name] = ""
+    order = reload_order(sources)
     for name in order:
         importlib.reload(loaded[name])
     root: ModuleType = sys.modules[package]

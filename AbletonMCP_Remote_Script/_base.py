@@ -77,6 +77,10 @@ class SurfaceBase(ControlSurface):
         """The command dispatch table (built by ``AbletonMCP``)."""
         raise NotImplementedError
 
+    def _lom_roots(self) -> dict[str, object]:
+        """The roots a Live API path may start from (``_capabilities``)."""
+        raise NotImplementedError
+
     def _safe_song_property(self, attr: str, cast: Callable[[Any], _T], default: _D) -> _T | _D:
         """Read self._song.<attr> with cast, returning default on common failures.
         Catches only narrow exceptions so genuine bugs still surface."""

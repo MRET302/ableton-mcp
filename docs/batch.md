@@ -1,7 +1,7 @@
 # Socket transport and the `batch` command
 
 The wire contract for clients that talk to the Remote Script directly (the
-MCP server, `scripts/`, the liveform tool). Remote Script 2.19.0. Changes to
+MCP server, `scripts/`, the liveform tool). Remote Script 2.19.1. Changes to
 anything below are breaking and need a version bump.
 
 ## Transport
@@ -49,6 +49,11 @@ modified, so no write throughput was measured.
 | pipelined, 1000 requests | n/a | 21,364 cmd/s |
 | `batch` of 100 / 1000 / 5000 ops | 1000 ops: 4,959 ops/s | 8,973 / 51,008 / 134,063 ops/s |
 | Live main-thread time per batch of 1000 / 5000 | | 6.0 / 14.3 ms |
+
+Writes, measured the same night on an empty unsaved set (Remote Script
+2.19.1): a batch of 1000 `lom_invoke` writes to a track volume took 67-76 ms
+round trip (13,000-15,000 writes/s); the same writes sent one by one ran at
+100 writes/s.
 
 The main loop polls about every 10 ms whatever interval it asks for (1 ms
 asked: 99 polls/s; 5 ms: 97; 10 ms: 75), so a lone command waits 0-10 ms
@@ -135,10 +140,40 @@ The rollback is not run, and `rolled_back` is false, when the set has no
 scene, or when an op renamed or deleted the first scene, since the step
 could then not be verified.
 
-Status: the logic is unit-tested against a model of Live's undo
-(`tests/test_batch.py`), including the case where the applied ops changed
-nothing undoable. Read-only batches ran live (above). Mutating batches and
-the rollback against Live itself have not run yet: they need a scratch set.
+### Properties Live keeps out of the step
+
+Live records some property changes outside the step they were made in.
+Measured on 12.4.16: a tempo change is its own undo entry, merged with an
+adjacent tempo entry. Two consequences:
+
+- Rollback: undoing the failed batch's step reverted its renames and the
+  marker but left the tempo it set. So the rollback also remembers the old
+  value of every property an op sets (`lom_invoke` with a `value`,
+  `set_tempo`), reads each one back after the undo, and sets back any that
+  didn't revert. `rollback` then reads `"undo, then set back song.tempo,
+  which Live's undo did not revert"`. If one can't be set back, `rolled_back`
+  is false and `rollback` names it. Setting it back adds its own undo entry.
+- Success: a batch is one undo step for everything else, but its tempo
+  change can merge with the user's tempo change just before it. Then one
+  undo reverts the batch's other ops and a second one reverts the tempo.
+  Other properties may behave the same way; only tempo was measured.
+
+### Status
+
+Unit-tested against a model of Live's undo (`tests/test_batch.py`), including
+a model of the tempo behaviour above. Run live on 2026-12-04 against Live
+12.4.16 Suite on an empty unsaved set (Remote Script 2.19.1), 16 checks, all
+passing:
+
+- a batch of writes (rename, tempo, create a clip, add notes) applies, a read
+  inside it sees the earlier writes, and one undo reverts all of it;
+- an atomic failure rolls back its earlier ops (tempo included) and keeps
+  the user's previous edit;
+- a failure after ops that changed nothing keeps the user's previous edit;
+- not atomic: the good ops apply and the failure is listed;
+- `undo` inside a batch is refused, and `start_playback` (multi-tick) fails
+  the batch, with nothing applied either way;
+- throughput as above.
 
 ## Design note: pushed change notifications (not built)
 

@@ -71,7 +71,44 @@ def surface():
     inst._app = _App()
     inst.application = lambda: inst._app
     inst.schedule_message = lambda _delay, task: task()
+    inst._lom_vars = {}
     return inst
+
+
+class LiveTempoSong(UndoSong):
+    """Tempo the way Live 12.4.16 records it (measured): every change is its
+    own undo entry, merged with an adjacent tempo entry, outside whatever
+    step is open."""
+
+    def __init__(self, scene_count=2):
+        self._tempo = 120.0
+        super().__init__(scene_count=scene_count)
+
+    @property
+    def tempo(self):
+        return self._tempo
+
+    @tempo.setter
+    def tempo(self, value):
+        history = getattr(self, "history", None)
+        merges = bool(history) and history[-1].get("tempo_only")
+        if history is not None and value != self._tempo and not merges:
+            history.append({"tempo_only": True, "tempo": self._tempo})
+        self._tempo = value
+
+    def _key(self, state):
+        return ([n for _, n in state["scenes"]], [n for _, n in state["tracks"]])
+
+    def undo(self):
+        state = self.history.pop()
+        if state.get("tempo_only"):
+            self._tempo = state["tempo"]
+            return ""
+        for scene, name in state["scenes"]:
+            scene.name = name
+        for track, name in state["tracks"]:
+            track.name = name
+        return ""
 
 
 def run(surface, ops, **extra):
@@ -270,3 +307,52 @@ def test_a_read_only_batch_opens_no_undo_step_and_renames_nothing(surface):
     failed = run(surface, [{"type": "get_track_info", "params": {"track_index": 99}}])
     assert failed["detail"]["rollback"] == "none needed: read-only batch"
     assert renames == []
+
+
+def test_a_property_live_keeps_out_of_the_step_is_set_back(surface):
+    """Live records a tempo change as its own undo entry, so undoing the
+    batch's step leaves it. The rollback reads it back and sets it back."""
+    song = LiveTempoSong()
+    surface._song = song
+    song.begin_undo_step()
+    song.tracks[1].name = "PRIOR"  # the user's own last edit
+    song.end_undo_step()
+    resp = run(
+        surface,
+        [
+            {"type": "set_track_name", "params": {"track_index": 0, "name": "Kick"}},
+            {"type": "lom_invoke", "params": {"path": "song.tempo", "value": 77.0}},
+            {"type": "set_track_name", "params": {"track_index": 99, "name": "never"}},
+        ],
+    )
+    assert resp["status"] == "error"
+    detail = resp["detail"]
+    assert detail["rolled_back"] is True, detail["rollback"]
+    assert "song.tempo" in detail["rollback"]
+    assert song.tempo == 120.0
+    assert song.tracks[0].name == "Track 0"
+    assert song.tracks[1].name == "PRIOR"
+    assert song.scenes[0].name == "Scene 0"
+
+
+def test_a_property_that_cannot_be_set_back_is_reported(surface, monkeypatch):
+    song = LiveTempoSong()
+    surface._song = song
+    original = LiveTempoSong.tempo.fset
+
+    def stuck(self, value):
+        if value == 120.0 and self._tempo == 77.0:
+            return  # Live refuses to set it back
+        original(self, value)
+
+    monkeypatch.setattr(LiveTempoSong, "tempo", LiveTempoSong.tempo.setter(stuck))
+    resp = run(
+        surface,
+        [
+            {"type": "lom_invoke", "params": {"path": "song.tempo", "value": 77.0}},
+            {"type": "set_track_name", "params": {"track_index": 99, "name": "never"}},
+        ],
+    )
+    assert resp["status"] == "error"
+    assert resp["detail"]["rolled_back"] is False
+    assert "song.tempo" in resp["detail"]["rollback"]
