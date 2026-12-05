@@ -42,7 +42,7 @@ from ._view import ViewMixin
 # Bumped whenever the command set changes. Exposed via get_capabilities so a
 # client can detect when the installed Remote Script is older than the MCP
 # server's tool list (reinstall the Remote Script after updating).
-REMOTE_SCRIPT_VERSION = "2.20.2"
+REMOTE_SCRIPT_VERSION = "2.20.3"
 
 # What this package's source hashes to, taken when the modules loaded (so
 # after a reload it describes the reloaded code, whatever is on disk later).

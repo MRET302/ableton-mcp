@@ -14,6 +14,17 @@ if TYPE_CHECKING:
     from Live.Song import CuePoint
 
 
+def _seek(song: Any, time: float) -> bool:
+    """Move the playhead, or leave it for the next tick: right after a big
+    edit Live may not have extended the song yet and refuses a time past
+    its old length ("Cannot set the Songtime behind the Songlength")."""
+    try:
+        song.current_song_time = time
+    except RuntimeError:
+        return False
+    return True
+
+
 class ArrangementMixin(SurfaceBase):
     # ── Arrangement view implementations ──────────────────────────────────────
 
@@ -211,6 +222,7 @@ class ArrangementMixin(SurfaceBase):
                 raise RuntimeError("Playback started while creating the locator")
             if not progress["toggled"]:
                 if abs(song.current_song_time - target) >= 1e-3:
+                    _seek(song, target)
                     return WAIT
                 if any(at_target(cue) for cue in song.cue_points):
                     raise RuntimeError(f"A locator appeared at beat {target:g} meanwhile")
@@ -233,9 +245,9 @@ class ArrangementMixin(SurfaceBase):
         def cleanup(_failed: bool) -> None:
             # Only move the playhead back if nobody else has moved it.
             if not song.is_playing and abs(song.current_song_time - target) < 1e-3:
-                song.current_song_time = original_time
+                _seek(song, original_time)
 
-        song.current_song_time = target
+        _seek(song, target)
         return Deferred(step, cleanup)
 
     def _delete_locator(self, time_beats: object) -> dict[str, Any] | Deferred:
@@ -266,6 +278,7 @@ class ArrangementMixin(SurfaceBase):
                 raise RuntimeError("Playback started while deleting the locator")
             if not progress["toggled"]:
                 if abs(song.current_song_time - target) >= 1e-3:
+                    _seek(song, target)
                     return WAIT
                 song.set_or_delete_cue()
                 progress["toggled"] = True
@@ -276,9 +289,9 @@ class ArrangementMixin(SurfaceBase):
 
         def cleanup(_failed: bool) -> None:
             if not song.is_playing and abs(song.current_song_time - target) < 1e-3:
-                song.current_song_time = original_time
+                _seek(song, original_time)
 
-        song.current_song_time = target
+        _seek(song, target)
         return Deferred(step, cleanup)
 
     def _delete_arrangement_range(
