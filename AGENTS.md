@@ -44,16 +44,20 @@ The architecture is in README.md ("How it works"). Read it before changing the p
 ## Commits
 
 Conventional commits (`feat:`, `fix(area):`, `chore:`), small and focused. Stage files by
-name, never `git commit -a`. Never commit `.env`, secrets or `.claude/settings.local.json`.
+name, never `git commit -a`. Never commit `.env` files or other secrets.
 Push only when the user asks.
 
 ## Skills
 
-`.claude/skills/`:
-- `add-command`: a new tool or Remote Script command, end to end
-- `test-against-live`: test safely on the running Live
-- `reload-remote-script`: install and hot-reload
-- `audit-live-api`: after a Live update, or to probe an unknown API
+Before one of these tasks, read the matching `SKILL.md`. It has the steps and the traps:
+
+- `.agents/skills/add-command/SKILL.md`: adding or changing a tool or Remote Script command,
+  end to end
+- `.agents/skills/test-against-live/SKILL.md`: running anything against Live without touching
+  the user's sets
+- `.agents/skills/reload-remote-script/SKILL.md`: installing and hot-reloading the Remote
+  Script, and when Live needs a restart
+- `.agents/skills/audit-live-api/SKILL.md`: after a Live update, or to probe an unknown API
 
 Cross-repo workflows (building a song, changing the format liveform consumes) are in the
 MRET302 monorepo's skills.

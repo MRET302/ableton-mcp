@@ -23,6 +23,6 @@ description: Use when the Remote Script changed and Live must run the new code: 
 - **Bump `REMOTE_SCRIPT_VERSION`** with any change, so `get_capabilities` shows which code is
   live.
 - **Stale MCP server:** a long-running MCP server process (the client's) keeps the server-side
-  code it started with. Restart the client's MCP connection (`/mcp`) after server changes.
+  code it started with. Restart the MCP client's connection to the server after server changes.
 - On macOS, launch the server with `uv run python -m MCP_Server.server`, not
   `.venv/bin/ableton-mcp`: the OS can silently block the rewritten launcher.

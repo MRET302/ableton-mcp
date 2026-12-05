@@ -10,7 +10,7 @@ description: Use after a Live update, or when a Live API class, property or meth
    docs/live-api/live-<old>.json`).
 2. **Probe candidates.**
    - `just api-probe` runs `docs/live-api/probes.json` against the running Live.
-   - It CHANGES THE OPEN SET: use an empty set (skill `test-against-live`).
+   - It CHANGES THE OPEN SET: use an empty set (read `.agents/skills/test-against-live/SKILL.md`).
    - `--only <probe-id>` runs one probe.
 3. **Check writes really happen.**
    - `scripts/fidelity_matrix.py` checks each property is readable, writable, round-trips and

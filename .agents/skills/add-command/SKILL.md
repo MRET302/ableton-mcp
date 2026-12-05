@@ -6,7 +6,7 @@ description: Use when adding or changing an ableton-mcp MCP tool or Remote Scrip
 # Add or change a command, end to end
 
 1. **Find the Live API.** Check `typings/Live` (the stubs, corrected to 12.4.16) and
-   `docs/live-api/`. If it's unknown or doubtful, probe it first (skill `audit-live-api`), or
+   `docs/live-api/`. If it's unknown or doubtful, probe it first (read `.agents/skills/audit-live-api/SKILL.md`), or
    use `lom_get` / `lom_invoke` on an empty set.
 2. **Remote Script.** Implement `_<name>` in the module for that area of Live
    (`AbletonMCP_Remote_Script/_tracks.py`, `_devices.py`, …), on the shared helpers in
@@ -24,5 +24,5 @@ description: Use when adding or changing an ableton-mcp MCP tool or Remote Scrip
 6. **Tests.** Unit tests in `tests/` (the mocked Live is in the existing tests). Then
    `just check`.
 7. **Live check.** Bump `REMOTE_SCRIPT_VERSION`, run `just dev --once`, and exercise it on an
-   empty set (skill `test-against-live`). Add a case to `scripts/live_check.py` when it's
+   empty set (read `.agents/skills/test-against-live/SKILL.md`). Add a case to `scripts/live_check.py` when it's
    cheap.
