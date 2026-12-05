@@ -21,6 +21,10 @@ if TYPE_CHECKING:
 _AUTOMATION_STATES = {0: "none", 1: "playing", 2: "overridden"}
 
 
+# Parameter names of the sidechain on/off switch (Live 12.4).
+SIDECHAIN_SWITCHES = ("S/C On", "Sidechain", "Side Chain On")
+
+
 class DevicesMixin(SurfaceBase):
     # ── Shared lookup helpers ─────────────────────────────────────────────────
 
@@ -359,13 +363,24 @@ class DevicesMixin(SurfaceBase):
 
     # ── Sidechain input (Compressor, Gate and other devices with one) ─────
 
+    @staticmethod
+    def _sidechain_switch(device: Any) -> Any:
+        """The device's sidechain on/off parameter ("S/C On" on Compressor,
+        Glue Compressor and Gate), or None."""
+        for parameter in device.parameters:
+            if parameter.name in SIDECHAIN_SWITCHES:
+                return parameter
+        return None
+
     def _sidechain_state(self, device: Any) -> dict[str, Any]:
         routing = device.input_routing_type
         channel = device.input_routing_channel
+        switch = self._sidechain_switch(device)
         return {
             "device": device.name,
             "source": routing.display_name if routing is not None else None,
             "channel": channel.display_name if channel is not None else None,
+            "enabled": bool(switch.value) if switch is not None else None,
             "available_sources": [r.display_name for r in device.available_input_routing_types],
             "available_channels": [c.display_name for c in device.available_input_routing_channels],
         }
@@ -423,4 +438,9 @@ class DevicesMixin(SurfaceBase):
             device.input_routing_channel = pick(
                 device.available_input_routing_channels, channel, "channel"
             )
+        # Choosing a source doesn't switch the sidechain on: a compressor
+        # routed from the kick but left off compresses its own signal.
+        switch = self._sidechain_switch(device)
+        if switch is not None:
+            switch.value = switch.min if source.strip().lower() == "no input" else switch.max
         return self._sidechain_state(device)
