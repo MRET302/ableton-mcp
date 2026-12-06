@@ -22,3 +22,8 @@ description: Use after a Live update, or when a Live API class, property or meth
    - Put the measured facts in the stubs (`typings/Live`, with a note) or the docs.
    - A fact that bites agents goes in AGENTS.md's rules.
    - Say which Live version you measured, e.g. "measured on 12.4.16".
+6. **Update the capability matrix** after a new snapshot: set `live_version` in
+   `docs/live-api/capability-map.toml`, run
+   `uv run python scripts/capability_matrix.py scan-presets`, then `just capability-matrix`.
+   It lists every new API member without a row; add rows (or ignores with a reason) until
+   it passes.

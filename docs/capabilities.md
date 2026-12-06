@@ -3,6 +3,8 @@
 AbletonMCP has 206 tools. Live 12 is the target; it is tested against Live 12.4.16
 (Intro edition, and Suite since 2026-12-04: the Python API is the same in
 both, [`live-api/devices-12.4.16.json`](live-api/devices-12.4.16.json) lists the devices Suite adds).
+What each Live feature maps to (a tool, `lom_get`/`lom_invoke` only, missing, or out of the
+API's reach) is in the [capability matrix](live-api/capability-matrix-12.4.16.md).
 
 ## Overview
 

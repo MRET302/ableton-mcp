@@ -21,8 +21,10 @@ description: Use when adding or changing an ableton-mcp MCP tool or Remote Scrip
    through `live_enums.py` labels.
 5. **Batch.** Commands that act on the undo history, replace the set, open dialogs or need
    several ticks must be in `NOT_BATCHABLE` (`_batch.py`). Check docs/batch.md if unsure.
-6. **Tests.** Unit tests in `tests/` (the mocked Live is in the existing tests). Then
-   `just check`.
+6. **Tests.** Unit tests in `tests/` (the mocked Live is in the existing tests). Add the
+   tool to its row in `docs/live-api/capability-map.toml` (or a new row) and run
+   `just capability-matrix`; `tests/test_capability_matrix.py` fails on an unmapped tool.
+   Then `just check`.
 7. **Live check.** Bump `REMOTE_SCRIPT_VERSION`, run `just dev --once`, and exercise it on an
    empty set (read `.agents/skills/test-against-live/SKILL.md`). Add a case to `scripts/live_check.py` when it's
    cheap.

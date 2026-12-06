@@ -70,7 +70,8 @@ drive Live.
 - [docs/development.md](docs/development.md): `just` recipes, hot reload, the end-to-end check, and the Live API audit
 - [docs/batch.md](docs/batch.md): the socket transport and `batch` wire contract
 - [docs/fidelity.md](docs/fidelity.md): the fidelity matrix and its `data/fidelity/` format
-- [docs/live-api/](docs/live-api/): Live 12.4.16 API snapshots, coverage report, and findings
+- [docs/live-api/](docs/live-api/): Live 12.4.16 API snapshots, coverage report, findings, and the
+  [capability matrix](docs/live-api/capability-matrix-12.4.16.md) (every Live feature × tool)
 - [typings/Live/README.md](typings/Live/README.md): the vendored Live API stubs and what was changed
 - [AGENTS.md](AGENTS.md) and [.agents/skills/](.agents/skills/): rules and step-by-step guides for coding agents
 - [MRET302 monorepo](https://github.com/MRET302/monorepo): every MRET302 repo in one checkout
