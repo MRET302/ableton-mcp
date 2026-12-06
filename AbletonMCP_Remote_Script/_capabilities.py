@@ -160,6 +160,10 @@ class CapabilitiesMixin(SurfaceBase):
         if has_value:
             if parent is None:
                 raise ValueError("Cannot assign to a root")
+            if callable(target):
+                # Assigning would shadow the method on this wrapper and report
+                # success; the caller meant to call it.
+                raise TypeError(f"{path} is a method; pass args to call it, not a value")
             setattr(parent, name, self._lom_arg(value))
             return {"path": path, "value": lom_value(getattr(parent, name))}
         if not callable(target):

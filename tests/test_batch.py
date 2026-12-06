@@ -431,3 +431,15 @@ def test_ops_that_split_the_undo_step_are_all_undone(surface, monkeypatch):
     assert song.scenes[0].name == "Scene 0"
     assert song.tempo == 100.0
     assert len(song.history) == 1
+
+
+def test_a_value_is_not_assigned_over_a_method(surface):
+    """``lom_invoke`` with ``value`` on a method used to shadow it and report
+    success (str_for_value = [0.5]); it must refuse."""
+    surface._song = LiveTempoSong()
+    resp = run(
+        surface,
+        [{"type": "lom_invoke", "params": {"path": "song.begin_undo_step", "value": [0.5]}}],
+    )
+    assert resp["status"] == "error"
+    assert "is a method" in resp["message"]
