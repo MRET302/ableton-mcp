@@ -33,7 +33,7 @@ written by hand from that evidence.
 | 5 | `duplicate_device`, `move_device` |
 | 6 | `load_sample_file` |
 | 7 | `store_data`, `get_stored_data` (JSON, keys prefixed `ableton_mcp:`) |
-| 8 | Listener journal and `get_changes` (see the README's "Events" section) |
+| 8 | Listener journal and `get_changes` (see "Events: listeners rather than polling" in [architecture.md](../architecture.md)) |
 | 9, 13 | `get_clip_info` (scale read-only, warp mode, launch settings, warp markers) |
 | 10 | `undo`/`redo` name the action and say when there was nothing to do |
 | 11 | `position` (bars.beats) and `start_marker` in `get_transport_state` |

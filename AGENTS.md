@@ -8,7 +8,7 @@ Python API. It has two processes that can't share code:
 | Remote Script | `AbletonMCP_Remote_Script/` (`_mainloop.py` serves a socket on Live's main thread; one module per area: `_tracks.py`, `_clips.py`, `_devices.py`, `_batch.py`, …) | Live's Python 3.11; may import only itself, the stdlib and `Live` |
 | MCP server | `MCP_Server/` (`server.py` entry, `commands.py` the command names, `connection.py` the socket, `tools/` the ~206 tools by area, `audio/` capture and analysis) | uv, Python 3.12+ |
 
-The architecture is in README.md ("How it works"). Read it before changing the protocol.
+The architecture is in [docs/architecture.md](docs/architecture.md). Read it before changing the protocol.
 
 ## Run and check
 
