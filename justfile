@@ -63,6 +63,12 @@ api-probe *args:
     uv run python scripts/live_api_audit.py probe {{ args }}
     uv run python scripts/live_api_audit.py report
 
+# Regenerate the capability matrix (docs/live-api/capability-matrix-<ver>.md) from
+# capability-map.toml; fails, writing nothing, while a tool or API member has no row.
+# `scan-presets` rereads the Core Library presets from the installed Live.
+capability-matrix *args:
+    uv run python scripts/capability_matrix.py render {{ args }}
+
 # End-to-end check against the running Live (scripts/live_check.py). Live must
 # run this checkout's Remote Script (install-remote, then restart Live). It
 # CHANGES THE OPEN SET while it runs: open an empty set first.
