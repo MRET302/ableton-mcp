@@ -279,8 +279,10 @@ def get_device_sidechain(
     device_path: list[int] | None = None,
 ) -> dict[str, Any]:
     """
-    Show where a device's sidechain listens (Compressor, Gate, and other
-    devices with a sidechain input), and the sources and channels it offers.
+    Show where a Compressor's sidechain listens, and the sources and channels
+    it offers. Only Compressor exposes its sidechain routing to Live's API
+    (12.4.16): Gate, Glue Compressor, Auto Filter, Multiband Dynamics and
+    Roar are set by hand in Live, or keyed through a Compressor.
 
     Parameters:
     - track_index: The track containing the device
@@ -309,9 +311,11 @@ def set_device_sidechain(
     device_path: list[int] | None = None,
 ) -> dict[str, Any]:
     """
-    Feed a device's sidechain from another track: the classic pumping
-    compressor keyed by the kick. Also turn the device's sidechain on (for
-    the Compressor, set its "S/C On" parameter to 1).
+    Feed a Compressor's sidechain from another track: the classic pumping
+    compressor keyed by the kick. Only Compressor exposes its sidechain
+    routing to Live's API (12.4.16); other devices answer "has no sidechain
+    input". Choosing a source doesn't switch the sidechain on: also set the
+    Compressor's "S/C On" parameter to 1.
 
     Parameters:
     - track_index: The track containing the device

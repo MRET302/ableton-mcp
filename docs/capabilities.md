@@ -179,8 +179,10 @@ regular, return or master tracks.
 
 ### Sidechain
 
-- `get_device_sidechain`, `set_device_sidechain` (key a Compressor, Gate or
-  other device with a sidechain input from another track, e.g. the kick)
+- `get_device_sidechain`, `set_device_sidechain` (key a Compressor from
+  another track, e.g. the kick). Only Compressor exposes its sidechain
+  routing to the API; Gate, Glue Compressor, Auto Filter, Multiband Dynamics
+  and Roar are set by hand in Live
 
 ### Plug-ins
 
