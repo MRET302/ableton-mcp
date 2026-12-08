@@ -1764,3 +1764,181 @@ def test_reload_swaps_in_the_reloaded_class(surface):
     # the rebuilt table answers through the new code
     resp = surface._process_command({"type": "get_capabilities", "params": {}})
     assert resp["result"]["source_hash"] == result["source_hash"]
+
+
+# ── convert_audio_to_midi (Live.Conversions) ──────────────────────────────────
+
+
+class _FakeConversions:
+    """Stands in for Live.Conversions: adds a MIDI track after track 0 with
+    the converted clip in its first slot (where Live puts them is unverified;
+    the handler finds them instead of assuming)."""
+
+    class AudioToMidiType:
+        harmony_to_midi = 0
+        melody_to_midi = 1
+        drums_to_midi = 2
+
+    def __init__(self, song, convertible=True, lag_ticks=0):
+        self.song = song
+        self.convertible = convertible
+        self.calls = []
+        self.lag_ticks = lag_ticks
+        self.pending = None
+
+    def is_convertible_to_midi(self, song, clip):
+        assert song is self.song
+        if clip.is_midi_clip:
+            raise RuntimeError("is_convertible_to_midi called with a MIDI clip")
+        return self.convertible
+
+    def audio_to_midi_clip(self, song, clip, kind):
+        self.calls.append((clip, kind))
+        track = _Track("1-MIDI")
+        track.arrangement_clips = []
+        track.devices = [_Rack("Grand Piano")]
+        slot = track.clip_slots[0]
+        slot.create_clip(clip.length)
+        slot.clip.name = clip.name
+        slot.clip.extended_notes = [_MidiNote(1, 60, 0.0), _MidiNote(2, 62, 1.0)]
+        self.pending = track
+        if self.lag_ticks == 0:
+            self.land()
+
+    def land(self):
+        # The tests convert clips on track 0.
+        self.song.tracks.insert(1, self.pending)
+        self.pending = None
+
+
+def _audio_clip(name="Vox", length=8.0):
+    clip = _Clip(name=name, length=length)
+    clip.is_midi_clip = False
+    clip.is_audio_clip = True
+    return clip
+
+
+@pytest.fixture
+def conversions(surface, monkeypatch):
+    import sys
+    import types
+
+    fake = _FakeConversions(surface._song)
+    live = types.ModuleType("Live")
+    live.Conversions = fake  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "Live", live)
+    slot = surface._song.tracks[0].clip_slots[1]
+    slot.clip = _audio_clip()
+    slot.has_clip = True
+    return fake
+
+
+def test_convert_audio_to_midi_reports_the_new_track_and_its_notes(surface, conversions):
+    resp = surface._process_command(
+        {
+            "type": "convert_audio_to_midi",
+            "params": {"track_index": 0, "clip_index": 1, "conversion": "Melody"},
+        }
+    )
+
+    assert resp["status"] == "success", resp
+    result = resp["result"]
+    assert conversions.calls[0][1] == _FakeConversions.AudioToMidiType.melody_to_midi
+    assert result["conversion"] == "melody"
+    assert result["track_index"] == 1
+    assert result["track_name"] == "1-MIDI"
+    assert result["clip"]["view"] == "session"
+    assert result["clip"]["clip_index"] == 0
+    assert result["notes_count"] == 2
+    assert result["devices"][0]["name"] == "Grand Piano"
+    assert result["source"] == {
+        "track_index": 0,
+        "clip_index": 1,
+        "arrangement": False,
+        "name": "Vox",
+    }
+    # Mutating: it runs inside the dispatcher's undo step.
+    assert surface._song.undo_steps_open == surface._song.undo_steps_closed == 1
+
+
+@pytest.mark.parametrize(("conversion", "live_type"), [("harmony", 0), ("melody", 1), ("drums", 2)])
+def test_convert_audio_to_midi_maps_each_conversion(surface, conversions, conversion, live_type):
+    surface._convert_audio_to_midi(0, 1, conversion)
+    assert conversions.calls[0][1] == live_type
+
+
+def test_convert_audio_to_midi_from_an_arrangement_clip(surface, conversions):
+    clip = _audio_clip("Take 3")
+    surface._song.tracks[0].arrangement_clips = [_audio_clip("Take 1"), clip]
+
+    result = surface._convert_audio_to_midi(0, 1, "drums", arrangement=True)
+
+    assert conversions.calls[0][0] is clip
+    assert result["source"]["arrangement"] is True
+    assert result["source"]["name"] == "Take 3"
+
+
+def test_convert_audio_to_midi_waits_for_the_track_on_a_later_tick(surface, conversions):
+    conversions.lag_ticks = 1
+
+    deferred = surface._convert_audio_to_midi(0, 1, "harmony")
+
+    assert isinstance(deferred, remote._Deferred)
+    assert deferred.step() is remote._WAIT
+    conversions.land()
+    assert deferred.step()["track_index"] == 1
+
+
+@pytest.mark.parametrize(
+    ("params", "message"),
+    [
+        ({"conversion": "vocals"}, "conversion must be one of harmony, melody, drums"),
+        ({"clip_index": 0}, "No clip in slot"),
+        ({"clip_index": 9}, "Clip index out of range"),
+        ({"arrangement": True, "clip_index": 0}, "Arrangement clip index 0 out of range"),
+    ],
+)
+def test_convert_audio_to_midi_refuses_bad_input(surface, conversions, params, message):
+    surface._song.tracks[0].arrangement_clips = []
+    resp = surface._process_command(
+        {
+            "type": "convert_audio_to_midi",
+            "params": {"track_index": 0, "clip_index": 1, "conversion": "melody", **params},
+        }
+    )
+    assert resp["status"] == "error"
+    assert message in resp["message"]
+    assert conversions.calls == []
+
+
+def test_convert_audio_to_midi_refuses_a_midi_clip(surface, conversions):
+    surface._song.tracks[0].clip_slots[0].create_clip(4.0)
+    with pytest.raises(ValueError, match="not an audio clip"):
+        surface._convert_audio_to_midi(0, 0, "melody")
+    assert conversions.calls == []
+
+
+def test_convert_audio_to_midi_refuses_what_live_cannot_convert(surface, conversions):
+    conversions.convertible = False
+    with pytest.raises(ValueError, match="can't convert clip 'Vox' to MIDI"):
+        surface._convert_audio_to_midi(0, 1, "melody")
+    assert conversions.calls == []
+
+
+def test_convert_audio_to_midi_is_refused_in_a_batch(surface, conversions):
+    resp = surface._process_command(
+        {
+            "type": "batch",
+            "params": {
+                "ops": [
+                    {
+                        "type": "convert_audio_to_midi",
+                        "params": {"track_index": 0, "clip_index": 1, "conversion": "melody"},
+                    }
+                ]
+            },
+        }
+    )
+    assert resp["status"] == "error"
+    assert "cannot run inside a batch" in resp["message"]
+    assert conversions.calls == []

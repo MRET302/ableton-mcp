@@ -8,7 +8,7 @@
 AbletonMCP lets an AI assistant (Claude Code, Claude Desktop, Cursor or any
 other MCP client) read and change an Ableton Live Set through Live's own Python
 API, and record and measure what the set sounds like. It is two parts: a Remote
-Script that Live loads, and an MCP server with 206 tools that talks to it. It
+Script that Live loads, and an MCP server with 207 tools that talks to it. It
 targets Live 12 and is tested against Live 12.4.16 (Intro and Suite). Part of
 [MRET302](https://github.com/MRET302), alongside
 [liveform](https://github.com/MRET302/liveform), which drives Live through this

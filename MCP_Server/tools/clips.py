@@ -636,3 +636,43 @@ def set_arrangement_clip_envelope(
         params["device_index"] = device_index
         params["parameter_index"] = parameter_index
     return send(CommandName.SET_ARRANGEMENT_CLIP_ENVELOPE, params)
+
+
+@tool()
+def convert_audio_to_midi(
+    ctx: Context,
+    track_index: int,
+    clip_index: int,
+    conversion: Literal["melody", "harmony", "drums"],
+    arrangement: bool = False,
+) -> dict[str, Any]:
+    """
+    Run Live's own Convert Melody / Harmony / Drums to New MIDI Track on an
+    audio clip. Live analyses the audio and adds a new MIDI track holding a
+    MIDI clip of the notes it found, with an instrument to play them. Each
+    call adds another track.
+
+    Parameters:
+    - track_index: The audio track holding the clip
+    - clip_index: The Session clip slot, or with arrangement=true the clip's
+      `index` in get_arrangement_clips
+    - conversion: "melody" (monophonic line, e.g. a vocal or lead), "harmony"
+      (polyphonic, e.g. chords or piano) or "drums" (kick, snare and hats
+      mapped to their pads)
+    - arrangement: Address an Arrangement clip instead of a Session slot
+
+    Returns the new track's index and name, where its clip is ("session"
+    slot or "arrangement" index), the clip's notes_count, and the new track's
+    devices. Refuses MIDI clips and audio Live can't convert. Not allowed
+    inside a batch. Undo with undo (whether it is a single step is not yet
+    verified).
+    """
+    return send(
+        CommandName.CONVERT_AUDIO_TO_MIDI,
+        {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "conversion": conversion,
+            "arrangement": arrangement,
+        },
+    )

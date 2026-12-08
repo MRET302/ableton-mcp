@@ -42,7 +42,7 @@ from ._view import ViewMixin
 # Bumped whenever the command set changes. Exposed via get_capabilities so a
 # client can detect when the installed Remote Script is older than the MCP
 # server's tool list (reinstall the Remote Script after updating).
-REMOTE_SCRIPT_VERSION = "2.20.5"
+REMOTE_SCRIPT_VERSION = "2.21.0"
 
 # What this package's source hashes to, taken when the modules loaded (so
 # after a reload it describes the reloaded code, whatever is on disk later).
@@ -1341,6 +1341,18 @@ class AbletonMCP(
                     p.get("device_path"),
                 ),
                 mutates=True,
+            ),
+            # Live's analysis may run long on a long clip; it is refused in a
+            # batch (_batch.NOT_BATCHABLE).
+            "convert_audio_to_midi": cmd(
+                lambda p: self._convert_audio_to_midi(
+                    p.get("track_index", 0),
+                    p.get("clip_index", 0),
+                    p.get("conversion", ""),
+                    p.get("arrangement", False),
+                ),
+                mutates=True,
+                timeout=120.0,
             ),
             # Reads only the event journal, so it runs on the socket thread and
             # can wait without holding up Live.

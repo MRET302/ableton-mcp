@@ -83,7 +83,8 @@ Before running anything, the batch is checked: an unknown command, a
 malformed op, or a refused command fails the whole batch with nothing applied.
 Refused commands are `batch`, `undo`, `redo`, `reload_remote_script`, `new_live_set`,
 `save_live_set`, `press_dialog_button`, `record_resample`, `stop_resample`,
-`get_events` and `introspect_api`.
+`get_events`, `introspect_api` and `convert_audio_to_midi` (Live's analysis
+may take seconds and finish on a later tick; its undo is unmeasured).
 
 Success (atomic, or not atomic with no failures):
 

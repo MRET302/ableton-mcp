@@ -231,6 +231,7 @@ class CommandName(str, Enum):
     SET_CLIP_GROOVE = "set_clip_groove"
     SET_PLUGIN_PRESET = "set_plugin_preset"
     SET_DEVICE_SIDECHAIN = "set_device_sidechain"
+    CONVERT_AUDIO_TO_MIDI = "convert_audio_to_midi"
 
     def __str__(self) -> str:
         return self.value
@@ -405,6 +406,7 @@ MODIFYING_COMMANDS: frozenset[CommandName] = frozenset(
         CommandName.SIMPLER_SAMPLE_ACTION,
         CommandName.MOVE_SLICE,
         CommandName.SET_SAMPLE_WARP_SETTINGS,
+        CommandName.CONVERT_AUDIO_TO_MIDI,
         CommandName.BATCH,
     }
 )

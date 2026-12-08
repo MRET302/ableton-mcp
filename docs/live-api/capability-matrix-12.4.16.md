@@ -19,8 +19,8 @@ Measured on 12.4.16 Suite. Manual sections are the Live 12 Reference Manual's.
 | Song & transport | 14 | 3 | 5 |  | 4 | 26 |
 | Session & scenes | 19 | 7 | 17 |  | 16 | 59 |
 | Clips | 18 | 5 | 9 |  | 3 | 35 |
-| MIDI notes & MIDI Tools | 19 | 4 | 4 | 1 | 37 | 65 |
-| Warping & audio clips | 18 | 5 | 1 | 4 | 20 | 48 |
+| MIDI notes & MIDI Tools | 19 | 5 | 4 |  | 37 | 65 |
+| Warping & audio clips | 18 | 8 | 1 | 1 | 20 | 48 |
 | Arrangement | 15 | 9 | 12 |  | 10 | 46 |
 | Automation & envelopes | 14 | 4 | 2 | 2 | 12 | 34 |
 | Recording & comping | 18 | 8 | 2 |  | 11 | 39 |
@@ -38,9 +38,9 @@ Measured on 12.4.16 Suite. Manual sections are the Live 12 Reference Manual's.
 | Views & app | 5 | 7 | 17 |  | 20 | 49 |
 | Listening & analysis | 3 | 4 |  |  |  | 7 |
 | Events |  | 2 |  |  |  | 2 |
-| **All** | **235** | **101** | **161** | **14** | **307** | **818** |
+| **All** | **235** | **105** | **161** | **10** | **307** | **818** |
 
-Tools: 206 registered, all mapped. API members: 866 (listener plumbing excluded), all claimed or ignored with a reason (`check` enforces both).
+Tools: 207 registered, all mapped. API members: 866 (listener plumbing excluded), all claimed or ignored with a reason (`check` enforces both).
 
 ## Song & transport
 
@@ -245,7 +245,7 @@ Tools: 206 registered, all mapped. API members: 866 (listener plumbing excluded)
 | Shape (MIDI Generator) | Generate notes along a contour | §11.3.3 | — | — | — | `api-limit` | compute the notes in the agent and write them with add_notes_extended (remove_notes_range first to replace) |
 | Stacks (MIDI Generator) | Generate a chord progression | §11.3.4 | — | — | — | `api-limit` | compute the notes in the agent and write them with add_notes_extended (remove_notes_range first to replace) |
 | Euclidean (MIDI Generator) | Generate Euclidean rhythms for up to 4 voices | §11.3.5 | — | — | — | `api-limit` | compute the notes in the agent and write them with add_notes_extended (remove_notes_range first to replace) |
-| Convert Harmony / Melody / Drums to New MIDI Track | Check whether an audio clip can be converted to MIDI | §13.2 | `Conversions:is_convertible_to_midi` | — | — | `mcp-missing` | try the conversion by hand in Live |
+| Convert Harmony / Melody / Drums to New MIDI Track | Check whether an audio clip can be converted to MIDI | §13.2 | `Conversions:is_convertible_to_midi` | `convert_audio_to_midi` | — | `untested` | convert_audio_to_midi checks it first and refuses with Live's verdict; there is no separate read |
 
 ## Warping & audio clips
 
@@ -293,9 +293,9 @@ Tools: 206 registered, all mapped. API members: 866 (listener plumbing excluded)
 | Warp modes | Set Tones or Texture grain size and flux | §9.3.2 | — | — | — | `api-limit` | Simpler only (set_sample_warp_settings); for clips by hand in Live |
 | Warp modes | Use Re-Pitch mode | §9.3.4 | `Clip:warp_mode` | `set_clip_warping` | fidelity exact, undo yes | `covered` |  |
 | Warp modes | Set Complex Pro formants and envelope | §9.3.5 | — | — | — | `api-limit` | Simpler only (set_sample_warp_settings); for clips by hand in Live |
-| Converting audio to MIDI | Convert harmony to a new MIDI track | §13.2 | `Conversions:audio_to_midi_clip` | — | — | `mcp-missing` | by hand in Live (Create menu) until a tool calls the Conversions function; Live.Conversions.audio_to_midi_clip(song, clip, AudioToMidiType) does it, but it is a module function: lom_invoke only reaches song/application paths |
-| Converting audio to MIDI | Convert melody to a new MIDI track | §13.3 | `Conversions:audio_to_midi_clip` | — | — | `mcp-missing` | by hand in Live (Create menu); Live.Conversions.audio_to_midi_clip(song, clip, AudioToMidiType) does it, but it is a module function: lom_invoke only reaches song/application paths |
-| Converting audio to MIDI | Convert drums to a new MIDI track | §13.4 | `Conversions:audio_to_midi_clip` | — | — | `mcp-missing` | by hand in Live (Create menu); Live.Conversions.audio_to_midi_clip(song, clip, AudioToMidiType) does it, but it is a module function: lom_invoke only reaches song/application paths |
+| Converting audio to MIDI | Convert harmony to a new MIDI track | §13.2 | `Conversions:audio_to_midi_clip` | `convert_audio_to_midi` | — | `untested` | Live.Conversions.audio_to_midi_clip(song, clip, AudioToMidiType), a module function lom_invoke can't reach; not yet verified against Live |
+| Converting audio to MIDI | Convert melody to a new MIDI track | §13.3 | `Conversions:audio_to_midi_clip` | `convert_audio_to_midi` | — | `untested` | Live.Conversions.audio_to_midi_clip(song, clip, AudioToMidiType), a module function lom_invoke can't reach; not yet verified against Live |
+| Converting audio to MIDI | Convert drums to a new MIDI track | §13.4 | `Conversions:audio_to_midi_clip` | `convert_audio_to_midi` | — | `untested` | Live.Conversions.audio_to_midi_clip(song, clip, AudioToMidiType), a module function lom_invoke can't reach; not yet verified against Live |
 | Converting audio to MIDI | Edit transient markers before converting drums | §13.5 | — | — | — | `api-limit` | by hand in Live |
 | Converting audio to MIDI | Slice an audio clip to a new MIDI track | §13.1 | `Conversions:create_midi_track_with_simpler`, `Conversions:sliced_simpler_to_drum_rack` | — | — | `mcp-missing` | load the file into Simpler (load_sample_file), slice it (set_simpler_playback_mode, slice_sample) and play the slices from MIDI notes; Live.Conversions.create_midi_track_with_simpler and sliced_simpler_to_drum_rack are module functions lom_invoke can't call |
 | Converting audio to MIDI | Resequence the slices | §13.1 | `Clip:add_new_notes` | `add_notes_extended` | — | `untested` | write notes on the slice pitches |

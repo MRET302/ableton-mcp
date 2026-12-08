@@ -3961,9 +3961,8 @@ feature = "Converting audio to MIDI"
 operation = "Convert harmony to a new MIDI track"
 manual = "13.2"
 api = ["Conversions:audio_to_midi_clip"]
-tools = []
-workaround = "by hand in Live (Create menu) until a tool calls the Conversions function"
-note = "Live.Conversions.audio_to_midi_clip(song, clip, AudioToMidiType) does it, but it is a module function: lom_invoke only reaches song/application paths"
+tools = ["convert_audio_to_midi"]
+note = "Live.Conversions.audio_to_midi_clip(song, clip, AudioToMidiType), a module function lom_invoke can't reach; not yet verified against Live"
 
 [[row]]
 area = "Warping & audio clips"
@@ -3971,9 +3970,8 @@ feature = "Converting audio to MIDI"
 operation = "Convert melody to a new MIDI track"
 manual = "13.3"
 api = ["Conversions:audio_to_midi_clip"]
-tools = []
-workaround = "by hand in Live (Create menu)"
-note = "Live.Conversions.audio_to_midi_clip(song, clip, AudioToMidiType) does it, but it is a module function: lom_invoke only reaches song/application paths"
+tools = ["convert_audio_to_midi"]
+note = "Live.Conversions.audio_to_midi_clip(song, clip, AudioToMidiType), a module function lom_invoke can't reach; not yet verified against Live"
 
 [[row]]
 area = "Warping & audio clips"
@@ -3981,9 +3979,8 @@ feature = "Converting audio to MIDI"
 operation = "Convert drums to a new MIDI track"
 manual = "13.4"
 api = ["Conversions:audio_to_midi_clip"]
-tools = []
-workaround = "by hand in Live (Create menu)"
-note = "Live.Conversions.audio_to_midi_clip(song, clip, AudioToMidiType) does it, but it is a module function: lom_invoke only reaches song/application paths"
+tools = ["convert_audio_to_midi"]
+note = "Live.Conversions.audio_to_midi_clip(song, clip, AudioToMidiType), a module function lom_invoke can't reach; not yet verified against Live"
 
 [[row]]
 area = "Warping & audio clips"
@@ -5559,8 +5556,8 @@ feature = "Convert Harmony / Melody / Drums to New MIDI Track"
 operation = "Check whether an audio clip can be converted to MIDI"
 manual = "13.2"
 api = ["Conversions:is_convertible_to_midi"]
-tools = []
-workaround = "try the conversion by hand in Live"
+tools = ["convert_audio_to_midi"]
+note = "convert_audio_to_midi checks it first and refuses with Live's verdict; there is no separate read"
 
 [[row]]
 area = "Instruments"

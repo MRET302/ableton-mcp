@@ -55,6 +55,8 @@ LONG_RUNNING_COMMAND_TIMEOUTS: dict[CommandName, float] = {
     CommandName.SEARCH_BROWSER: 35.0,
     CommandName.INTROSPECT_API: 35.0,
     CommandName.LOAD_SAMPLE_FILE: 35.0,
+    # Live's audio-to-MIDI analysis of a whole clip (the Remote Script allows 120 s).
+    CommandName.CONVERT_AUDIO_TO_MIDI: 125.0,
     # Writing a large set to disk.
     CommandName.SAVE_LIVE_SET: 35.0,
     # The longest wait get_events allows (_MAX_EVENT_WAIT), plus margin.

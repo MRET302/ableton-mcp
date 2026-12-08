@@ -7,11 +7,12 @@ import os
 from typing import TYPE_CHECKING, Any, cast
 
 from ._base import SurfaceBase
-from ._support import finite_number
+from ._support import WAIT, Deferred, finite_number
 
 if TYPE_CHECKING:
     from Live.Clip import Clip, MidiNoteSpecification
     from Live.DeviceParameter import DeviceParameter
+    from Live.Track import Track
 
 
 class ClipsMixin(SurfaceBase):
@@ -1024,6 +1025,123 @@ class ClipsMixin(SurfaceBase):
             "clip_index": clip_index,
             "warp_markers": self._warp_markers(clip),
         }
+
+    # ── Audio to MIDI (Live's Convert Harmony / Melody / Drums) ───────────────
+
+    def _convert_audio_to_midi(
+        self, track_index: int, clip_index: int, conversion: object, arrangement: object = False
+    ) -> dict[str, Any] | Deferred:
+        """Run Live's own Convert <conversion> to New MIDI Track on an audio clip.
+
+        ``clip_index`` is a Session slot, or with ``arrangement`` an index into
+        the track's Arrangement clips (as get_arrangement_clips lists them).
+
+        Calls ``Live.Conversions.audio_to_midi_clip(song, audio_clip,
+        audio_to_midi_type)``, signature and doc from the API dump
+        (docs/live-api/live-12.4.16.json, "Conversions.audio_to_midi_clip"):
+        it "creates a MIDI clip in a new MIDI track" and returns None, so the
+        new track is found by comparing the track list before and after.
+
+        Not yet verified against Live (none of this is measured): where Live
+        inserts the new track, whether the clip lands in the same slot or
+        Arrangement position, whether the analysis finishes inside the call
+        or on a later tick (hence the Deferred fallback), and whether it is
+        one undo step.
+        """
+        import Live
+
+        kind = str(conversion or "").strip().lower()
+        if kind not in _AUDIO_TO_MIDI_TYPES:
+            raise ValueError(
+                f"conversion must be one of {', '.join(_AUDIO_TO_MIDI_TYPES)}, got {conversion!r}"
+            )
+        if arrangement:
+            clips = list(self._get_track(track_index).arrangement_clips)
+            if clip_index < 0 or clip_index >= len(clips):
+                raise IndexError(
+                    f"Arrangement clip index {clip_index} out of range "
+                    f"({len(clips)} clips on track {track_index})"
+                )
+            clip = clips[clip_index]
+            if not clip.is_audio_clip:
+                raise ValueError(f"Clip '{clip.name}' is not an audio clip")
+        else:
+            clip = self._get_audio_clip(track_index, clip_index)
+
+        conversions = Live.Conversions
+        # Live disables the Convert commands for some audio clips; this says
+        # whether it would refuse (what exactly it checks is unmeasured).
+        if not conversions.is_convertible_to_midi(self._song, clip):
+            raise ValueError(f"Live can't convert clip '{clip.name}' to MIDI")
+        member = _AUDIO_TO_MIDI_TYPES[kind]
+        # AudioToMidiType: harmony_to_midi=0, melody_to_midi=1, drums_to_midi=2
+        # (docs/live-api/coverage-12.4.16.md, Enums).
+        live_type = getattr(conversions.AudioToMidiType, member)
+        before = list(self._song.tracks)
+        conversions.audio_to_midi_clip(self._song, clip, live_type)
+
+        def converted() -> object:
+            tracks = list(self._song.tracks)
+            new = [i for i, t in enumerate(tracks) if not any(t == b for b in before)]
+            if not new:
+                return WAIT
+            new_index = new[0]
+            track = tracks[new_index]
+            found = self._first_clip_on(track)
+            if found is None:
+                return WAIT
+            where, index, midi_clip = found
+            notes_count = len(midi_clip.get_all_notes_extended()) if midi_clip.is_midi_clip else 0
+            result: dict[str, Any] = {
+                "conversion": kind,
+                "source": {
+                    "track_index": track_index,
+                    "clip_index": clip_index,
+                    "arrangement": bool(arrangement),
+                    "name": clip.name,
+                },
+                "track_index": new_index,
+                "track_name": track.name,
+                "clip": {
+                    "view": where,
+                    "clip_index": index,
+                    "name": midi_clip.name,
+                    "length": midi_clip.length,
+                    "is_midi_clip": bool(midi_clip.is_midi_clip),
+                },
+                "notes_count": notes_count,
+                "devices": self._summarize_devices(track.devices),
+            }
+            if where == "arrangement":
+                result["clip"]["start_time"] = midi_clip.start_time
+            if len(new) > 1:
+                result["other_new_track_indices"] = new[1:]
+            return result
+
+        result = converted()
+        if result is WAIT:
+            # 200 ticks is 10-20 s, inside the 120 s command budget.
+            return Deferred(converted, max_ticks=200)
+        return cast("dict[str, Any]", result)
+
+    @staticmethod
+    def _first_clip_on(track: Track) -> tuple[str, int, Clip] | None:
+        """The first Session clip on ``track``, else its first Arrangement
+        clip, as (view, index, clip)."""
+        for i, slot in enumerate(track.clip_slots):
+            if slot.has_clip:
+                return "session", i, slot.clip
+        for i, arrangement_clip in enumerate(track.arrangement_clips):
+            return "arrangement", i, arrangement_clip
+        return None
+
+
+# Live.Conversions.AudioToMidiType members, by the name the tool takes.
+_AUDIO_TO_MIDI_TYPES: dict[str, str] = {
+    "harmony": "harmony_to_midi",
+    "melody": "melody_to_midi",
+    "drums": "drums_to_midi",
+}
 
 
 # Fields modify_notes may change, with their ranges (mute is a bool).

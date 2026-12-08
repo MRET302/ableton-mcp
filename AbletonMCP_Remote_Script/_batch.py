@@ -56,7 +56,9 @@ MAX_BATCH_OPS = 5000
 
 # Commands a batch refuses before running anything: they act on the undo
 # history or the batch itself, replace or save the set, touch dialogs, reload
-# this script, or need many ticks by design.
+# this script, or need many ticks by design. convert_audio_to_midi is here
+# because Live's analysis may take seconds and may finish on a later tick,
+# and whether an undo reverts it cleanly is unmeasured.
 NOT_BATCHABLE = frozenset(
     [
         "batch",
@@ -70,6 +72,7 @@ NOT_BATCHABLE = frozenset(
         "stop_resample",
         "get_events",
         "introspect_api",
+        "convert_audio_to_midi",
     ]
 )
 

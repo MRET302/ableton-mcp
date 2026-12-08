@@ -1,6 +1,6 @@
 # Capabilities
 
-AbletonMCP has 206 tools. Live 12 is the target; it is tested against Live 12.4.16
+AbletonMCP has 207 tools. Live 12 is the target; it is tested against Live 12.4.16
 (Intro edition, and Suite since 2026-12-04: the Python API is the same in
 both, [`live-api/devices-12.4.16.json`](live-api/devices-12.4.16.json) lists the devices Suite adds).
 What each Live feature maps to (a tool, `lom_get`/`lom_invoke` only, missing, or out of the
@@ -100,6 +100,9 @@ regular, return or master tracks.
   12.4.16**, which refuses automation on Arrangement clips. It is kept for
   investigation. To automate one section, automate a Session clip and copy
   it into the Arrangement; the copy keeps its envelopes.
+- `convert_audio_to_midi`: Live's own Convert Melody / Harmony / Drums to New
+  MIDI Track, on a Session or Arrangement audio clip; reports the new track
+  and how many notes Live found. **Not yet verified against Live.**
 
 ### MIDI notes
 

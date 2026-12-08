@@ -123,6 +123,42 @@ What the live runs showed:
   them under `options`.
 - **Grooves:** amounts are percentages, as Live shows them.
 
+## Awaiting a live check: `convert_audio_to_midi` (Remote Script 2.21.0)
+
+Built on `Live.Conversions.audio_to_midi_clip(song, audio_clip,
+audio_to_midi_type) -> None` (signature and doc from `live-12.4.16.json`;
+`AudioToMidiType`: harmony 0, melody 1, drums 2) after
+`is_convertible_to_midi(song, audio_clip)`. Unit-tested only. To verify, in a
+**new, empty, unsaved Set** (`.agents/skills/test-against-live/SKILL.md`):
+
+1. `get_set_info` shows no `file_path`; otherwise ask the user for an empty
+   set (or `new_live_set`, which refuses unsaved changes). `just dev --once`,
+   then `get_capabilities` reports 2.21.0 and this checkout's source hash.
+   Restart the MCP server too (a running one may predate the tool), or send
+   ad hoc with `uv run python -c` through `MCP_Server.connection.send`.
+2. Material with a known answer: an audio track, and with `create_audio_clip`
+   in slots 0 to 2 a monophonic line of known pitches (melody), a few block
+   chords (harmony) and a kick/snare/hat loop (drums). `scripts/live_check.py`'s
+   `tone()` writes the simplest: a 220 Hz sine, one A3 (pitch 57) as melody.
+3. `convert_audio_to_midi` each with its conversion. Record: the new track's
+   index relative to the source (next to it, or at the end?), its name and
+   devices, which slot holds the clip (the source's slot?), `notes_count`
+   against `get_clip_notes` and the known notes, the wall time, and whether
+   the reply came in the same tick or through the Deferred wait.
+4. Arrangement: put a clip there (`duplicate_to_arrangement`), convert with
+   `arrangement=true`; record where the MIDI clip lands (`clip.view`,
+   `start_time` against the source's).
+5. Undo: note `track_count`, convert once, `undo` once. One step if the track
+   count and every other track are back as before; otherwise count the undos.
+6. Limits: a long clip (a minute or more) for the time Live blocks; a MIDI
+   clip (refused "not an audio clip"); a silent or very short clip, to see
+   what `is_convertible_to_midi` refuses; a `batch` holding the command
+   (refused).
+7. Write the measured facts into `_convert_audio_to_midi`'s docstring, the
+   tool's docstring and `docs/capabilities.md` (dropping "not yet
+   verified"), add a case to `scripts/live_check.py`, re-render the
+   capability matrix, then delete the scratch tracks and don't save.
+
 ## Where the references disagree with this Live
 
 - **Cycling '74 docs:** they list `Clip.loop_jump`, `Clip.notes` and `Clip.playing_status`, which Live's Python API doesn't expose. They omit about 100 members it does, among them `Song.begin_undo_step`, `Track.duplicate_device`, `set_data`/`get_data` and `Application.get_variant`.
