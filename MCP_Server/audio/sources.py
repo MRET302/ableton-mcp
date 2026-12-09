@@ -24,6 +24,11 @@ from typing import Any, Protocol
 
 from ..commands import CommandName
 
+# How long the pre-flight check listens for sound on the master before it
+# calls the bus silent.
+_SILENCE_POLLS = 8
+_SILENCE_POLL_SECONDS = 0.25
+
 # Same logger name as the server, without importing it (keeps this module a leaf).
 logger = logging.getLogger("AbletonMCPServer")
 
@@ -293,19 +298,27 @@ class ResamplingSource:
                     "or delete that clip first."
                 )
 
-        try:
-            meters = self.send(CommandName.GET_METERS)
-        except Exception:
-            return
-        master: dict[str, Any] = meters.get("master") or {}
-        level = master.get("output_level")
-        if isinstance(level, (int, float)) and level <= 0.0:
-            raise RuntimeError(
-                "The master bus is silent — a capture would record nothing. Start "
-                "playback and confirm clips have actually launched (a fired clip whose "
-                "playing_slot_index stays -2 never started; Arrangement playback can "
-                "also stop Session clips)."
-            )
+        # A song can start quiet (a fade-in, a pickup): the meter right after
+        # starting playback reads zero. Look a few times before calling it
+        # silent.
+        for attempt in range(_SILENCE_POLLS):
+            try:
+                meters = self.send(CommandName.GET_METERS)
+            except Exception:
+                return
+            master: dict[str, Any] = meters.get("master") or {}
+            level = master.get("output_level")
+            if not isinstance(level, (int, float)) or level > 0.0:
+                return
+            if attempt + 1 < _SILENCE_POLLS:
+                time.sleep(_SILENCE_POLL_SECONDS)
+        raise RuntimeError(
+            f"The master bus stayed silent for "
+            f"{_SILENCE_POLLS * _SILENCE_POLL_SECONDS:.1f} s — a capture would "
+            "record nothing. Start playback and confirm clips have actually "
+            "launched (a fired clip whose playing_slot_index stays -2 never "
+            "started; Arrangement playback can also stop Session clips)."
+        )
 
     def _discard_partial(self, track_index: int, clip_index: int) -> None:
         """Best-effort removal of a half-written recording.

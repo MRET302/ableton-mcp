@@ -394,10 +394,29 @@ def test_silent_master_is_reported_before_recording(monkeypatch):
     send = _PreflightSend(occupied=False, output_level=0.0)
     src = audio.ResamplingSource(send)
 
-    with pytest.raises(RuntimeError, match="master bus is silent"):
+    with pytest.raises(RuntimeError, match="master bus stayed silent"):
         src.capture(duration_beats=4.0, track_index=0, clip_index=0)
 
     assert "record_resample" not in [c for c, _ in send.calls]
+
+
+def test_a_quiet_start_is_not_called_silent(monkeypatch):
+    """A song that fades in reads zero on the meter right after playback
+    starts; the check waits for sound before giving up."""
+    monkeypatch.setattr("MCP_Server.audio.sources.time.sleep", lambda *_: None)
+    send = _PreflightSend(occupied=False, output_level=0.0)
+    levels = iter([0.0, 0.0, 0.3])
+
+    def meters(command, params=None):
+        if command == "get_meters":
+            send.calls.append((command, params or {}))
+            return {"master": {"output_level": next(levels)}}
+        return _PreflightSend.__call__(send, command, params)
+
+    src = audio.ResamplingSource(meters)
+    src._check_preconditions(0, 0)
+
+    assert [c for c, _ in send.calls].count("get_meters") == 3
 
 
 def test_preflight_failure_does_not_block_capture(monkeypatch, tmp_path):
