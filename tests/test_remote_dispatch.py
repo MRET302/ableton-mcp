@@ -1434,6 +1434,32 @@ def test_the_bridge_is_looked_up_afresh_every_time(monkeypatch):
     assert _song._licensing_bridge() is second
 
 
+def test_licensing_bridge_refuses_to_guess_between_two(monkeypatch):
+    """An old set's bridge can linger next to the new one; calling the old one
+    crashed Live, so with two tracked the lookup uses neither."""
+    import importlib
+    import types
+
+    from AbletonMCP_Remote_Script import _song
+
+    class PythonLicensingBridge:
+        pass
+
+    fake_module = types.SimpleNamespace(PythonLicensingBridge=PythonLicensingBridge)
+    real_import = importlib.import_module
+    monkeypatch.setattr(
+        _song.importlib,
+        "import_module",
+        lambda name: fake_module if name == "Live.Licensing" else real_import(name),
+    )
+    one = PythonLicensingBridge()
+    assert _song._licensing_bridge() is one
+    two = PythonLicensingBridge()
+    assert _song._licensing_bridge() is None
+    assert _song._bridge_search["instances"] == 2
+    del two
+
+
 # ── Full API coverage (2.16) ──────────────────────────────────────────────────
 
 

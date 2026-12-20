@@ -26,7 +26,16 @@ _DATA_KEY_PREFIX = "ableton_mcp:"
 _COUNT_IN_BARS = (0, 1, 2, 4)
 
 
-# Live's licensing bridge, found once (see _licensing_bridge). False: looked, absent.
+def _bridge_class() -> Any:
+    for name in ("Live.Licensing", "Licensing"):
+        try:
+            module: Any = importlib.import_module(name)
+        except ImportError:
+            continue
+        return getattr(module, "PythonLicensingBridge", None)
+    return None
+
+
 def _licensing_bridge() -> Any:
     """Live's ``Licensing.PythonLicensingBridge``, or None.
 
@@ -35,30 +44,31 @@ def _licensing_bridge() -> Any:
     creates one for its own licensing code and hands it to no control
     surface, so this finds that instance among the objects Python tracks.
 
-    Looked up on every call, never cached: Live replaces the instance when it
-    loads another set, and touching a kept reference to the old one crashes
-    Live (seen on 12.4.16 after a new set). ``_bridge_search`` says how the
-    last lookup went.
+    Looked up on every call, never cached: Live may replace the instance when
+    it loads another set (on 12.4.25b3 it kept the same one), and touching an
+    old one crashed Live (12.4.16, after a new set). When more than one
+    instance is tracked, none is used: a refusal instead of a guess.
+    ``_bridge_search`` says how the last lookup went.
     """
     _bridge_search.clear()
-    module: Any = None
-    for name in ("Live.Licensing", "Licensing"):
-        try:
-            module = importlib.import_module(name)
-            break
-        except ImportError:
-            continue
-    cls: Any = getattr(module, "PythonLicensingBridge", None) if module is not None else None
+    cls = _bridge_class()
     _bridge_search["class_found"] = cls is not None
     if cls is None:
         _bridge_search["error"] = "no Licensing module in Live"
         return None
-    bridge = next((obj for obj in gc.get_objects() if type(obj) is cls), None)
-    if bridge is None:
+    found = [obj for obj in gc.get_objects() if type(obj) is cls]
+    _bridge_search["instances"] = len(found)
+    if not found:
         _bridge_search["error"] = "Live has no instance of it"
-    else:
-        _bridge_search["found_by"] = "tracked objects"
-    return bridge
+        return None
+    if len(found) > 1:
+        _bridge_search["error"] = (
+            f"{len(found)} bridges (an old set's may linger) and no way to tell the open "
+            "set's apart; try again in a moment"
+        )
+        return None
+    _bridge_search["found_by"] = "tracked objects"
+    return found[0]
 
 
 # How _licensing_bridge looked, for get_set_info to report.
