@@ -5,6 +5,7 @@ just check        # format check, ruff, pyright strict, tests
 just fix          # ruff fixes and formatting
 just dev          # watch the Remote Script; install and hot-reload it on every change
 just live-check   # end-to-end check against a running Live (open an empty set)
+just agent-check  # give an agent a few jobs in Live and grade the set (costs model usage)
 ```
 
 - `just dev` byte-compiles the Remote Script on every change (a syntax error

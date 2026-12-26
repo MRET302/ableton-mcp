@@ -75,6 +75,12 @@ capability-matrix *args:
 live-check:
     uv run python scripts/live_check.py
 
+# Give an agent a few jobs in the running Live and grade the set it leaves
+# (scripts/agent_check.py). COSTS MODEL USAGE and changes the open set: open an
+# empty one first. `just agent-check --list`, or pass job names to run only those.
+agent-check *args:
+    uv run python scripts/agent_check.py {{ args }}
+
 # Everything CI should run
 check: fmt-check lint typecheck test
 

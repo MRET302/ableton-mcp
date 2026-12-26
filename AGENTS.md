@@ -6,7 +6,7 @@ Python API. It has two processes that can't share code:
 | Part | Where | Runs in |
 |---|---|---|
 | Remote Script | `AbletonMCP_Remote_Script/` (`_mainloop.py` serves a socket on Live's main thread; one module per area: `_tracks.py`, `_clips.py`, `_devices.py`, `_batch.py`, …) | Live's Python 3.11; may import only itself, the stdlib and `Live` |
-| MCP server | `MCP_Server/` (`server.py` entry, `commands.py` the command names, `connection.py` the socket, `tools/` the ~211 tools by area, `library.py` Live's sample database, `audio/` capture and analysis) | uv, Python 3.12+ |
+| MCP server | `MCP_Server/` (`server.py` entry, `commands.py` the command names, `connection.py` the socket, `tools/` the ~216 tools by area, `library.py` Live's sample database, `audio/` capture and analysis) | uv, Python 3.12+ |
 
 The architecture is in [docs/architecture.md](docs/architecture.md). Read it before changing the protocol.
 
@@ -17,6 +17,7 @@ The architecture is in [docs/architecture.md](docs/architecture.md). Read it bef
     just check          # format check, ruff, pyright strict, pytest: must pass before every commit
     just dev            # install and hot-reload the Remote Script into the running Live
     just live-check     # end-to-end against a running Live: open an EMPTY set first
+    just agent-check    # an agent does five jobs in Live, graded on the set (costs model usage)
 
 ## Rules that must not break
 
