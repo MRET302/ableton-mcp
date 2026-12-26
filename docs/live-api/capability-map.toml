@@ -1768,7 +1768,7 @@ operation = "Swap to a similar sample (Similar Sample Swapping)"
 manual = "31.11"
 api = []
 tools = []
-workaround = "pick another sample (search_browser) and load it with load_sample_to_device or load_sample_file"
+workaround = "pick another sample (find_similar_samples) and load it with load_sample_to_device or load_sample_file"
 note = "Drum Sampler (31.4) and Drum Rack pads have the same feature"
 
 [[row]]
@@ -6245,8 +6245,9 @@ feature = "Filters and tags"
 operation = "Filter or search the browser by tag"
 manual = "4.4–4.4.3"
 api = []
-tools = []
-workaround = "by hand in the browser; search_browser matches names only"
+tools = ["search_samples", "list_sample_tags"]
+status = "untested"
+note = "reads Live's library database, not the API"
 
 [[row]]
 area = "Browser & files"
@@ -6299,8 +6300,19 @@ feature = "Sound Similarity"
 operation = "Show files similar to a sample"
 manual = "3.4"
 api = []
-tools = []
-workaround = "by hand in the browser"
+tools = ["find_similar_samples"]
+status = "untested"
+note = "reads Live's library database, not the API"
+
+[[row]]
+area = "Browser & files"
+feature = "Sound Similarity"
+operation = "Find duplicate samples"
+manual = ""
+api = []
+tools = ["find_duplicate_samples"]
+status = "untested"
+note = "reads Live's library database, not the API"
 
 [[row]]
 area = "Browser & files"
@@ -6309,7 +6321,7 @@ operation = "Swap a pad's or device's sample for a similar one (lock, return to 
 manual = "3.4"
 api = []
 tools = []
-workaround = "pick a sample with search_browser and load it with load_sample_to_device"
+workaround = "pick a sample with find_similar_samples and load it with load_sample_file"
 
 [[row]]
 area = "Browser & files"

@@ -33,14 +33,14 @@ Measured on 12.4.16 Suite. Manual sections are the Live 12 Reference Manual's.
 | MIDI effects |  |  | 2 |  | 7 | 9 |
 | Tempo, key & tuning | 6 | 2 | 13 | 2 | 20 | 43 |
 | Grooves | 7 | 1 | 2 |  | 7 | 17 |
-| Browser & files | 8 | 7 | 4 |  | 33 | 52 |
+| Browser & files | 8 | 10 | 4 |  | 31 | 53 |
 | Rendering & export | 1 | 1 | 1 |  | 15 | 18 |
 | Views & app | 5 | 7 | 17 |  | 20 | 49 |
 | Listening & analysis | 3 | 4 |  |  |  | 7 |
 | Events |  | 2 |  |  |  | 2 |
-| **All** | **235** | **105** | **161** | **10** | **307** | **818** |
+| **All** | **235** | **108** | **161** | **10** | **305** | **819** |
 
-Tools: 207 registered, all mapped. API members: 866 (listener plumbing excluded), all claimed or ignored with a reason (`check` enforces both).
+Tools: 211 registered, all mapped. API members: 866 (listener plumbing excluded), all claimed or ignored with a reason (`check` enforces both).
 
 ## Song & transport
 
@@ -644,7 +644,7 @@ Tools: 207 registered, all mapped. API members: 866 (listener plumbing excluded)
 | Simpler | Normalize the volume | §31.11 | — | — | — | `api-limit` | measure the sample's peak (analyze_audio on Sample.file_path) and set the sample gain with set_sample_gain |
 | Simpler | Slice to a Drum Rack | §31.11 | `Conversions:sliced_simpler_to_drum_rack` | — | — | `mcp-missing` | Live has it as the module function Live.Conversions.sliced_simpler_to_drum_rack(song, simpler): class-member patterns can't name it, and lom_invoke can't reach it (its paths start at song or application). Slice to New MIDI Track starts from an audio clip (13.1) |
 | Simpler | Convert Simpler to Sampler or Drum Sampler, and back | §31.11 | — | — | — | `api-limit` | by hand (device context menu); or insert the other device (insert_device) and load the same sample into it with load_sample_to_device; also Sampler -> Simpler (31.10) and Drum Sampler -> Simpler (31.4) |
-| Simpler | Swap to a similar sample (Similar Sample Swapping) | §31.11 | — | — | — | `api-limit` | pick another sample (search_browser) and load it with load_sample_to_device or load_sample_file; Drum Sampler (31.4) and Drum Rack pads have the same feature |
+| Simpler | Swap to a similar sample (Similar Sample Swapping) | §31.11 | — | — | — | `api-limit` | pick another sample (find_similar_samples) and load it with load_sample_to_device or load_sample_file; Drum Sampler (31.4) and Drum Rack pads have the same feature |
 | Simpler | Set interpolation, RAM mode, constant-power loop fades and MIDI-tab modulation | §31.11 | — | — | — | `api-limit` | load a preset that has them (load_instrument_or_effect; a preset saved from a set (.adv/.adg in the User Library) carries them); settings, not parameters: Player/InterpolationMode, LoadInRam, UseConstPowCrossfade, ModConnections |
 | Drum Sampler | Load a sample into Drum Sampler (hot-swap) | §31.4 | `Browser:hotswap_target`, `Browser:load_item` | `load_sample_to_device` | — | `untested` | DrumCellDevice has no replace_sample, so the sample must be in the browser |
 | Drum Sampler | Set the sample gain | §31.4 | `DrumCellDevice:gain` | — | — | `lom-only` | not a parameter (Voice_Gain) |
@@ -845,14 +845,15 @@ Tools: 207 registered, all mapped. API members: 866 (listener plumbing excluded)
 | Hot-Swap | Start Hot-Swap mode for the selected device | §23.2.4 | `Application.View:toggle_browse`, `Application.View:browse_mode`, `Browser:filter_type` … | — | — | `lom-only` |  |
 | Browser | Browse Current Project, Clips, user folders (Places) and color labels | §4.1 | `Browser:current_project`, `Browser:clips`, `Browser:user_folders` … | — | — | `lom-only` |  |
 | Browser | See where an item comes from and whether it is selected |  | `Browser.BrowserItem:source`, `Browser.BrowserItem:is_selected`, `Browser.BrowserItem:iter_children` | — | — | `lom-only` |  |
-| Filters and tags | Filter or search the browser by tag | §4.4–4.4.3 | — | — | — | `api-limit` | by hand in the browser; search_browser matches names only |
+| Filters and tags | Filter or search the browser by tag | §4.4–4.4.3 | — | `search_samples`, `list_sample_tags` | — | `untested` | reads Live's library database, not the API |
 | Filters and tags | Create, assign or remove tags (Tag Editor, Quick Tags) | §4.4.4 | — | — | — | `api-limit` | by hand in the browser |
 | Filters and tags | Show auto tags or convert one to a user tag | §4.4 | — | — | — | `api-limit` | by hand in the browser |
 | Custom labels | Save a search as a custom label | §4.2.1 | — | — | — | `api-limit` | by hand in the browser |
 | Browser navigation | Browse back or forward, or toggle the full-height browser | §4.1 | — | — | — | `api-limit` | by hand in Live; show_view/hide_view only show or hide the browser |
 | Merging Sets | Import tracks, chains or clips from another Set | §5.4.3 | — | — | — | `api-limit` | by hand: unfold the Set in the browser and drag; or rebuild the tracks with the tools |
-| Sound Similarity | Show files similar to a sample | §3.4 | — | — | — | `api-limit` | by hand in the browser |
-| Sound Similarity | Swap a pad's or device's sample for a similar one (lock, return to reference) | §3.4 | — | — | — | `api-limit` | pick a sample with search_browser and load it with load_sample_to_device |
+| Sound Similarity | Show files similar to a sample | §3.4 | — | `find_similar_samples` | — | `untested` | reads Live's library database, not the API |
+| Sound Similarity | Find duplicate samples |  | — | `find_duplicate_samples` | — | `untested` | reads Live's library database, not the API |
+| Sound Similarity | Swap a pad's or device's sample for a similar one (lock, return to reference) | §3.4 | — | — | — | `api-limit` | pick a sample with find_similar_samples and load it with load_sample_file |
 | Splice | Search, preview or import Splice samples | §4.7.3 | — | — | — | `api-limit` | by hand in Live (needs a Splice account); a downloaded sample is then a normal file |
 | Ableton Cloud | Open a Cloud (Note/Move) Set | §4.7.4 | — | — | — | `api-limit` | by hand in Live |
 | Live Sets | See the Set's file, name and unsaved changes | §5.4.1 | `Song:file_path`, `Song:name` | `get_set_info` | live_check | `covered` |  |

@@ -49,7 +49,7 @@ async def server_lifespan(server: MCPServer) -> AsyncGenerator[dict[str, Any]]:
 mcp = MCPServer("AbletonMCP", lifespan=server_lifespan)
 
 
-_READ_PREFIXES = ("get_", "analyze_", "compare_", "search_")
+_READ_PREFIXES = ("get_", "analyze_", "compare_", "search_", "list_", "find_")
 _DESTRUCTIVE_PREFIXES = ("delete_", "remove_", "clear_", "crop_")
 
 
@@ -58,7 +58,8 @@ def annotations_for(name: str) -> ToolAnnotations:
 
     Reads change nothing in Live; deletions lose material (undo brings it
     back, but a client should still ask); a ``set_`` repeated with the same
-    arguments has the same effect. Every tool acts only on the running Live.
+    arguments has the same effect. Every tool acts only on the running Live
+    or on files of this machine.
     """
     read_only = name.startswith(_READ_PREFIXES)
     return ToolAnnotations(

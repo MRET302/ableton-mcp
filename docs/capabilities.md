@@ -1,6 +1,6 @@
 # Capabilities
 
-AbletonMCP has 207 tools. Live 12 is the target; it is tested against Live 12.4.16
+AbletonMCP has 211 tools. Live 12 is the target; it is tested against Live 12.4.16
 (Intro edition, and Suite since 2026-12-04: the Python API is the same in
 both, [`live-api/devices-12.4.16.json`](live-api/devices-12.4.16.json) lists the devices Suite adds).
 What each Live feature maps to (a tool, `lom_get`/`lom_invoke` only, missing, or out of the
@@ -216,6 +216,26 @@ regular, return or master tracks.
 - `search_browser` (by name, in one category or all), `get_browser_tree`,
   `get_browser_items_at_path`
 - `preview_browser_item`, `stop_preview`
+
+### Sample library
+
+These read the database behind Live's browser (read-only) in the MCP server.
+They send nothing to Live, so they work while it is closed, and return file
+paths that `load_sample_file` and `create_audio_clip` take.
+
+- `search_samples`: by words in the name, tags, kind (audio, MIDI, clips,
+  presets, racks, grooves, …) and folder
+- `list_sample_tags`: the tags samples carry, with counts
+- `find_similar_samples`: samples that sound like a given one, nearest first,
+  from the sound analysis Live stores, optionally within tags or a folder
+- `find_duplicate_samples`: groups of samples Live's analysis can't tell
+  apart, and whether the files are identical
+
+Live keeps recent changes in a log these tools can't read; the result then has
+a `staleness_note`. The database is looked for in
+`~/Library/Application Support/Ableton/Live Database` (macOS) or
+`%LOCALAPPDATA%\Ableton\Live Database` (Windows); set
+`ABLETON_LIVE_DATABASE_DIR` in the MCP server's environment for another folder.
 
 ### Listening and analysis
 

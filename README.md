@@ -8,7 +8,7 @@
 AbletonMCP lets an AI assistant (Claude Code, Claude Desktop, Cursor or any
 other MCP client) read and change an Ableton Live Set through Live's own Python
 API, and record and measure what the set sounds like. It is two parts: a Remote
-Script that Live loads, and an MCP server with 207 tools that talks to it. It
+Script that Live loads, and an MCP server with 211 tools that talks to it. It
 targets Live 12 and is tested against Live 12.4.16 (Intro and Suite). Part of
 [MRET302](https://github.com/MRET302), alongside
 [liveform](https://github.com/MRET302/liveform), which drives Live through this
@@ -22,6 +22,7 @@ readings `just teardown` and `just survey` print.
 - Inserts any built-in device by name and sets parameters by real values ("3.08 kHz", "-6 dB"), including inside rack chains.
 - Records Live's output and measures LUFS, true peak, spectrum, key, tempo, stereo width, swing and chords per bar.
 - Compares two renders gain-matched, so a louder mix does not read as a tonal change.
+- Searches Live's sample library by name, tag and folder, and finds samples that sound alike or are duplicates.
 - Reports what changed in Live from Live's own listeners, or waits for the next change (`get_changes`).
 - Runs up to 5000 commands in one `batch`: one main-thread pass, one undo step, all-or-nothing by default.
 - Returns Live's own error messages as MCP errors, and marks every tool read-only, destructive or idempotent.
@@ -83,6 +84,7 @@ drive Live.
 - The K-weighting filters use Brecht De Man's fit of the BS.1770 filters, the constants also used by [libebur128](https://github.com/jiixyj/libebur128) and [pyloudnorm](https://github.com/csteinmetz1/pyloudnorm).
 - `typings/Live` is a vendored copy of [ableton-live-stubs](https://github.com/PhotonicVelocity/LiveAPI) (MIT), extended to Live 12.4.16.
 - The Live API audit compares against the [Cycling '74 Live Object Model docs](https://docs.cycling74.com/apiref/lom/) and [AbletonOSC](https://github.com/ideoforms/AbletonOSC).
+- The sample-library search (`MCP_Server/library.py`) is adapted from [Producer Pal](https://github.com/adamjmurray/producer-pal) by Adam Murray (MIT; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 - Built on the [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk); the audio extra uses [librosa](https://librosa.org/), [NumPy](https://numpy.org/), [SciPy](https://scipy.org/), [python-soundfile](https://github.com/bastibe/python-soundfile) and [Matplotlib](https://matplotlib.org/).
 
 ## License
