@@ -85,12 +85,13 @@ class ArrangementEditMixin(SurfaceBase):
         )
 
     @staticmethod
-    def _beyond(track: Track) -> float:
-        """A beat past everything on the track, take lanes included."""
-        ends = [c.end_time for c in track.arrangement_clips]
+    def _beyond(track: Track, edited_to: float = 0.0) -> float:
+        """A beat past everything on the track, take lanes included, and past
+        ``edited_to``, where the edit under way ends."""
+        ends = [edited_to, *(c.end_time for c in track.arrangement_clips)]
         for lane in track.take_lanes:
             ends += [c.end_time for c in lane.arrangement_clips]
-        return float(int(max(ends, default=0.0)) + 8)
+        return float(int(max(ends)) + 8)
 
     @contextmanager
     def _scratch_clip(self, track: Track, length: float) -> Generator[Clip]:
@@ -139,6 +140,19 @@ class ArrangementEditMixin(SurfaceBase):
     @staticmethod
     def _describe_clip(clip: Clip) -> dict[str, Any]:
         return {"name": clip.name, "start_time": clip.start_time, "end_time": clip.end_time}
+
+    @staticmethod
+    def _put_back(track: Track, parked: list[tuple[Clip, dict[str, Any]]]) -> list[str]:
+        """Copy each parked clip back where it was. One that can't be stays
+        where it is parked; what is wrong is returned, so the rest go back."""
+        lost: list[str] = []
+        for copy, was in parked:
+            try:
+                track.duplicate_clip_to_arrangement(copy, was["start_time"])
+                track.delete_clip(copy)
+            except Exception as e:
+                lost.append(f"'{was['name']}' from beat {was['start_time']:g} ({e})")
+        return lost
 
     # ── Commands ─────────────────────────────────────────────────────────────
 
@@ -259,7 +273,7 @@ class ArrangementEditMixin(SurfaceBase):
             raise ValueError(f"Other clips are there ({listed}); pass overwrite to cut them")
         # By way of the end of the song, so a move onto part of its own old
         # place doesn't cut the original before it is copied.
-        parked = target.duplicate_clip_to_arrangement(clip, self._beyond(target))
+        parked = target.duplicate_clip_to_arrangement(clip, self._beyond(target, start + length))
         source.delete_clip(clip)
         self._blank(target, start, start + length)
         target.duplicate_clip_to_arrangement(parked, start)
@@ -313,7 +327,9 @@ class ArrangementEditMixin(SurfaceBase):
                 write_envelope(scratch, param, points, shape)
             for clip in [c for c in track.arrangement_clips if _overlaps(c, start, end)]:
                 was = self._describe_clip(clip)
-                parked.append((track.duplicate_clip_to_arrangement(clip, self._beyond(track)), was))
+                parked.append(
+                    (track.duplicate_clip_to_arrangement(clip, self._beyond(track, end)), was)
+                )
                 track.delete_clip(clip)
             try:
                 stamp = track.duplicate_clip_to_arrangement(scratch, start)
@@ -331,9 +347,9 @@ class ArrangementEditMixin(SurfaceBase):
                     )
                 track.delete_clip(stamp)
             finally:
-                for copy, was in parked:
-                    track.duplicate_clip_to_arrangement(copy, was["start_time"])
-                    track.delete_clip(copy)
+                lost = self._put_back(track, parked)
+        if lost:
+            raise RuntimeError(f"Some clips didn't go back to their place: {'; '.join(lost)}")
         for _, was in parked:
             back = self._describe_clip(self._clip_starting_at(track, was["start_time"]))
             if back["name"] != was["name"] or abs(back["end_time"] - was["end_time"]) > EDGE:

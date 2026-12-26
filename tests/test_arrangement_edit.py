@@ -121,6 +121,8 @@ class _Track:
 
     def duplicate_clip_to_arrangement(self, clip, time):
         session = any(s.clip is clip for s in self.clip_slots)
+        if not session and clip not in self.arrangement_clips:
+            raise RuntimeError("the clip is gone")  # cut or covered since
         if session and not self.locked:
             for param, envelope in clip.envelopes.items():
                 param.automation_state = 1
@@ -233,6 +235,20 @@ def test_a_lane_is_written_and_the_clips_come_back():
     assert track.lanes == {"Track Volume": [(4.0, 0.2), (12.0, 0.8)]}
     assert track.layout == before
     assert not track.clip_slots[0].has_clip
+
+
+def test_a_span_past_the_last_clip_spares_the_clips_set_aside():
+    track = _Track(_Clip("A", 0.0, 8.0), _Clip("B", 8.0, 16.0))
+    before = track.layout
+    lane = {"mixer": "volume", "points": [{"time": 0, "value": 0.2}]}
+    _ok(track, "write_arrangement_automation", start_time=0.0, end_time=100.0, lanes=[lane])
+    assert track.layout == before
+
+
+def test_a_move_to_just_past_the_last_clip_keeps_the_whole_clip():
+    track = _Track(_Clip("A", 0.0, 16.0), _Clip("B", 16.0, 20.0))
+    _ok(track, "move_arrangement_clip", clip_start=0.0, to=30.0)
+    assert track.layout == [("B", 16.0, 20.0, 0.0), ("A", 30.0, 46.0, 0.0)]
 
 
 def test_locked_envelopes_are_reported_with_the_clips_back():
