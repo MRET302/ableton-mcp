@@ -7,6 +7,7 @@ from mcp.server.mcpserver import Context
 from ..app import tool
 from ..commands import CommandName
 from ..connection import send
+from ..schemas import AutomationLane
 
 
 @tool()
@@ -145,6 +146,148 @@ def delete_arrangement_range(
     return (
         f"Deleted {result.get('deleted_count', 0)} arrangement clip(s) from "
         f"track {track_index} between beats {start_time} and {end_time}"
+    )
+
+
+@tool()
+def write_arrangement_automation(
+    ctx: Context,
+    track_index: int,
+    start_time: float,
+    end_time: float,
+    lanes: list[AutomationLane],
+) -> dict[str, Any]:
+    """
+    Write a track's own automation lanes in the Arrangement, over a span.
+
+    Inside the span each lane given is replaced; outside it nothing changes,
+    and where the span ends the lane goes back to its old value. Clips in the
+    span stay where they are (Live gives them new ids). Works for a regular
+    track's volume, pan, sends and device parameters. Live offers no way to do
+    this for return, group or Main tracks, tempo, or to erase a lane.
+
+    Parameters:
+    - track_index: The track
+    - start_time, end_time: The span, in beats of the Arrangement
+    - lanes: One per parameter: the parameter (mixer "volume", "pan" or
+      "send:N"; or device_index with parameter_index or parameter_name;
+      device_path inside racks), points and shape. A point is {time, value}
+      with time in beats of the Arrangement, value in the parameter's raw
+      range (get_device_parameters), and optionally curve [x1, y1, x2, y2]
+      to bend the segment it starts. Two points at one time are a jump.
+      shape "ramp" (default) moves between points; "step" holds each value.
+
+    Fails, with the clips back in place, if Live's Options > Lock Envelopes
+    is on. In the reply "written" is null when that couldn't be checked (the
+    parameter was automated before).
+    """
+    return send(
+        CommandName.WRITE_ARRANGEMENT_AUTOMATION,
+        {
+            "track_index": track_index,
+            "start_time": start_time,
+            "end_time": end_time,
+            "lanes": lanes,
+        },
+    )
+
+
+@tool()
+def clear_arrangement_range(
+    ctx: Context, track_index: int, start_time: float, end_time: float
+) -> dict[str, Any]:
+    """
+    Empty a span of a track's Arrangement: clips inside it go, and clips that
+    cross its edges are cut there. (delete_arrangement_range removes every
+    clip that touches the range, whole.) Automation lanes stay.
+
+    Parameters:
+    - track_index: The track
+    - start_time, end_time: The span, in beats
+    """
+    return send(
+        CommandName.CLEAR_ARRANGEMENT_RANGE,
+        {"track_index": track_index, "start_time": start_time, "end_time": end_time},
+    )
+
+
+@tool()
+def split_arrangement_clip(
+    ctx: Context, track_index: int, clip_start: float, at: list[float]
+) -> dict[str, Any]:
+    """
+    Split an Arrangement clip at one or more positions. The pieces keep the
+    clip's content and loop, and play as the whole did.
+
+    Parameters:
+    - track_index: The track
+    - clip_start: Where the clip starts, in beats (get_arrangement_clips)
+    - at: Where to cut, in beats of the Arrangement
+    """
+    return send(
+        CommandName.SPLIT_ARRANGEMENT_CLIP,
+        {"track_index": track_index, "clip_start": clip_start, "at": at},
+    )
+
+
+@tool()
+def trim_arrangement_clip(
+    ctx: Context,
+    track_index: int,
+    clip_start: float,
+    start_time: float | None = None,
+    end_time: float | None = None,
+) -> dict[str, Any]:
+    """
+    Shorten an Arrangement clip from its start, its end or both. What is left
+    stays in time.
+
+    Parameters:
+    - track_index: The track
+    - clip_start: Where the clip starts now, in beats
+    - start_time: The new start, in beats (default: unchanged)
+    - end_time: The new end, in beats (default: unchanged)
+    """
+    return send(
+        CommandName.TRIM_ARRANGEMENT_CLIP,
+        {
+            "track_index": track_index,
+            "clip_start": clip_start,
+            "start_time": start_time,
+            "end_time": end_time,
+        },
+    )
+
+
+@tool()
+def move_arrangement_clip(
+    ctx: Context,
+    track_index: int,
+    clip_start: float,
+    to: float,
+    to_track_index: int | None = None,
+    overwrite: bool = False,
+) -> dict[str, Any]:
+    """
+    Move an Arrangement clip in time, or to another track of its kind. The
+    track's automation doesn't move with it.
+
+    Parameters:
+    - track_index: The track the clip is on
+    - clip_start: Where the clip starts now, in beats
+    - to: Where it should start, in beats
+    - to_track_index: The track to move it to (default: its own)
+    - overwrite: Cut other clips that are there (default: refuse)
+    """
+    return send(
+        CommandName.MOVE_ARRANGEMENT_CLIP,
+        {
+            "track_index": track_index,
+            "clip_start": clip_start,
+            "to": to,
+            "to_track_index": to_track_index,
+            "overwrite": overwrite,
+        },
     )
 
 

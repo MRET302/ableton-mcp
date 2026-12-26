@@ -313,7 +313,7 @@ class SimplerMixin(SurfaceBase):
             simpler.retrigger = bool(retrigger)
         if pitch_bend_range is not None:
             simpler.pitch_bend_range = int(
-                finite_number(pitch_bend_range, "pitch_bend_range", 0, 48)
+                finite_number(pitch_bend_range, "pitch_bend_range", 0, 24)
             )
         return {
             "device": simpler.name,

@@ -344,7 +344,7 @@ def set_simpler_options(
 ) -> dict[str, Any]:
     """
     Set a Simpler's polyphony (voices; 1 for a mono bass), retrigger, and pitch
-    bend range in semitones.
+    bend range in semitones (0 to 24).
     """
     return send(
         CommandName.SET_SIMPLER_OPTIONS,

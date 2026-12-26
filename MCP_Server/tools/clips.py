@@ -406,13 +406,16 @@ def set_clip_envelope(
 
     Replaces any existing envelope for that parameter in the clip. With
     shape "step" each point's value holds until the next point's time; with
-    "ramp" the value moves in a straight line between points (a sweep).
+    "ramp" the value moves in a straight line between points (a sweep), or
+    along a point's curve: [x1, y1, x2, y2], 0 to 1, a cubic Bezier over the
+    segment that starts there ([0.36, 0, 0.64, 1] eases in and out). Two
+    points at one time are a jump. Curves need Live 12.4.
     Values are the parameter's raw values (see get_device_parameters).
 
     Parameters:
     - track_index: The index of the track containing the clip and device
     - clip_index: The index of the clip slot
-    - points: List of {time (beats), value} breakpoints
+    - points: List of {time (beats), value, curve (optional)} breakpoints
     - device_index: The device on that track (top level)
     - parameter_index: The parameter to automate (see get_device_parameters)
     - shape: "step" (default) or "ramp"
@@ -437,7 +440,8 @@ def set_clip_envelope(
         if value is not None:
             params[key] = value
     result = send(CommandName.SET_CLIP_ENVELOPE, params)
-    return f"Wrote {result.get('point_count', len(points))}-point envelope for '{result.get('parameter', '')}'"
+    said = f"Wrote {result.get('point_count', len(points))}-point envelope for '{result.get('parameter', '')}'"
+    return f"{said}. {result['warning']}" if result.get("warning") else said
 
 
 @tool()
@@ -608,10 +612,7 @@ def set_arrangement_clip_envelope(
     EXPERIMENTAL, DOES NOT WORK in Live 12.4.16. Kept for investigation;
     don't use it to make music. Live refuses automation envelopes on
     Arrangement clips ("Not a session clip or parameter belongs to another
-    track"). To automate one section: copy its Session clip to a free slot
-    (duplicate_clip), automate the copy with set_clip_envelope, remove the
-    Arrangement clip (delete_arrangement_range) and put the copy in its
-    place (duplicate_to_arrangement). The copy keeps its envelopes.
+    track"). Use write_arrangement_automation: it writes the track's lane.
 
     Intended behaviour: automate a clip already in the Arrangement.
 

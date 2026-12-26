@@ -21,8 +21,8 @@ Measured on 12.4.16 Suite. Manual sections are the Live 12 Reference Manual's.
 | Clips | 18 | 5 | 9 |  | 3 | 35 |
 | MIDI notes & MIDI Tools | 19 | 5 | 4 |  | 37 | 65 |
 | Warping & audio clips | 18 | 8 | 1 | 1 | 20 | 48 |
-| Arrangement | 15 | 9 | 12 |  | 10 | 46 |
-| Automation & envelopes | 14 | 4 | 2 | 2 | 12 | 34 |
+| Arrangement | 23 | 4 | 10 |  | 9 | 46 |
+| Automation & envelopes | 17 | 4 | 2 |  | 11 | 34 |
 | Recording & comping | 18 | 8 | 2 |  | 11 | 39 |
 | Tracks & mixing | 31 | 4 | 8 |  | 15 | 58 |
 | Routing & sidechain | 1 | 7 | 6 |  | 9 | 23 |
@@ -38,9 +38,9 @@ Measured on 12.4.16 Suite. Manual sections are the Live 12 Reference Manual's.
 | Views & app | 5 | 7 | 17 |  | 20 | 49 |
 | Listening & analysis | 3 | 4 |  |  |  | 7 |
 | Events |  | 2 |  |  |  | 2 |
-| **All** | **235** | **108** | **161** | **10** | **305** | **819** |
+| **All** | **246** | **103** | **159** | **8** | **303** | **819** |
 
-Tools: 211 registered, all mapped. API members: 866 (listener plumbing excluded), all claimed or ignored with a reason (`check` enforces both).
+Tools: 216 registered, all mapped. API members: 866 (listener plumbing excluded), all claimed or ignored with a reason (`check` enforces both).
 
 ## Song & transport
 
@@ -305,8 +305,8 @@ Tools: 211 registered, all mapped. API members: 866 (listener plumbing excluded)
 | Feature | Operation | Manual | Live API | MCP tools | Verified | Status | Workaround / note |
 |---|---|---|---|---|---|---|---|
 | Mixer in Arrangement View | Collapse or expand a track in the Arrangement | §6.15 | `Track:view`, `Track.View:is_collapsed` | — | — | `lom-only` |  |
-| Track In/Out section | List a track's Arrangement clips | §6.15 | `Track:arrangement_clips` | `get_arrangement_clips` | — | `untested` |  |
-| Track In/Out section | Create a MIDI or audio clip in the Arrangement | §6.15 | `Track:create_midi_clip`, `Track:create_audio_clip` | `create_arrangement_midi_clip`, `create_arrangement_audio_clip` | — | `untested` |  |
+| Track In/Out section | List a track's Arrangement clips | §6.15 | `Track:arrangement_clips` | `get_arrangement_clips` | live_check | `covered` |  |
+| Track In/Out section | Create a MIDI or audio clip in the Arrangement | §6.15 | `Track:create_midi_clip`, `Track:create_audio_clip` | `create_arrangement_midi_clip`, `create_arrangement_audio_clip` | live_check | `covered` |  |
 | Track In/Out section | Go back to the Arrangement on a track | §6.15 | `Track:back_to_arranger` | `back_to_arrangement` | live_check | `covered` |  |
 | Recording the Session into the Arrangement | Go back to the Arrangement (Back to Arrangement) | §7.5 | `Song:back_to_arranger`, `Track:back_to_arranger` | `back_to_arrangement`, `get_transport_state` | live_check | `covered` |  |
 | Moving material between Session and Arrangement | Copy a Session clip into the Arrangement | §7.5 | `Track:duplicate_clip_to_arrangement` | `duplicate_to_arrangement` | — | `untested` |  |
@@ -332,10 +332,10 @@ Tools: 211 registered, all mapped. API members: 866 (listener plumbing excluded)
 | Arrangement Loop | Read the loop in bars and beats | §6.6 | `Song:get_beats_loop_start`, `Song:get_beats_loop_length` | — | — | `lom-only` |  |
 | Arrangement Loop | Loop the selection, move the loop brace, double or halve the loop | §6.6 | `Song:loop_start`, `Song:loop_length` | `set_loop` | fidelity exact, undo no | `covered` | computed in the agent from the current loop; there is no selection API |
 | Arrangement Loop | Set the song start time at the loop | §6.6 | `Song:start_time`, `Song:loop_start` | `set_arrangement_time` | fidelity exact, undo no; live_check | `covered` |  |
-| Moving, resizing and sliding clips | Move an Arrangement clip in time or to another track | §6.7 | `Track:duplicate_clip_to_arrangement`, `Track:delete_clip` | — | — | `lom-only` | Clip.start_time is read-only: duplicate the clip (lom_invoke with {lom: ...arrangement_clips[i]}) at the new time or on the other track, then delete the original |
-| Moving, resizing and sliding clips | Resize an Arrangement clip's start or end | §6.7 | `Clip:start_marker`, `Clip:end_marker`, `Clip:loop_start` … | — | fidelity close, undo yes | `lom-only` | untested: through lom_invoke on song.tracks[t].arrangement_clips[i] |
+| Moving, resizing and sliding clips | Move an Arrangement clip in time or to another track | §6.7 | `Track:duplicate_clip_to_arrangement`, `Track:delete_clip` | `move_arrangement_clip` | live_check | `covered` | Clip.start_time is read-only, so the clip is copied and the original deleted; automation doesn't move |
+| Moving, resizing and sliding clips | Resize an Arrangement clip's start or end | §6.7 | `Track:duplicate_clip_to_arrangement`, `Track:delete_clip` | `trim_arrangement_clip` | live_check | `covered` | shortens only |
 | Moving, resizing and sliding clips | Slide a clip's content under its borders | §6.7 | `Clip:position` | — | fidelity close, undo yes | `lom-only` | Clip.position moves the loop/region; through lom_invoke |
-| Moving, resizing and sliding clips | List a track's Arrangement clips | §6.7 | `Track:arrangement_clips`, `Clip:start_time`, `Clip:end_time` … | `get_arrangement_clips` | — | `untested` |  |
+| Moving, resizing and sliding clips | List a track's Arrangement clips | §6.7 | `Track:arrangement_clips`, `Clip:start_time`, `Clip:end_time` … | `get_arrangement_clips` | live_check | `covered` |  |
 | Moving, resizing and sliding clips | Rename an Arrangement clip | §6.7 | `Clip:name` | `set_arrangement_clip_name` | fidelity exact, undo yes | `covered` |  |
 | Selecting clips and time | Select a clip or a time range | §6.9 | `Song.View:detail_clip`, `Song.View:selected_track` | `select_clip`, `select_track` | — | `untested` | clips and tracks only; time ranges can't be selected from the API |
 | Selecting clips and time | Deactivate a selection of clips | §6.9 | `Clip:muted` | — | fidelity exact, undo yes | `lom-only` | per clip through lom_invoke |
@@ -343,10 +343,10 @@ Tools: 211 registered, all mapped. API members: 866 (listener plumbing excluded)
 | Editing grid | Set the Arrangement grid; toggle snap and fixed grid | §6.10 | — | — | — | `api-limit` | by hand in Live |
 | Time commands | Insert silence or delete time | §6.11 | — | — | — | `api-limit` | no time commands in the API: move every later clip by duplicating and deleting it (Track.duplicate_clip_to_arrangement + Track.delete_clip through lom_invoke); locators and automation don't follow |
 | Time commands | Cut, copy, paste or duplicate time | §6.11 | — | — | — | `api-limit` | duplicate the clips in the range with Track.duplicate_clip_to_arrangement (lom_invoke); delete_arrangement_range clears a range; automation doesn't follow |
-| Time commands | Delete every clip overlapping a time range | §6.11 | `Track:arrangement_clips`, `Track:delete_clip` | `delete_arrangement_range` | — | `untested` |  |
-| Splitting clips | Split a clip at a position | §6.12 | — | — | — | `api-limit` | no split call: place two copies (duplicate_clip_to_arrangement or create_arrangement_audio_clip) and set each copy's markers through lom_invoke; MIDI: two create_arrangement_midi_clip with the notes rewritten |
+| Time commands | Delete every clip overlapping a time range | §6.11 | `Track:arrangement_clips`, `Track:delete_clip` | `delete_arrangement_range`, `clear_arrangement_range` | live_check | `covered` |  |
+| Splitting clips | Split a clip at a position | §6.12 | `Track:duplicate_clip_to_arrangement`, `Track:delete_clip` | `split_arrangement_clip` | live_check | `covered` | no split call: copies cut by placing a blank clip over what each shouldn't keep |
 | Linked-track editing | Link or unlink tracks for editing | §6.14 | — | — | — | `api-limit` | by hand in Live |
-| Creating empty MIDI clips | Insert an empty MIDI clip in the Arrangement | §10.3 | `Track:create_midi_clip` | `create_arrangement_midi_clip` | — | `untested` |  |
+| Creating empty MIDI clips | Insert an empty MIDI clip in the Arrangement | §10.3 | `Track:create_midi_clip` | `create_arrangement_midi_clip` | live_check | `covered` |  |
 | Delete clips | Delete one Arrangement clip | §6.7 | `Track:delete_clip` | `delete_arrangement_range` | — | `untested` |  |
 | Locators | Add a locator | §6.4 | `Song:set_or_delete_cue`, `Song.CuePoint:name` | `create_locator`, `set_or_delete_cue` | live_check | `covered` |  |
 | Locators | Move a locator | §6.4 | — | — | — | `api-limit` | delete_locator, then create_locator at the new time; CuePoint.time is read-only |
@@ -369,17 +369,17 @@ Tools: 211 registered, all mapped. API members: 866 (listener plumbing excluded)
 | Viewing automation | List a clip's automated parameters | §26.5 | `Clip:automation_envelopes`, `Clip:has_envelopes`, `Clip:automation_envelope` | `get_clip_envelopes` | live_check | `covered` |  |
 | Drawing envelopes | Write a Session clip envelope (steps or ramps) | §26.6.1 | `Clip:create_automation_envelope`, `Envelope:insert_step`, `Clip:clear_envelope` | `set_clip_envelope` | live_check | `covered` | ramps are written as fine steps |
 | Drawing envelopes | Read an envelope's breakpoints and values | §26.6.1 | `Envelope:events_in_range`, `Envelope:value_at_time`, `Envelope:parameter` … | `get_clip_envelope` | live_check | `covered` |  |
-| Drawing envelopes | Add a breakpoint at a value | §26.6.1 | `Envelope:create_event` | — | — | `mcp-missing` | create_event takes a Live.Envelope.EnvelopeEvent, which lom_invoke can't build; set_clip_envelope writes steps instead |
+| Drawing envelopes | Add a breakpoint at a value | §26.6.1 | `Envelope:create_event` | `set_clip_envelope`, `write_arrangement_automation` | live_check | `covered` | each call writes the parameter's whole envelope or span |
 | Drawing envelopes | Draw automation freehand | §26.6.2 | `Envelope:insert_step` | `set_clip_envelope` | live_check | `covered` | as a dense list of points |
 | Automation shapes | Insert a shape, ramp or ADSR | §26.6.3 | `Envelope:insert_step` | `set_clip_envelope` | live_check | `covered` | compute the shape's points in the agent; shape='ramp' for straight lines |
 | Editing envelopes | Move a breakpoint or change its value | §26.7 | `Envelope.EnvelopeEvent:time`, `Envelope.EnvelopeEvent:value`, `Envelope:delete_events_in_range` | `set_clip_envelope` | live_check | `covered` | rewrite the envelope with the changed point; editing a stored event in place is untested |
 | Editing envelopes | Delete a breakpoint or a range of breakpoints | §26.7 | `Envelope:delete_events_in_range` | `clear_clip_envelope_range` | live_check | `covered` |  |
-| Editing envelopes | Curve or straighten an envelope segment | §26.7 | `Envelope.EnvelopeEvent:control_coefficients`, `Envelope.EnvelopeEventControlCoefficients:x1`, `Envelope.EnvelopeEventControlCoefficients:y1` … | — | — | `mcp-missing` | curves are an event's control coefficients, written with create_event, which needs an EnvelopeEvent object; set_clip_envelope approximates a curve with steps |
+| Editing envelopes | Curve or straighten an envelope segment | §26.7 | `Envelope.EnvelopeEvent:control_coefficients`, `Envelope.EnvelopeEventControlCoefficients:x1`, `Envelope.EnvelopeEventControlCoefficients:y1` … | `set_clip_envelope`, `write_arrangement_automation`, `get_clip_envelope` | live_check | `covered` | a point's curve: the event's control coefficients |
 | Editing envelopes | Stretch, skew or simplify an envelope | §26.7 | — | — | — | `api-limit` | read it (get_clip_envelope), transform the points in the agent, write it back (set_clip_envelope) |
 | Deleting automation | Clear one parameter's clip envelope | §26.8 | `Clip:clear_envelope` | `clear_clip_envelope` | — | `untested` |  |
 | Deleting automation | Clear all of a clip's envelopes | §26.8 | `Clip:clear_all_envelopes` | `clear_all_clip_envelopes` | live_check | `covered` |  |
 | Deleting automation | Delete Arrangement (track) automation | §26.8 | — | — | — | `api-limit` | Arrangement automation lanes aren't in the API: by hand in Live; clip envelopes clear with clear_all_clip_envelopes |
-| Arrangement automation | Write Arrangement automation for a parameter | §26.2 | `Clip:create_automation_envelope` | `set_arrangement_clip_envelope` | — | `api-limit` | automate a Session clip with set_clip_envelope, then duplicate_to_arrangement (the copy keeps its envelopes); or record it (record_mode on while moving the parameter); Live 12.4.16 refuses envelopes on Arrangement clips ('Not a session clip'), so the experimental tool fails |
+| Arrangement automation | Write Arrangement automation for a parameter | §26.2 | `Clip:create_automation_envelope`, `Envelope:create_event`, `Track:duplicate_clip_to_arrangement` | `write_arrangement_automation`, `set_arrangement_clip_envelope` | live_check | `covered` | copying an automated Session clip to the Arrangement writes the track's lane, which stays when the copy is deleted; not on return, group or Main tracks. Live refuses envelopes on Arrangement clips themselves, so set_arrangement_clip_envelope fails |
 | Tempo automation | Automate the tempo | §26.9.1 | `MixerDevice:song_tempo`, `Envelope:insert_step` | `set_clip_tempo_envelope` | — | `untested` |  |
 | Tempo automation | Set the tempo automation range | §26.9.1 | — | — | — | `api-limit` | by hand in Live |
 | Lock Envelopes and edit commands | Toggle Lock Envelopes | §26.9.2 | — | — | — | `api-limit` | by hand in Live |

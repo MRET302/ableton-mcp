@@ -18,7 +18,7 @@ There are two processes:
    | `commands.py` | `CommandName`: the command vocabulary, and which commands modify state |
    | `live_enums.py` | Musical names for Live's integer enums (grids, warp modes, …), both ways |
    | `schemas.py` | Typed shapes for the wire protocol and result payloads |
-   | `tools/` | The 211 tools, split by area of Live (clips, tracks, devices, …) |
+   | `tools/` | The 216 tools, split by area of Live (clips, tracks, devices, …) |
    | `library.py` | Read-only queries on the database behind Live's browser; sends nothing to Live |
    | `audio/` | Capture (`sources.py`) and measurement (`analysis.py`) |
 

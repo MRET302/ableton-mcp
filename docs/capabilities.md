@@ -1,6 +1,6 @@
 # Capabilities
 
-AbletonMCP has 211 tools. Live 12 is the target; it is tested against Live 12.4.16
+AbletonMCP has 216 tools. Live 12 is the target; it is tested against Live 12.4.16
 (Intro edition, and Suite since 2026-12-04: the Python API is the same in
 both, [`live-api/devices-12.4.16.json`](live-api/devices-12.4.16.json) lists the devices Suite adds).
 What each Live feature maps to (a tool, `lom_get`/`lom_invoke` only, missing, or out of the
@@ -121,7 +121,13 @@ regular, return or master tracks.
 - `switch_to_arrangement_view`, `set_arrangement_time`
 - `get_arrangement_clips`, `set_arrangement_clip_name`
 - `create_arrangement_midi_clip`, `create_arrangement_audio_clip`,
-  `duplicate_to_arrangement`, `delete_arrangement_range`
+  `duplicate_to_arrangement`, `delete_arrangement_range` (whole clips)
+- `clear_arrangement_range` (cuts at the edges), `split_arrangement_clip`,
+  `trim_arrangement_clip`, `move_arrangement_clip`
+- `write_arrangement_automation`: a track's own volume, pan, send and device
+  lanes over a span, with straight, stepped or curved segments. Not for
+  return, group or Main tracks, tempo, or erasing a lane; Live's Options >
+  Lock Envelopes must be off
 - `get_cue_points`, `create_locator` (named, at a beat), `delete_locator`,
   `jump_to_next_cue`,
   `jump_to_prev_cue`, `set_or_delete_cue`

@@ -659,6 +659,75 @@ def run_coverage_checks(n: int) -> None:
         ),
     )
     check("clear_all_clip_envelopes", lambda: send(C.CLEAR_ALL_CLIP_ENVELOPES, tc))
+
+    # ── Arrangement edits and lanes ──────────────────────────────────────────
+    def arranged() -> list[tuple[float, float]]:
+        clips = send(C.GET_ARRANGEMENT_CLIPS, {"track_index": n})["clips"]
+        return [(c["start_time"], c["end_time"]) for c in clips]
+
+    at = 400.0
+    send(C.CREATE_ARRANGEMENT_MIDI_CLIP, {"track_index": n, "start_time": at, "length": 16.0})
+    check(
+        "split_arrangement_clip",
+        lambda: send(
+            C.SPLIT_ARRANGEMENT_CLIP,
+            {"track_index": n, "clip_start": at, "at": [at + 4.0, at + 8.0]},
+        ),
+    )
+    check(
+        "trim_arrangement_clip",
+        lambda: send(
+            C.TRIM_ARRANGEMENT_CLIP,
+            {"track_index": n, "clip_start": at + 8.0, "end_time": at + 12.0},
+        ),
+    )
+    check(
+        "move_arrangement_clip",
+        lambda: send(
+            C.MOVE_ARRANGEMENT_CLIP, {"track_index": n, "clip_start": at, "to": at + 12.0}
+        ),
+    )
+    laid = [(at + 4.0, at + 8.0), (at + 8.0, at + 12.0), (at + 12.0, at + 16.0)]
+    expect("split, trimmed and moved clips are in place", arranged() == laid, arranged())
+    check(
+        "write_arrangement_automation",
+        lambda: send(
+            C.WRITE_ARRANGEMENT_AUTOMATION,
+            {
+                "track_index": n,
+                "start_time": at + 4.0,
+                "end_time": at + 12.0,
+                "lanes": [
+                    {
+                        "mixer": "volume",
+                        "points": [
+                            {"time": at + 4.0, "value": 0.2, "curve": [1, 0, 1, 0]},
+                            {"time": at + 12.0, "value": 0.8},
+                        ],
+                    }
+                ],
+            },
+        ),
+    )
+    volume = f"song.tracks[{n}].mixer_device.volume"
+    send(C.SET_CURRENT_SONG_TIME, {"time": at + 8.0})
+    time.sleep(0.4)
+    halfway = send(C.LOM_GET, {"path": f"{volume}.value"})["value"]
+    expect("the lane plays its curve (well under the line's 0.5)", 0.2 < halfway < 0.25, halfway)
+    expect("the lane left the clips in place", arranged() == laid, arranged())
+    check(
+        "clear_arrangement_range",
+        lambda: send(
+            C.CLEAR_ARRANGEMENT_RANGE,
+            {"track_index": n, "start_time": at + 6.0, "end_time": at + 16.0},
+        ),
+    )
+    expect(
+        "the range is empty, the clip across its edge cut",
+        arranged() == [(at + 4.0, at + 6.0)],
+        arranged(),
+    )
+    send(C.SET_CURRENT_SONG_TIME, {"time": 0.0})
     after = send(C.GET_CLIP_ENVELOPES, tc)
     expect("no envelopes left", not after["has_envelopes"] and not after["envelopes"], after)
     params = send(C.GET_DEVICE_PARAMETERS, {"track_index": n, "device_index": 1})

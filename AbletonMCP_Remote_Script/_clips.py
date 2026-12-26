@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+from itertools import pairwise
 from typing import TYPE_CHECKING, Any, cast
 
 from ._base import SurfaceBase
@@ -355,19 +356,31 @@ class ClipsMixin(SurfaceBase):
         "pan", "send:N"), or a device parameter by index or by name; with
         ``device_path`` the device may sit inside racks."""
         clip = self._get_clip(track_index, clip_index)
-        if mixer is not None or (device_path is None and parameter_name is None):
-            param = self._envelope_target(track_index, device_index, parameter_index, mixer)
-        else:
-            device = self._get_device(track_index, device_index or 0, "track", device_path)
-            param = _parameter(device, parameter_index, parameter_name)
-        steps = _write_envelope(clip, param, points, shape)
-        return {
+        param = envelope_parameter(
+            self,
+            track_index,
+            {
+                "device_index": device_index,
+                "parameter_index": parameter_index,
+                "mixer": mixer,
+                "parameter_name": parameter_name,
+                "device_path": device_path,
+            },
+        )
+        steps = write_envelope(clip, param, points, shape)
+        result: dict[str, Any] = {
             "track_index": track_index,
             "clip_index": clip_index,
             "parameter": param.name,
             "point_count": len(points),
             "step_count": steps,
         }
+        if clip.is_audio_clip and not clip.warping:
+            result["warning"] = (
+                "The clip isn't warped: Live doesn't carry its envelope into the "
+                "Arrangement. Warp it, or use write_arrangement_automation"
+            )
+        return result
 
     def _envelope_target(
         self,
@@ -429,7 +442,7 @@ class ClipsMixin(SurfaceBase):
             )
         param = self._envelope_target(track_index, device_index, parameter_index, mixer)
         try:
-            steps = _write_envelope(clips[0], param, points, shape)
+            steps = write_envelope(clips[0], param, points, shape)
         except RuntimeError as e:
             raise RuntimeError(
                 f"Live refused automation on an Arrangement clip ({e}). This tool is "
@@ -621,7 +634,8 @@ class ClipsMixin(SurfaceBase):
         so each breakpoint's value is read back with ``value_at_time``, which
         uses the parameter's own scale, the one set_clip_envelope writes.
         Two events at the same time are a jump: the first is the value just
-        before it, the second the value from it on. A jump at time 0 reports
+        before it, the second the value from it on. ``curve`` is the shape of
+        the segment an event starts, when it isn't straight. A jump at time 0 reports
         only the value from it on, and the one Live adds at the clip end
         (back to the parameter's previous value) is left out.
         """
@@ -659,12 +673,20 @@ class ClipsMixin(SurfaceBase):
                     # Live keeps the parameter's previous value as an event
                     # at 0; nothing plays before the clip start, so skip it.
                     continue
-                value = envelope.value_at_time(t - 1e-4)
+                value = envelope.value_at_time(t)
             elif i > 0 and raw[i - 1].time == t:
                 value = envelope.value_at_time(t + 1e-4)
             else:
                 value = envelope.value_at_time(t)
-            events.append({"time": t, "value": value, "display_value": param.str_for_value(value)})
+            entry: dict[str, Any] = {
+                "time": t,
+                "value": value,
+                "display_value": param.str_for_value(value),
+            }
+            curve = _event_curve(event)
+            if curve is not None:
+                entry["curve"] = curve
+            events.append(entry)
         result.update({"has_envelope": True, "events": events})
         return result
 
@@ -1157,8 +1179,8 @@ _NOTE_FIELDS: dict[str, tuple[float, float]] = {
 }
 
 
-# Ramps are written as short steps: insert_step uses the parameter's own
-# units (verified), while create_event's units are unprobed.
+# Before Live 12.4 there is no Envelope.create_event, so ramps are written as
+# short steps.
 _RAMP_STEP = 1.0 / 16  # beats
 _RAMP_MAX_STEPS = 1024
 
@@ -1181,33 +1203,120 @@ def _parameter(device: Any, index: int | None, name: str | None) -> Any:
     return params[index]
 
 
-def _write_envelope(clip: Any, param: Any, points: list[dict[str, Any]], shape: str) -> int:
+def envelope_parameter(surface: Any, track_index: int, target: dict[str, Any]) -> Any:
+    """The parameter an envelope is for: ``mixer`` ("volume", "pan", "send:N"),
+    or a device's by ``parameter_index`` or ``parameter_name``, the device by
+    ``device_index`` or, inside racks, ``device_path``."""
+    mixer, name = target.get("mixer"), target.get("parameter_name")
+    index, path = target.get("parameter_index"), target.get("device_path")
+    device_index = target.get("device_index")
+    if mixer is not None or (path is None and name is None):
+        param = surface._envelope_target(track_index, device_index, index, mixer)
+    else:
+        device = surface._get_device(track_index, device_index or 0, "track", path)
+        param = _parameter(device, index, name)
+    if not getattr(param, "is_enabled", True):
+        raise ValueError(f"{param.name} is controlled by a macro: automate the macro")
+    return param
+
+
+def write_envelope(clip: Any, param: Any, points: list[dict[str, Any]], shape: str) -> int:
     """Replace ``param``'s envelope in ``clip`` with ``points``.
 
-    "step" holds each value until the next point; "ramp" moves in a straight
-    line from each point to the next. The last value holds to the clip's end.
-    Returns how many steps were written.
+    "step" holds each value until the next point; "ramp" moves to the next one
+    in a straight line or, where a point has ``curve`` (x1, y1, x2, y2, 0 to
+    1), along Live's own curve: a cubic Bezier over the segment that starts
+    there, y the fraction of the way to the next value. Two points at one time
+    are a jump. The last value holds to the clip's end, and the first from its
+    start. Returns how many events were written.
     """
     if shape not in ("step", "ramp"):
         raise ValueError('shape must be "step" or "ramp"')
-    pts = sorted(
-        ((float(p.get("time", 0.0)), float(p.get("value", 0.0))) for p in points),
-        key=lambda p: p[0],
-    )
     lo, hi = float(param.min), float(param.max)
-    pts = [(t, min(hi, max(lo, v))) for t, v in pts]
+    pts: list[tuple[float, float, tuple[float, ...] | None]] = []
+    for p in points:
+        value = min(hi, max(lo, float(p.get("value", 0.0))))
+        pts.append((float(p.get("time", 0.0)), value, _curve(p.get("curve"))))
+    pts.sort(key=lambda p: p[0])
+    if shape == "step":
+        if any(c for _, _, c in pts):
+            raise ValueError('A curve needs shape "ramp"')
+        stepped = pts[:1]
+        for before, point in pairwise(pts):
+            stepped += [(point[0], before[1], None), point]
+        pts = stepped
     clip.clear_envelope(param)
     envelope = clip.create_automation_envelope(param)
-    steps = 0
-    for i, (time, value) in enumerate(pts):
-        if i + 1 < len(pts):
-            next_time, next_value = pts[i + 1]
+    if hasattr(envelope, "create_event"):
+        count = _write_events(envelope, pts)
+    elif any(c for _, _, c in pts):
+        raise RuntimeError("Curves need Live 12.4 or later")
+    else:
+        count = _write_steps(envelope, pts, float(clip.length))
+    # A parameter moved by hand ignores its automation until this.
+    re_enable = getattr(param, "re_enable_automation", None)
+    if re_enable is not None:
+        re_enable()
+    return count
+
+
+def _event_curve(event: Any) -> list[float] | None:
+    """An event's curve as ``write_envelope`` takes it; None if straight."""
+    c = getattr(event, "control_coefficients", None)
+    if c is None:
+        return None
+    curve = [float(c.x1), float(c.y1), float(c.x2), float(c.y2)]
+    # A line's two controls both lie on it.
+    if abs(curve[0] - curve[1]) < 1e-6 and abs(curve[2] - curve[3]) < 1e-6:
+        return None
+    return curve
+
+
+def _curve(value: object) -> tuple[float, ...] | None:
+    if value is None:
+        return None
+    if not isinstance(value, (list, tuple)) or len(cast("list[object]", value)) != 4:
+        raise ValueError("curve must be [x1, y1, x2, y2]")
+    return tuple(finite_number(v, "curve", 0.0, 1.0) for v in cast("list[object]", value))
+
+
+def _write_events(envelope: Any, pts: list[tuple[float, float, tuple[float, ...] | None]]) -> int:
+    """One event per point, latest time first: Live straightens the curve of
+    an event that has none after it. Events at one time keep their order (Live
+    adds each after those already there)."""
+    from Live.Envelope import EnvelopeEvent, EnvelopeEventControlCoefficients
+
+    groups: list[list[tuple[float, float, tuple[float, ...] | None]]] = []
+    for point in pts:
+        if groups and groups[-1][0][0] == point[0]:
+            if groups[-1][-1][1] == point[1]:
+                # The same event twice; the later one's curve is what follows.
+                groups[-1][-1] = point
+                continue
+            groups[-1].append(point)
         else:
-            next_time, next_value = max(time, float(clip.length)), value
+            groups.append([point])
+    for group in reversed(groups):
+        for time, value, curve in group:
+            straight = (0.5, 0.5, 0.5, 0.5)
+            x1, y1, x2, y2 = curve or straight
+            envelope.create_event(
+                EnvelopeEvent(time, value, EnvelopeEventControlCoefficients(x1, y1, x2, y2))
+            )
+    return sum(len(g) for g in groups)
+
+
+def _write_steps(
+    envelope: Any, pts: list[tuple[float, float, tuple[float, ...] | None]], end: float
+) -> int:
+    """The points as flat steps, a ramp as many short ones (Live before 12.4)."""
+    steps = 0
+    for i, (time, value, _) in enumerate(pts):
+        next_time, next_value = (pts[i + 1][0], pts[i + 1][1]) if i + 1 < len(pts) else (end, value)
         length = next_time - time
         if length <= 0:
             continue
-        if shape == "step" or next_value == value:
+        if next_value == value:
             envelope.insert_step(time, length, value)
             steps += 1
             continue

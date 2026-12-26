@@ -3136,17 +3136,17 @@ feature = "Moving, resizing and sliding clips"
 operation = "Move an Arrangement clip in time or to another track"
 manual = "6.7"
 api = ["Track:duplicate_clip_to_arrangement", "Track:delete_clip"]
-tools = []
-note = "Clip.start_time is read-only: duplicate the clip (lom_invoke with {lom: ...arrangement_clips[i]}) at the new time or on the other track, then delete the original"
+tools = ["move_arrangement_clip"]
+note = "Clip.start_time is read-only, so the clip is copied and the original deleted; automation doesn't move"
 
 [[row]]
 area = "Arrangement"
 feature = "Moving, resizing and sliding clips"
 operation = "Resize an Arrangement clip's start or end"
 manual = "6.7"
-api = ["Clip:start_marker", "Clip:end_marker", "Clip:loop_start", "Clip:loop_end"]
-tools = []
-note = "untested: through lom_invoke on song.tracks[t].arrangement_clips[i]"
+api = ["Track:duplicate_clip_to_arrangement", "Track:delete_clip"]
+tools = ["trim_arrangement_clip"]
+note = "shortens only"
 
 [[row]]
 area = "Arrangement"
@@ -3277,16 +3277,16 @@ feature = "Time commands"
 operation = "Delete every clip overlapping a time range"
 manual = "6.11"
 api = ["Track:arrangement_clips", "Track:delete_clip"]
-tools = ["delete_arrangement_range"]
+tools = ["delete_arrangement_range", "clear_arrangement_range"]
 
 [[row]]
 area = "Arrangement"
 feature = "Splitting clips"
 operation = "Split a clip at a position"
 manual = "6.12"
-api = []
-tools = []
-workaround = "no split call: place two copies (duplicate_clip_to_arrangement or create_arrangement_audio_clip) and set each copy's markers through lom_invoke; MIDI: two create_arrangement_midi_clip with the notes rewritten"
+api = ["Track:duplicate_clip_to_arrangement", "Track:delete_clip"]
+tools = ["split_arrangement_clip"]
+note = "no split call: copies cut by placing a blank clip over what each shouldn't keep"
 
 [[row]]
 area = "Arrangement"
@@ -4446,9 +4446,8 @@ feature = "Drawing envelopes"
 operation = "Add a breakpoint at a value"
 manual = "26.6.1"
 api = ["Envelope:create_event"]
-tools = []
-status = "mcp-missing"
-note = "create_event takes a Live.Envelope.EnvelopeEvent, which lom_invoke can't build; set_clip_envelope writes steps instead"
+tools = ["set_clip_envelope", "write_arrangement_automation"]
+note = "each call writes the parameter's whole envelope or span"
 
 [[row]]
 area = "Automation & envelopes"
@@ -4491,9 +4490,8 @@ feature = "Editing envelopes"
 operation = "Curve or straighten an envelope segment"
 manual = "26.7"
 api = ["Envelope.EnvelopeEvent:control_coefficients", "Envelope.EnvelopeEventControlCoefficients:x1", "Envelope.EnvelopeEventControlCoefficients:y1", "Envelope.EnvelopeEventControlCoefficients:x2", "Envelope.EnvelopeEventControlCoefficients:y2", "Envelope:create_event"]
-tools = []
-status = "mcp-missing"
-note = "curves are an event's control coefficients, written with create_event, which needs an EnvelopeEvent object; set_clip_envelope approximates a curve with steps"
+tools = ["set_clip_envelope", "write_arrangement_automation", "get_clip_envelope"]
+note = "a point's curve: the event's control coefficients"
 
 [[row]]
 area = "Automation & envelopes"
@@ -4534,11 +4532,9 @@ area = "Automation & envelopes"
 feature = "Arrangement automation"
 operation = "Write Arrangement automation for a parameter"
 manual = "26.2"
-api = ["Clip:create_automation_envelope"]
-tools = ["set_arrangement_clip_envelope"]
-status = "api-limit"
-workaround = "automate a Session clip with set_clip_envelope, then duplicate_to_arrangement (the copy keeps its envelopes); or record it (record_mode on while moving the parameter)"
-note = "Live 12.4.16 refuses envelopes on Arrangement clips ('Not a session clip'), so the experimental tool fails"
+api = ["Clip:create_automation_envelope", "Envelope:create_event", "Track:duplicate_clip_to_arrangement"]
+tools = ["write_arrangement_automation", "set_arrangement_clip_envelope"]
+note = "copying an automated Session clip to the Arrangement writes the track's lane, which stays when the copy is deleted; not on return, group or Main tracks. Live refuses envelopes on Arrangement clips themselves, so set_arrangement_clip_envelope fails"
 
 [[row]]
 area = "Automation & envelopes"

@@ -185,6 +185,11 @@ class CommandName(str, Enum):
     SET_CLIP_ENVELOPE = "set_clip_envelope"
     SET_ARRANGEMENT_CLIP_ENVELOPE = "set_arrangement_clip_envelope"
     SET_CLIP_TEMPO_ENVELOPE = "set_clip_tempo_envelope"
+    WRITE_ARRANGEMENT_AUTOMATION = "write_arrangement_automation"
+    CLEAR_ARRANGEMENT_RANGE = "clear_arrangement_range"
+    SPLIT_ARRANGEMENT_CLIP = "split_arrangement_clip"
+    TRIM_ARRANGEMENT_CLIP = "trim_arrangement_clip"
+    MOVE_ARRANGEMENT_CLIP = "move_arrangement_clip"
     CLEAR_CLIP_ENVELOPE = "clear_clip_envelope"
     JUMP_TO_NEXT_CUE = "jump_to_next_cue"
     JUMP_TO_PREV_CUE = "jump_to_prev_cue"
@@ -328,6 +333,11 @@ MODIFYING_COMMANDS: frozenset[CommandName] = frozenset(
         CommandName.SET_CLIP_TRIGGER_QUANTIZATION,
         CommandName.SET_MIDI_RECORDING_QUANTIZATION,
         CommandName.DELETE_ARRANGEMENT_RANGE,
+        CommandName.WRITE_ARRANGEMENT_AUTOMATION,
+        CommandName.CLEAR_ARRANGEMENT_RANGE,
+        CommandName.SPLIT_ARRANGEMENT_CLIP,
+        CommandName.TRIM_ARRANGEMENT_CLIP,
+        CommandName.MOVE_ARRANGEMENT_CLIP,
         CommandName.CREATE_ARRANGEMENT_MIDI_CLIP,
         CommandName.CREATE_ARRANGEMENT_AUDIO_CLIP,
         CommandName.ADD_NOTES_EXTENDED,

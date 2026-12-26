@@ -17,6 +17,7 @@ from typing import Any
 from _Framework.ControlSurface import ControlSurface
 
 from ._arrangement import ArrangementMixin
+from ._arrangement_edit import ArrangementEditMixin
 from ._base import SurfaceBase
 from ._batch import BatchMixin
 from ._browser import BROWSER_SEARCH_NODE_BUDGET, BrowserMixin
@@ -42,7 +43,7 @@ from ._view import ViewMixin
 # Bumped whenever the command set changes. Exposed via get_capabilities so a
 # client can detect when the installed Remote Script is older than the MCP
 # server's tool list (reinstall the Remote Script after updating).
-REMOTE_SCRIPT_VERSION = "2.21.1"
+REMOTE_SCRIPT_VERSION = "2.22.0"
 
 # What this package's source hashes to, taken when the modules loaded (so
 # after a reload it describes the reloaded code, whatever is on disk later).
@@ -81,6 +82,7 @@ class AbletonMCP(
     TracksMixin,
     ClipsMixin,
     ArrangementMixin,
+    ArrangementEditMixin,
     DevicesMixin,
     RacksMixin,
     SimplerMixin,
@@ -798,6 +800,46 @@ class AbletonMCP(
                     p.get("parameter_index"),
                     p.get("mixer"),
                     str(p.get("shape", "ramp")),
+                ),
+                mutates=True,
+            ),
+            "write_arrangement_automation": cmd(
+                lambda p: self._write_arrangement_automation(
+                    p.get("track_index", 0),
+                    p.get("start_time"),
+                    p.get("end_time"),
+                    p.get("lanes"),
+                ),
+                mutates=True,
+            ),
+            "clear_arrangement_range": cmd(
+                lambda p: self._clear_arrangement_range(
+                    p.get("track_index", 0), p.get("start_time"), p.get("end_time")
+                ),
+                mutates=True,
+            ),
+            "split_arrangement_clip": cmd(
+                lambda p: self._split_arrangement_clip(
+                    p.get("track_index", 0), p.get("clip_start"), p.get("at")
+                ),
+                mutates=True,
+            ),
+            "trim_arrangement_clip": cmd(
+                lambda p: self._trim_arrangement_clip(
+                    p.get("track_index", 0),
+                    p.get("clip_start"),
+                    p.get("start_time"),
+                    p.get("end_time"),
+                ),
+                mutates=True,
+            ),
+            "move_arrangement_clip": cmd(
+                lambda p: self._move_arrangement_clip(
+                    p.get("track_index", 0),
+                    p.get("clip_start"),
+                    p.get("to"),
+                    p.get("to_track_index"),
+                    bool(p.get("overwrite", False)),
                 ),
                 mutates=True,
             ),

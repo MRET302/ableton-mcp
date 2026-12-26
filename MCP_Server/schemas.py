@@ -98,11 +98,32 @@ class NoteChange(TypedDict, total=False):
     release_velocity: float
 
 
+class EnvelopeTarget(TypedDict, total=False):
+    """What an envelope moves: ``mixer`` ("volume", "pan" or "send:N"), or a
+    device's parameter by index or name (``device_path`` reaches into racks)."""
+
+    mixer: str
+    device_index: int
+    device_path: list[int]
+    parameter_index: int
+    parameter_name: str
+
+
 class EnvelopePoint(TypedDict, total=False):
-    """One breakpoint in a clip automation envelope."""
+    """One breakpoint of automation. ``curve`` ([x1, y1, x2, y2], 0 to 1) bends
+    the segment that starts here: a cubic Bezier, x the share of its time and y
+    the share of the way to the next value. Without it the segment is straight."""
 
     time: float
     value: float
+    curve: list[float]
+
+
+class AutomationLane(EnvelopeTarget, total=False):
+    """One parameter's automation over a span."""
+
+    points: list[EnvelopePoint]
+    shape: Literal["ramp", "step"]
 
 
 # ── Result payloads (the ``result`` field of a success Response) ──────────────
